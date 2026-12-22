@@ -1,0 +1,82 @@
+#pragma once
+
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <stdexcept>
+#include <vector>
+#include "npu_utils.h"
+
+// Keep generated SRAM images separate from other tests (including parallel CTest).
+template <typename Top>
+int run_npu_program_test(const char* name, const std::vector<Instruction>& program) {
+    namespace fs = std::filesystem;
+    constexpr uint32_t base = 0xF600;
+    constexpr unsigned max_cycles = 1000;
+    const auto workdir = fs::absolute(std::string(name) + "_mem");
+    fs::create_directories(workdir);
+    fs::current_path(workdir);
+    if (base + program.size() * 16 > 65536) {
+        throw std::runtime_error("Program exceeds SRAM capacity");
+    }
+    std::vector<uint8_t> image(65536, 0);
+    for (size_t i = 0; i < program.size(); ++i)
+        program[i].pack(image.data() + base + i * 16);
+    {
+        std::ofstream sram0("sram0_init.hex");
+        std::ofstream sram1("sram1_init.hex");
+        for (uint8_t b : image)
+            sram0 << std::hex << std::setw(2) << std::setfill('0') << unsigned(b) << '\n';
+        for (unsigned i = 0; i < 8192; ++i) sram1 << "00\n";
+        if (!sram0 || !sram1) throw std::runtime_error("Could not write SRAM images");
+    }
+
+    Top top;
+    top.clk = 0;
+    top.rst_n = 0;
+    top.s_axi_awvalid = top.s_axi_wvalid = top.s_axi_arvalid = 0;
+    top.s_axi_bready = top.s_axi_rready = 1;
+    top.m_axi_arready = top.m_axi_rvalid = top.m_axi_rlast = 0;
+    top.m_axi_awready = top.m_axi_wready = top.m_axi_bvalid = 0;
+    auto tick = [&] {
+        top.clk = 0; top.eval();
+        top.clk = 1; top.eval();
+    };
+    for (int i = 0; i < 5; ++i) tick();
+    top.rst_n = 1;
+    tick();
+
+    auto write = [&](uint32_t addr, uint32_t data) {
+        top.s_axi_awvalid = 1;
+        top.s_axi_awaddr = addr;
+        top.s_axi_wvalid = 1;
+        top.s_axi_wdata = data;
+        top.s_axi_wstrb = 0xF;
+        // The current register interface accepts AW and W together.
+        tick();
+        if (!top.s_axi_awready || !top.s_axi_wready)
+            throw std::runtime_error("Control register write not accepted");
+        top.s_axi_awvalid = top.s_axi_wvalid = 0;
+    };
+    write(0x08, base);
+    write(0x0C, program.size());
+    write(0x00, 1);
+
+    bool saw_busy = false;
+    unsigned cycles = 0;
+    for (; cycles < max_cycles; ++cycles) {
+        tick();
+        saw_busy |= bool(top.busy);
+        if (top.done) break;
+    }
+
+    const bool passed = saw_busy && bool(top.done);
+    top.final();
+    if (!passed) {
+        std::cerr << "FAIL: program never completed after start\n";
+        return 1;
+    }
+    std::cout << "PASS: program finished execution in " << cycles + 1 << " cycles\n";
+    return 0;
+}

@@ -1,2 +1,2 @@
-=== NPU Integration Test ===
-FAIL: Timeout waiting for NPU done.
+=== NPU control-path integration test ===
+PASS: program finished execution in 14 cycles

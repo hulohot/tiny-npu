@@ -174,6 +174,8 @@ module microcode_controller #(
         if (!rst_n) begin
             state <= IDLE;
             pc <= '0;
+            sram_rd_addr <= '0;
+            sram_rd_en <= 1'b0;
             ucode_end <= '0;
             current_instr <= '0;
             instr_valid <= 1'b0;
@@ -215,8 +217,13 @@ module microcode_controller #(
                 end
                 
                 FETCH: begin
-                    sram_rd_addr <= ucode_base_addr + pc;
-                    sram_rd_en <= 1'b1;
+                    // pc counts 128-bit instructions; SRAM addresses bytes.
+                    if (pc < ucode_end) begin
+                        sram_rd_addr <= ucode_base_addr + (pc << 4);
+                        sram_rd_en <= 1'b1;
+                    end else begin
+                        sram_rd_en <= 1'b0;
+                    end
                 end
                 
                 DECODE: begin
@@ -364,15 +371,20 @@ module microcode_controller #(
         
         case (state)
             IDLE: if (start) next_state = FETCH;
-            FETCH: next_state = DECODE;
+            FETCH: begin
+                if (pc < ucode_end) next_state = DECODE;
+                else if (all_engines_idle) next_state = DONE_STATE;
+            end
             DECODE: next_state = DISPATCH;
             DISPATCH: begin
                 if (instr_valid) begin
                     case (current_instr.opcode)
-                        OPCODE_END: next_state = DONE_STATE;
+                        OPCODE_END: if (all_engines_idle) next_state = DONE_STATE;
                         OPCODE_BARRIER: next_state = WAIT_BARRIER;
                         default: begin
-                            if (!scoreboard[target_engine]) next_state = FETCH;
+                            // NOP/unknown opcodes have no scoreboard entry.
+                            if (target_engine >= NUM_ENGINES) next_state = FETCH;
+                            else if (!scoreboard[target_engine]) next_state = FETCH;
                         end
                     endcase
                 end

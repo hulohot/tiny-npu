@@ -1,0 +1,2 @@
+PASS: ADD/MUL/COPY, dependent dispatch, zero count, 4096 elements and sentinels
+PASS: program finished execution in 12373 cycles

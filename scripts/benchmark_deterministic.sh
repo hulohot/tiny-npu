@@ -24,6 +24,7 @@ runs=(
   test_integration
   test_gpt2_block
   test_microcode_controller
+  test_npu_vector
 )
 
 summary_csv="${OUT_DIR}/deterministic_summary.csv"

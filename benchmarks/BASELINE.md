@@ -16,7 +16,8 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 - `test_integration`: `420397cb396d45c7061f8b7dd41dca2efb497f745144005617c2186feedffb48`
 - `test_gpt2_block`: `477c7a4b2bcd5ef3da2160c8f28d75bbfa693d6505474c811c764e1328ecae70`
 - `test_microcode_controller`: `5f821dadb5f690fcf91864ff10bf3d5f0b9cc75613bb4e3dbf0433342c541d2f`
+- `test_npu_vector`: `e4338984a22123c606431a2264c66568826f6e462d1150fe2393232e8d593529`
 
-The integration and legacy GPT-2 smoke outputs changed when the instruction-byte stride and timeout handling were corrected. The microcode-controller test is new. The other hashes are unchanged. These tests do not establish full transformer inference correctness.
+The top-level vector regression is new and checks actual SRAM contents against independent numeric expectations. Existing test output hashes are unchanged. These tests do not establish full transformer inference correctness.
 
 If outputs change, update this file in the same PR and explain why.

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
+#include <utility>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -10,10 +12,12 @@
 
 // Keep generated SRAM images separate from other tests (including parallel CTest).
 template <typename Top>
-int run_npu_program_test(const char* name, const std::vector<Instruction>& program) {
+int run_npu_program_test(const char* name, const std::vector<Instruction>& program,
+                         const std::vector<std::pair<uint16_t, uint8_t>>& initial = {},
+                         std::function<bool(Top&)> check_results = {},
+                         unsigned max_cycles = 1000) {
     namespace fs = std::filesystem;
     constexpr uint32_t base = 0xF600;
-    constexpr unsigned max_cycles = 1000;
     const auto workdir = fs::absolute(std::string(name) + "_mem");
     fs::create_directories(workdir);
     fs::current_path(workdir);
@@ -21,6 +25,7 @@ int run_npu_program_test(const char* name, const std::vector<Instruction>& progr
         throw std::runtime_error("Program exceeds SRAM capacity");
     }
     std::vector<uint8_t> image(65536, 0);
+    for (const auto& entry : initial) image[entry.first] = entry.second;
     for (size_t i = 0; i < program.size(); ++i)
         program[i].pack(image.data() + base + i * 16);
     {
@@ -72,11 +77,13 @@ int run_npu_program_test(const char* name, const std::vector<Instruction>& progr
     }
 
     const bool passed = saw_busy && bool(top.done);
+    const bool results_ok = passed && (!check_results || check_results(top));
     top.final();
     if (!passed) {
         std::cerr << "FAIL: program never completed after start\n";
         return 1;
     }
+    if (!results_ok) return 1;
     std::cout << "PASS: program finished execution in " << cycles + 1 << " cycles\n";
     return 0;
 }

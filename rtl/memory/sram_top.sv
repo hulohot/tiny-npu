@@ -27,7 +27,7 @@ module sram_bank #(
     localparam int INDEX_WIDTH = $clog2(SIZE);
 
     // Memory array
-    logic [DATA_WIDTH-1:0] mem [0:SIZE-1];
+    logic [DATA_WIDTH-1:0] mem [0:SIZE-1] /* verilator public_flat_rd */;
     
     initial begin
         if (INIT_FILE != "") begin
@@ -192,8 +192,14 @@ module sram_top #(
         end else if (gemm_rd_en) begin
             sram0_addr_a = gemm_rd_addr;
             sram0_re_a = 1;
+        end else if (vec_wr_en) begin
+            sram0_addr_a = vec_wr_addr;
+            sram0_wdata_a = vec_wr_data;
+            sram0_we_a = 1;
+        end else if (vec_rd_en) begin
+            sram0_addr_a = vec_rd_addr;
+            sram0_re_a = 1;
         end
-        // ... add others
     end
     
     // Read data distribution
@@ -205,14 +211,16 @@ module sram_top #(
     assign layernorm_rd_data = '0;
     assign layernorm_rd_data_b = '0;
     assign gelu_rd_data = '0;
-    assign vec_rd_data = '0;
-    assign vec_rd_data_b = '0;
+    // Read data is registered in the SRAM, so keep it visible after
+    // the one-cycle request is deasserted (the adapter consumes it next cycle).
+    assign vec_rd_data = sram0_rdata_a;
     
-    // UCODE Fetch logic (Port B)
+    // UCODE fetch uses the existing wide simulation read; SRAM port B serves vector B.
     // We will cheat slightly and read 16 consecutive bytes in one cycle
     // to satisfy the 128-bit instruction width requirement without changing controller.
     logic [15:0] ucode_addr_b;
-    logic [DATA_WIDTH-1:0] sram0_rdata_b_unused;
+    logic [DATA_WIDTH-1:0] sram0_rdata_b;
+    assign vec_rd_data_b = sram0_rdata_b;
     logic [DATA_WIDTH-1:0] sram1_rdata_a_unused;
     logic [DATA_WIDTH-1:0] sram1_rdata_b_unused;
     assign ucode_addr_b = ucode_rd_addr;
@@ -231,9 +239,9 @@ module sram_top #(
         .we_a(sram0_we_a),
         .re_a(sram0_re_a),
         
-        .addr_b(ucode_addr_b),
-        .rdata_b(sram0_rdata_b_unused), // Port B scalar read is unused; wide-read path used below
-        .re_b(ucode_rd_en)
+        .addr_b(vec_rd_addr_b),
+        .rdata_b(sram0_rdata_b),
+        .re_b(vec_rd_en_b)
     );
     
     // Wide read for UCODE
@@ -271,14 +279,6 @@ module sram_top #(
         gelu_wr_addr,
         gelu_wr_data,
         gelu_wr_en,
-        vec_rd_addr,
-        vec_rd_en,
-        vec_rd_addr_b,
-        vec_rd_en_b,
-        vec_wr_addr,
-        vec_wr_data,
-        vec_wr_en,
-        sram0_rdata_b_unused,
         sram1_rdata_a_unused,
         sram1_rdata_b_unused
     };

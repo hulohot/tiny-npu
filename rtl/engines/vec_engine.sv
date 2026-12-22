@@ -81,6 +81,11 @@ module vec_engine #(
         return saturate(rounded_full[DATA_WIDTH:0]);
     endfunction
     
+    // Binary operations consume a pair, never an unqualified B sample.
+    logic requires_b;
+    assign requires_b = (operation == VEC_ADD || operation == VEC_SUB ||
+                         operation == VEC_MUL || operation == VEC_CLAMP);
+
     // Sequential logic
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -100,7 +105,8 @@ module vec_engine #(
                 end
                 
                 PROCESSING: begin
-                    if (data_a_valid && element_count < num_elements) begin
+                    if (data_a_valid && (!requires_b || data_b_valid) &&
+                        element_count < num_elements) begin
                         // Compute result directly into data_out in a single register stage.
                         // The original 2-stage pipeline (op_result → final_result → data_out)
                         // caused the last two outputs per burst to be silently dropped when the

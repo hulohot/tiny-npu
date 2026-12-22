@@ -1,4 +1,3 @@
-#include <cassert>
 #include <cstdint>
 #include <iostream>
 #include <vector>
@@ -37,6 +36,18 @@ int main(int argc, char** argv) {
     tick(dut);
     dut->start = 0;
 
+    // A binary operation must wait until both input samples are valid.
+    dut->data_a_valid = 1;
+    dut->data_b_valid = 0;
+    dut->data_a_in = 99;
+    dut->data_b_in = 99;
+    tick(dut);
+    if (dut->out_valid) {
+        std::cerr << "FAIL: binary operation consumed an invalid B sample\n";
+        delete dut;
+        return 1;
+    }
+
     // VEC_ADD: [10,20,30] + [1,2,3] = [11,22,33] (all within INT8 range, no saturation).
     // With the single-stage pipeline fix, data_out is computed in the same cycle as
     // the input arrives, so outputs are captured correctly during the feed loop.
@@ -61,9 +72,17 @@ int main(int argc, char** argv) {
         if (dut->out_valid) outs.push_back(static_cast<int8_t>(dut->data_out));
     }
 
-    assert(outs.size() == 3 && "expected 3 output samples");
+    if (outs.size() != 3) {
+        std::cerr << "FAIL: expected 3 output samples\n";
+        delete dut;
+        return 1;
+    }
     for (int i = 0; i < 3; ++i) {
-        assert(outs[i] == expected_vals[i] && "VEC_ADD output mismatch");
+        if (outs[i] != expected_vals[i]) {
+            std::cerr << "FAIL: VEC_ADD output mismatch\n";
+            delete dut;
+            return 1;
+        }
     }
 
     std::cout << "vec_engine_tb: PASS" << std::endl;

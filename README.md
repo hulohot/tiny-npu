@@ -14,7 +14,8 @@ Validated by CI/tests in `sim/verilator`:
   - `test_systolic_array`
   - `test_npu_smoke`
   - `test_integration`
-  - `test_gpt2_block`
+  - `test_gpt2_block` (legacy program-launch smoke test, not numerical GPT-2 validation)
+  - `test_microcode_controller` (16-byte instruction fetch, END and program-length bounds)
 - Deterministic output harness (`make benchmark-deterministic`)
 
 ## What is roadmap (not yet production-complete)

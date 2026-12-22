@@ -96,6 +96,16 @@ verilate(test_vec_engine
     VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
 )
 
+add_executable(test_microcode_controller
+    ${TESTBENCH_DIR}/microcode_controller_tb.cpp
+)
+verilate(test_microcode_controller
+    SOURCES ${CTRL_DIR}/microcode_controller.sv
+    TOP_MODULE microcode_controller
+    PREFIX Vmicrocode_controller
+    VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
+)
+
 # =============================================================================
 # TOP-LEVEL TESTS
 # =============================================================================
@@ -186,3 +196,5 @@ add_test(NAME Vec_Engine COMMAND test_vec_engine)
 add_test(NAME NPU_Smoke COMMAND test_npu_smoke)
 add_test(NAME Integration COMMAND test_integration)
 add_test(NAME GPT2_Block COMMAND test_gpt2_block)
+
+add_test(NAME Microcode_Controller COMMAND test_microcode_controller)

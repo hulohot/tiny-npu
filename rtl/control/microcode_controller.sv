@@ -15,6 +15,7 @@ module microcode_controller #(
     
     // Control interface
     input  logic                      start,
+    input  logic                      fault,
     output logic                      busy,
     output logic                      done,
     input  logic [ADDR_WIDTH-1:0]     ucode_base_addr,
@@ -69,6 +70,8 @@ module microcode_controller #(
     input  logic                      dma_busy,
     output logic                      dma_direction,
     output logic [31:0]               dma_byte_count,
+    output logic [31:0]               dma_ddr_addr,
+    output logic [15:0]               dma_sram_addr,
     
     // Barrier sync
     output logic                      barrier_wait,
@@ -167,7 +170,7 @@ module microcode_controller #(
     // Until SRAM clients have request/grant handshakes, serialize dispatch.
     // This also preserves RAW dependencies between consecutive instructions.
     logic dispatch_ready;
-    assign dispatch_ready = all_engines_idle && (scoreboard == '0);
+    assign dispatch_ready = !fault && all_engines_idle && (scoreboard == '0);
 
     // Scoreboard logic
     always_ff @(posedge clk or negedge rst_n) begin
@@ -205,6 +208,7 @@ module microcode_controller #(
             vec_op <= '0; vec_count <= '0; vec_imm <= '0;
             vec_src_a <= '0; vec_src_b <= '0; vec_dst <= '0;
             dma_direction <= '0; dma_byte_count <= '0;
+            dma_ddr_addr <= '0; dma_sram_addr <= '0;
         end else begin
             // Default: no starts
             gemm_start <= 1'b0;
@@ -227,7 +231,7 @@ module microcode_controller #(
                 
                 FETCH: begin
                     // pc counts 128-bit instructions; SRAM addresses bytes.
-                    if (pc < ucode_end) begin
+                    if (!fault && pc < ucode_end) begin
                         sram_rd_addr <= ucode_base_addr + (pc << 4);
                         sram_rd_en <= 1'b1;
                     end else begin
@@ -242,7 +246,7 @@ module microcode_controller #(
                 end
                 
                 DISPATCH: begin
-                    if (instr_valid) begin
+                    if (instr_valid && !fault) begin
                         case (current_instr.opcode)
                             OPCODE_NOP: begin
                                 pc <= pc + 1;
@@ -322,9 +326,9 @@ module microcode_controller #(
                                 if (dispatch_ready) begin
                                     dma_start <= 1'b1;
                                     dma_direction <= 1'b0; // DDR -> SRAM
-                                    dma_byte_count <= {current_instr.m, current_instr.n}; // Hack: use M:N for 32-bit count? 
-                                    // Or M is bytes? Spec says M=bytes.
                                     dma_byte_count <= {16'd0, current_instr.m};
+                                    dma_ddr_addr <= {current_instr.imm, current_instr.src0};
+                                    dma_sram_addr <= current_instr.dst;
                                     scoreboard_set[ENGINE_DMA] <= 1'b1;
                                     pc <= pc + 1;
                                     instr_valid <= 1'b0;
@@ -336,6 +340,8 @@ module microcode_controller #(
                                     dma_start <= 1'b1;
                                     dma_direction <= 1'b1; // SRAM -> DDR
                                     dma_byte_count <= {16'd0, current_instr.m};
+                                    dma_ddr_addr <= {current_instr.imm, current_instr.dst};
+                                    dma_sram_addr <= current_instr.src0;
                                     scoreboard_set[ENGINE_DMA] <= 1'b1;
                                     pc <= pc + 1;
                                     instr_valid <= 1'b0;
@@ -389,7 +395,7 @@ module microcode_controller #(
             end
             DECODE: next_state = DISPATCH;
             DISPATCH: begin
-                if (instr_valid) begin
+                if (instr_valid && !fault) begin
                     case (current_instr.opcode)
                         OPCODE_END: if (all_engines_idle) next_state = DONE_STATE;
                         OPCODE_BARRIER: next_state = WAIT_BARRIER;
@@ -405,6 +411,10 @@ module microcode_controller #(
             DONE_STATE: next_state = IDLE;
             default: next_state = IDLE;
         endcase
+        // A DMA response fault stops instruction issue, after the faulty
+        // engine has drained its outstanding transfer.
+        if (fault && state != IDLE && state != DONE_STATE && all_engines_idle)
+            next_state = DONE_STATE;
     end
     
     assign busy = (state != IDLE);

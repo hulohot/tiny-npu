@@ -18,6 +18,7 @@ static void run_program(const std::vector<uint8_t>& opcodes, unsigned length,
     top.clk = 0;
     top.rst_n = 0;
     top.start = 0;
+    top.fault = 0;
     top.gemm_busy = top.softmax_busy = top.layernorm_busy = 0;
     top.gelu_busy = top.vec_busy = top.dma_busy = 0;
     top.all_engines_idle = 1;

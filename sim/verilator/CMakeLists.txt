@@ -119,6 +119,7 @@ set(RTL_SOURCES
     ${ENGINES_DIR}/layernorm_engine.sv
     ${ENGINES_DIR}/gelu_engine.sv
     ${ENGINES_DIR}/vec_engine.sv
+    ${ENGINES_DIR}/vec_mem_engine.sv
     ${MEM_DIR}/sram_top.sv
     ${MEM_DIR}/dma_engine.sv
     ${CTRL_DIR}/microcode_controller.sv
@@ -154,6 +155,17 @@ verilate(test_gpt2_block
     SOURCES ${RTL_SOURCES}
     TOP_MODULE npu_top
     PREFIX Vnpu_block
+    VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
+)
+
+# End-to-end vector microcode/SRAM regression
+add_executable(test_npu_vector
+    ${TESTBENCH_DIR}/npu_vector_tb.cpp
+)
+verilate(test_npu_vector
+    SOURCES ${RTL_SOURCES}
+    TOP_MODULE npu_top
+    PREFIX Vnpu_vector
     VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
 )
 
@@ -198,3 +210,5 @@ add_test(NAME Integration COMMAND test_integration)
 add_test(NAME GPT2_Block COMMAND test_gpt2_block)
 
 add_test(NAME Microcode_Controller COMMAND test_microcode_controller)
+
+add_test(NAME NPU_Vector COMMAND test_npu_vector)

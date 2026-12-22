@@ -1,6 +1,6 @@
 // Microcode Controller
 // Fetches 128-bit instructions from SRAM and dispatches to engines
-// Uses scoreboard for out-of-order execution within dataflow constraints
+// Serial dispatch while shared-memory clients lack request/grant handshakes
 
 `timescale 1ns/1ps
 
@@ -60,6 +60,9 @@ module microcode_controller #(
     output logic [2:0]                vec_op,
     output logic [15:0]               vec_count,
     output logic [15:0]               vec_imm,
+    output logic [15:0]               vec_src_a,
+    output logic [15:0]               vec_src_b,
+    output logic [15:0]               vec_dst,
     
     // DMA
     output logic                      dma_start,
@@ -161,6 +164,11 @@ module microcode_controller #(
         endcase
     end
     
+    // Until SRAM clients have request/grant handshakes, serialize dispatch.
+    // This also preserves RAW dependencies between consecutive instructions.
+    logic dispatch_ready;
+    assign dispatch_ready = all_engines_idle && (scoreboard == '0);
+
     // Scoreboard logic
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) scoreboard <= '0;
@@ -195,6 +203,7 @@ module microcode_controller #(
             layernorm_dim <= '0;
             gelu_count <= '0;
             vec_op <= '0; vec_count <= '0; vec_imm <= '0;
+            vec_src_a <= '0; vec_src_b <= '0; vec_dst <= '0;
             dma_direction <= '0; dma_byte_count <= '0;
         end else begin
             // Default: no starts
@@ -241,7 +250,7 @@ module microcode_controller #(
                             end
                             
                             OPCODE_GEMM: begin
-                                if (!scoreboard[ENGINE_GEMM]) begin
+                                if (dispatch_ready) begin
                                     gemm_start <= 1'b1;
                                     gemm_dim_m <= current_instr.m;
                                     gemm_dim_k <= current_instr.k;
@@ -257,7 +266,7 @@ module microcode_controller #(
                             end
                             
                             OPCODE_SOFTMAX: begin
-                                if (!scoreboard[ENGINE_SOFTMAX]) begin
+                                if (dispatch_ready) begin
                                     softmax_start <= 1'b1;
                                     softmax_m <= current_instr.m;
                                     softmax_n <= current_instr.n;
@@ -269,7 +278,7 @@ module microcode_controller #(
                             end
                             
                             OPCODE_LAYERNORM: begin
-                                if (!scoreboard[ENGINE_LAYERNORM]) begin
+                                if (dispatch_ready) begin
                                     layernorm_start <= 1'b1;
                                     layernorm_dim <= current_instr.n; // Assuming N is hidden dim
                                     scoreboard_set[ENGINE_LAYERNORM] <= 1'b1;
@@ -279,7 +288,7 @@ module microcode_controller #(
                             end
                             
                             OPCODE_GELU: begin
-                                if (!scoreboard[ENGINE_GELU]) begin
+                                if (dispatch_ready) begin
                                     gelu_start <= 1'b1;
                                     gelu_count <= current_instr.n; // Assuming N is count
                                     scoreboard_set[ENGINE_GELU] <= 1'b1;
@@ -289,10 +298,13 @@ module microcode_controller #(
                             end
                             
                             OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY: begin
-                                if (!scoreboard[ENGINE_VEC]) begin
+                                if (dispatch_ready) begin
                                     vec_start <= 1'b1;
                                     vec_count <= current_instr.n;
                                     vec_imm <= current_instr.imm;
+                                    vec_src_a <= current_instr.src0;
+                                    vec_src_b <= current_instr.src1;
+                                    vec_dst <= current_instr.dst;
                                     // Map opcode to vec engine op
                                     case (current_instr.opcode)
                                         OPCODE_VEC_ADD: vec_op <= 3'b001; // ADD
@@ -307,7 +319,7 @@ module microcode_controller #(
                             end
                             
                             OPCODE_DMA_LOAD: begin
-                                if (!scoreboard[ENGINE_DMA]) begin
+                                if (dispatch_ready) begin
                                     dma_start <= 1'b1;
                                     dma_direction <= 1'b0; // DDR -> SRAM
                                     dma_byte_count <= {current_instr.m, current_instr.n}; // Hack: use M:N for 32-bit count? 
@@ -320,7 +332,7 @@ module microcode_controller #(
                             end
                             
                             OPCODE_DMA_STORE: begin
-                                if (!scoreboard[ENGINE_DMA]) begin
+                                if (dispatch_ready) begin
                                     dma_start <= 1'b1;
                                     dma_direction <= 1'b1; // SRAM -> DDR
                                     dma_byte_count <= {16'd0, current_instr.m};
@@ -384,7 +396,7 @@ module microcode_controller #(
                         default: begin
                             // NOP/unknown opcodes have no scoreboard entry.
                             if (target_engine >= NUM_ENGINES) next_state = FETCH;
-                            else if (!scoreboard[target_engine]) next_state = FETCH;
+                            else if (dispatch_ready) next_state = FETCH;
                         end
                     endcase
                 end

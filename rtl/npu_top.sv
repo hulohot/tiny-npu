@@ -101,6 +101,7 @@ module npu_top #(
     logic [2:0] vec_op;
     logic [15:0] vec_count;
     logic [15:0] vec_imm;
+    logic [15:0] vec_src_a, vec_src_b, vec_dst;
     
     logic dma_direction;
     logic [31:0] dma_byte_count;
@@ -184,13 +185,6 @@ module npu_top #(
     assign gelu_wr_addr      = '0;
     assign gelu_wr_data      = '0;
     assign gelu_wr_en        = 1'b0;
-    assign vec_rd_addr       = '0;
-    assign vec_rd_en         = 1'b0;
-    assign vec_rd_addr_b     = '0;
-    assign vec_rd_en_b       = 1'b0;
-    assign vec_wr_addr       = '0;
-    assign vec_wr_data       = '0;
-    assign vec_wr_en         = 1'b0;
     assign dma_wr_addr       = dma_rd_addr;
 
     // Register file instance
@@ -279,6 +273,9 @@ module npu_top #(
         .vec_op(vec_op),
         .vec_count(vec_count),
         .vec_imm(vec_imm),
+        .vec_src_a(vec_src_a),
+        .vec_src_b(vec_src_b),
+        .vec_dst(vec_dst),
         
         .dma_start(dma_start),
         .dma_busy(dma_busy),
@@ -414,6 +411,17 @@ module npu_top #(
         .sram_rdata(dma_rd_data)
     );
     
+    vec_mem_engine #(.DATA_WIDTH(DATA_WIDTH)) vec (
+        .clk(clk), .rst_n(rst_n),
+        .start(vec_start), .busy(vec_busy), .done(vec_done),
+        .operation(vec_op), .num_elements(vec_count),
+        .immediate(vec_imm[DATA_WIDTH-1:0]),
+        .src_a_addr(vec_src_a), .src_b_addr(vec_src_b), .dst_addr(vec_dst),
+        .rd_addr(vec_rd_addr), .rd_data(vec_rd_data), .rd_en(vec_rd_en),
+        .rd_addr_b(vec_rd_addr_b), .rd_data_b(vec_rd_data_b), .rd_en_b(vec_rd_en_b),
+        .wr_addr(vec_wr_addr), .wr_data(vec_wr_data), .wr_en(vec_wr_en)
+    );
+
     // Placeholders for other engines until fully implemented
     assign softmax_busy = 1'b0;
     assign softmax_done = 1'b0;
@@ -421,8 +429,6 @@ module npu_top #(
     assign layernorm_done = 1'b0;
     assign gelu_busy = 1'b0;
     assign gelu_done = 1'b0;
-    assign vec_busy = 1'b0;
-    assign vec_done = 1'b0;
 
     // Aggregate intentionally-unused signals to keep top-level wiring lint-clean
     assign unused_top_wiring = &{
@@ -437,7 +443,6 @@ module npu_top #(
         layernorm_done,
         gelu_start,
         gelu_done,
-        vec_start,
         vec_done,
         dma_done,
         softmax_causal,
@@ -445,15 +450,11 @@ module npu_top #(
         softmax_n,
         layernorm_dim,
         gelu_count,
-        vec_op,
-        vec_count,
         vec_imm,
         softmax_rd_data,
         layernorm_rd_data,
         layernorm_rd_data_b,
         gelu_rd_data,
-        vec_rd_data,
-        vec_rd_data_b,
         barrier_wait_unused,
         gemm_array_load_weights_unused,
         gemm_array_weight_row_unused,

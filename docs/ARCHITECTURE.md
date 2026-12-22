@@ -112,6 +112,8 @@ Fixed 128-bit instruction width for simple decode logic:
 
 ### 3.2 Opcodes
 
+The following table describes the target ISA. The current vector implementation uses the controller/testbench opcode mapping documented in Section 5.5; the other engine datapaths remain incomplete.
+
 | Code | Mnemonic | Engine | Description | Fields Used |
 |------|----------|--------|-------------|-------------|
 | 0x00 | NOP | - | No operation | - |
@@ -269,6 +271,28 @@ Element-wise operations:
 - VEC_COPY: 2D strided copy (for attention head scatter/gather)
 - VEC_CLAMP: Clamp to range
 
+**Implemented and tested top-level subset:** contiguous INT8 vectors in SRAM0,
+using the actual controller encodings (`npu_utils.h`):
+
+| Opcode | Operation | Fields |
+|---|---|---|
+| 0x08 | VEC_ADD | dst, src0, src1, N=elements |
+| 0x09 | VEC_MUL | dst, src0, src1, N=elements |
+| 0x0A | VEC_COPY | dst, src0, N=elements |
+
+ADD saturates to [-128, 127]; MUL rounds as `(a*b + 64) >>> 7` and saturates.
+The adapter samples both synchronous read ports, feeds the vector ALU,
+then commits a byte to SRAM0. N=0 performs no writes. N is 16-bit; programs
+must supply valid byte ranges in SRAM0 without wrapping or destructive
+partial overlap (exact in-place addressing is permitted). 2D/strided COPY
+and the remaining target opcodes are not implemented by this adapter.
+
+The controller serializes accelerator dispatch until all engines and their
+scoreboard entries are idle. This is a functional baseline preventing
+overlapping requests on the unacknowledged shared SRAM ports and preserving
+read-after-write dependencies. Overlapping execution is deferred until
+request/grant arbitration and dependency tracking are implemented.
+
 ### 5.6 DMA Engine
 
 AXI4 master for DDR transfers:
@@ -285,14 +309,14 @@ AXI4 master for DDR transfers:
 Three-stage pipeline:
 1. **Fetch**: Read 128-bit instruction from SRAM
 2. **Decode**: Extract opcode, addresses, dimensions
-3. **Dispatch**: Send to target engine if available
+3. **Dispatch**: Send to the target engine after all engines are idle (current conservative implementation)
 
 **Scoreboard**: Track which engines are busy
 - 6 slots (one per engine)
-- Stall fetch if target engine busy
+- Stall dispatch until all engines and scoreboard entries are idle
 - Barrier instruction waits for all slots clear
 
-### 6.2 Execution Example: Single Attention Head
+### 6.2 Target Execution Example: Single Attention Head (not yet implemented end to end)
 
 ```asm
 ; Load Q, K, V weights for this head via DMA (done before)

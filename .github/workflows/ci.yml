@@ -95,11 +95,12 @@ jobs:
       - name: Install Verible
         run: |
           set -euo pipefail
-          VERIBLE_URL=$(curl -fsSL https://api.github.com/repos/chipsalliance/verible/releases/latest \
-            | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(a["browser_download_url"] for a in d["assets"] if "linux-static-x86_64.tar.gz" in a["name"]))')
-          wget -O verible.tar.gz "$VERIBLE_URL"
+          VERIBLE_VERSION=v0.0-4318-g18044dc8
+          VERIBLE_ASSET="verible-${VERIBLE_VERSION}-linux-static-x86_64.tar.gz"
+          curl -fSL --retry 3 -o verible.tar.gz "https://github.com/chipsalliance/verible/releases/download/${VERIBLE_VERSION}/${VERIBLE_ASSET}"
+          printf '%s  %s\n' b8a949679a10ee2f469c2966e251ff9e39c738938897691e92cbdedc89f7e88d verible.tar.gz | sha256sum -c -
           tar -xzf verible.tar.gz
-          VERIBLE_BIN=$(find . -type f -name verible-verilog-lint | head -n1)
+          VERIBLE_BIN=$(find . -type f -name verible-verilog-lint -print -quit)
           test -n "$VERIBLE_BIN"
           sudo install -m 0755 "$VERIBLE_BIN" /usr/local/bin/verible-verilog-lint
 

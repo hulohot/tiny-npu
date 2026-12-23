@@ -92,6 +92,7 @@ module npu_top #(
     logic [15:0] gemm_dim_m, gemm_dim_k, gemm_dim_n;
     logic gemm_transpose_b, gemm_accumulate, gemm_requant;
     logic [15:0] gemm_imm;
+    logic [15:0] gemm_src_a, gemm_src_b, gemm_dst;
     
     logic softmax_causal;
     logic [15:0] softmax_m, softmax_n;
@@ -265,6 +266,7 @@ module npu_top #(
         .gemm_accumulate(gemm_accumulate),
         .gemm_requant(gemm_requant),
         .gemm_imm(gemm_imm),
+        .gemm_src_a(gemm_src_a), .gemm_src_b(gemm_src_b), .gemm_dst(gemm_dst),
         
         .softmax_start(softmax_start),
         .softmax_busy(softmax_busy),
@@ -361,9 +363,9 @@ module npu_top #(
         .start(gemm_start),
         .busy(gemm_busy),
         .done(gemm_done),
-        .src_a_addr('0), // TODO: Wire from controller instr
-        .src_b_addr('0),
-        .dst_addr('0),
+        .src_a_addr(gemm_src_a),
+        .src_b_addr(gemm_src_b),
+        .dst_addr(gemm_dst),
         .dim_m(gemm_dim_m),
         .dim_k(gemm_dim_k),
         .dim_n(gemm_dim_n),

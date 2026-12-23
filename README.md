@@ -18,6 +18,7 @@ Validated by CI/tests in `sim/verilator`:
   - `test_microcode_controller` (16-byte instruction fetch, END and program-length bounds)
   - `test_npu_vector` (real microcode → vector ALU → SRAM, checked ADD/MUL/COPY outputs)
   - `test_npu_dma` (AXI load → vector COPY → AXI store, backpressure and response errors)
+  - `test_npu_gemm` (signed tiled matrix multiplication through real SRAM and array RTL)
 - Deterministic output harness (`make benchmark-deterministic`)
 
 ## What is roadmap (not yet production-complete)

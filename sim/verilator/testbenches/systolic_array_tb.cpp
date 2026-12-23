@@ -2,11 +2,16 @@
 // Tests matrix multiplication with various sizes
 
 #include <iostream>
-#include <cassert>
+#include <stdexcept>
 #include <cstdint>
 #include <cstring>
 #include <verilated.h>
 #include "Vsystolic_array.h"
+
+static void tick(Vsystolic_array* array) {
+    array->clk = 0; array->eval();
+    array->clk = 1; array->eval();
+}
 
 // Golden reference: standard matrix multiplication
 void golden_matmul(
@@ -48,8 +53,7 @@ void test_systolic_16x16x16() {
     
     // Reset
     for (int i = 0; i < 10; i++) {
-        array->clk = !array->clk;
-        array->eval();
+        tick(array);
     }
     array->rst_n = 1;
     array->clk = !array->clk;
@@ -80,23 +84,23 @@ void test_systolic_16x16x16() {
         for (int col = 0; col < 16; col++) {
             array->weight_in[col] = B[row][col];
         }
-        array->clk = !array->clk; array->eval();
-        array->clk = !array->clk; array->eval();
+        tick(array);
+        tick(array);
     }
     
     array->load_weights = 0;
-    array->clk = !array->clk; array->eval();
+    tick(array);
     
     // Clear accumulators
     array->clear_acc = 1;
-    array->clk = !array->clk; array->eval();
-    array->clk = !array->clk; array->eval();
+    tick(array);
+    tick(array);
     array->clear_acc = 0;
     
     // Start computation
     std::cout << "  Starting computation..." << std::endl;
     array->start_compute = 1;
-    array->clk = !array->clk; array->eval();
+    tick(array);
     array->start_compute = 0;
     
     // Feed in activations (skewed to match systolic timing)
@@ -137,7 +141,7 @@ void test_systolic_16x16x16() {
             output_row++;
         }
         
-        array->clk = !array->clk; array->eval();
+        tick(array);
     }
     
     // Check results
@@ -168,7 +172,7 @@ void test_systolic_16x16x16() {
     array->final();
     delete array;
     
-    assert(errors == 0);
+    if (errors != 0) throw std::runtime_error("systolic numerical mismatch");
 }
 
 void test_systolic_small() {
@@ -180,8 +184,7 @@ void test_systolic_small() {
     array->clk = 0;
     array->rst_n = 0;
     for (int i = 0; i < 10; i++) {
-        array->clk = !array->clk;
-        array->eval();
+        tick(array);
     }
     array->rst_n = 1;
     array->clk = !array->clk;
@@ -208,35 +211,42 @@ void test_systolic_small() {
         for (int col = 0; col < 16; col++) {
             array->weight_in[col] = B[row][col];
         }
-        array->clk = !array->clk; array->eval();
-        array->clk = !array->clk; array->eval();
+        tick(array);
+        tick(array);
     }
     array->load_weights = 0;
-    array->clk = !array->clk; array->eval();
+    tick(array);
     
     // Clear and start
     array->clear_acc = 1;
-    array->clk = !array->clk; array->eval();
+    tick(array);
     array->clear_acc = 0;
     
     array->start_compute = 1;
-    array->clk = !array->clk; array->eval();
+    tick(array);
     array->start_compute = 0;
     
-    // Feed activations
+    // Check every output column including the zero-padded rows and columns.
     array->activation_valid = 1;
-    for (int cycle = 0; cycle < 40; cycle++) {
+    int out_col = 0;
+    for (int cycle = 0; cycle < 60; cycle++) {
         for (int row = 0; row < 16; row++) {
             int col = cycle - row;
-            if (col >= 0 && col < 16) {
-                array->activation_in[row] = A[row][col];
-            } else {
-                array->activation_in[row] = 0;
-            }
+            array->activation_in[row] = (col >= 0 && col < 16) ? A[row][col] : 0;
         }
-        array->clk = !array->clk; array->eval();
+        if (array->result_valid) {
+            if (out_col >= 16) throw std::runtime_error("extra output column");
+            for (int row = 0; row < 16; row++) {
+                int32_t expected = row < 4 ? B[row][out_col] : 0;
+                if (int32_t(array->result_out[row]) != expected)
+                    throw std::runtime_error("small systolic numerical mismatch");
+            }
+            ++out_col;
+        }
+        tick(array);
     }
-    
+    if (out_col != 16) throw std::runtime_error("missing output columns");
+
     std::cout << "  PASSED (systolic array functional)" << std::endl;
     
     array->final();

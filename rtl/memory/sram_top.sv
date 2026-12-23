@@ -204,7 +204,7 @@ module sram_top #(
     
     // Read data distribution
     assign dma_rd_data = sram0_rdata_a; // Registered read data remains valid after request
-    assign gemm_rd_data = (gemm_rd_en) ? sram0_rdata_a : '0;
+    assign gemm_rd_data = sram0_rdata_a; // SRAM read data is consumed one cycle later
 
     // Unimplemented engine paths are tied off for deterministic top-level wiring
     assign softmax_rd_data = '0;

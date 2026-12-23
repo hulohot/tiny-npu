@@ -46,220 +46,267 @@ module gemm_engine #(
     output logic [DATA_WIDTH-1:0]      array_weight_in [0:ARRAY_SIZE-1]
 );
 
-    // State machine
+    // Functional tiled GEMM: byte-wide SRAM reads fill zero-padded tiles,
+    // the weight-stationary array consumes the skewed activation stream,
+    // and 32-bit tile partials are accumulated before writing C.
+    localparam int IDX_W = $clog2(ARRAY_SIZE);
+    localparam int TIME_W = $clog2(2*ARRAY_SIZE+1);
+    localparam logic [IDX_W-1:0] LAST = IDX_W'(ARRAY_SIZE-1);
+
     typedef enum logic [3:0] {
-        IDLE,
-        LOAD_WEIGHT_TILE,
-        LOAD_ACT_TILE,
-        COMPUTE_TILE,
-        STORE_RESULT,
-        NEXT_TILE,
-        REQUANTIZE,
-        DONE_STATE
+        IDLE, TILE_INIT, B_REQ, B_CAPTURE, B_ROW,
+        A_REQ, A_CAPTURE, ARRAY_START, ARRAY_FEED, ARRAY_COLLECT,
+        PREV_REQ, PREV_CAPTURE, STORE_RESULT, DONE_STATE
     } state_t;
-    
-    state_t state, next_state;
-    
-    // Tile counters
-    localparam int TILE_COUNT_W = $clog2(65536/ARRAY_SIZE) + 1;
-    localparam int TILE_SIZE_W  = $clog2(ARRAY_SIZE) + 1;
+    state_t state;
 
-    logic [TILE_COUNT_W-1:0] tile_m, tile_n, tile_k;
-    logic [TILE_COUNT_W-1:0] tiles_m, tiles_n, tiles_k;
-    
-    // Current tile addresses
-    logic [SRAM_ADDR_WIDTH-1:0] tile_a_addr;
-    logic [SRAM_ADDR_WIDTH-1:0] tile_b_addr;
-    logic [SRAM_ADDR_WIDTH-1:0] tile_c_addr;
-    
-    // Tile size (may be smaller at edges)
-    logic [TILE_SIZE_W-1:0] tile_size_m, tile_size_n, tile_size_k;
+    logic [15:0] m_dim, n_dim, k_dim, m_base, n_base, k_base;
+    logic [SRAM_ADDR_WIDTH-1:0] a_base, b_base, c_base;
+    logic transpose, add_previous, quantize;
+    logic [7:0] q_scale, q_shift;
+    logic [IDX_W-1:0] row_idx, col_idx;
+    logic [TIME_W-1:0] feed_cycle;
+    logic [1:0] byte_idx;
+    logic signed [ACC_WIDTH-1:0] previous, output_sum;
 
-    // Explicitly sized intermediates for width-safe tile math
-    logic [16:0] dim_m_ext, dim_n_ext, dim_k_ext;
-    logic [16:0] array_size_ext;
-    logic [15:0] compute_limit;
-    
-    // Systolic array interface
-    logic                      array_start;
-    logic                      array_clear;
-    logic                      array_act_valid;
-    logic [DATA_WIDTH-1:0]     array_act_in [0:ARRAY_SIZE-1];
-    logic [ACC_WIDTH-1:0]      array_partial_in [0:ARRAY_SIZE-1];
-    logic [ACC_WIDTH-1:0]      array_result [0:ARRAY_SIZE-1];
-    logic                      array_result_valid;
-    logic                      array_busy;
-    
-    // Accumulation buffer for partial sums across K tiles
-    logic [ACC_WIDTH-1:0] accum_buffer [0:ARRAY_SIZE-1][0:ARRAY_SIZE-1];
-    logic accum_buffer_valid [0:ARRAY_SIZE-1][0:ARRAY_SIZE-1];
-    
-    // Requantization
-    logic [DATA_WIDTH-1:0] requant_result [0:ARRAY_SIZE-1];
-    
-    // Cycle counter for array timing
-    logic [15:0] compute_cycles;
-    
-    // State machine sequential logic
+    logic [DATA_WIDTH-1:0] weight_row_buffer [0:ARRAY_SIZE-1];
+    logic [DATA_WIDTH-1:0] a_tile [0:ARRAY_SIZE-1][0:ARRAY_SIZE-1];
+    logic signed [ACC_WIDTH-1:0] accum_buffer [0:ARRAY_SIZE-1][0:ARRAY_SIZE-1];
+
+    logic [16:0] global_m, global_n, global_k_row, global_k_col;
+    logic valid_b, valid_a, last_c_col, last_c_row;
+    logic more_m_tiles, more_n_tiles, more_k_tiles;
+    logic [SRAM_ADDR_WIDTH-1:0] a_offset, b_offset, c_offset;
+    logic [31:0] store_bits;
+
+    assign global_m = {1'b0,m_base} + 17'(row_idx);
+    assign global_n = {1'b0,n_base} + 17'(col_idx);
+    assign global_k_row = {1'b0,k_base} + 17'(row_idx);
+    assign global_k_col = {1'b0,k_base} + 17'(col_idx);
+    assign valid_b = global_k_row < {1'b0,k_dim} && global_n < {1'b0,n_dim};
+    assign valid_a = global_m < {1'b0,m_dim} && global_k_col < {1'b0,k_dim};
+    assign more_m_tiles = {1'b0,m_base}+17'(ARRAY_SIZE) < {1'b0,m_dim};
+    assign more_n_tiles = {1'b0,n_base}+17'(ARRAY_SIZE) < {1'b0,n_dim};
+    assign more_k_tiles = {1'b0,k_base}+17'(ARRAY_SIZE) < {1'b0,k_dim};
+    assign last_c_col = col_idx == LAST || global_n+17'd1 >= {1'b0,n_dim};
+    assign last_c_row = row_idx == LAST || global_m+17'd1 >= {1'b0,m_dim};
+
+    assign a_offset = SRAM_ADDR_WIDTH'(32'(global_m)*32'(k_dim) + 32'(global_k_col));
+    assign b_offset = SRAM_ADDR_WIDTH'(transpose ?
+        32'(global_n)*32'(k_dim) + 32'(global_k_row) :
+        32'(global_k_row)*32'(n_dim) + 32'(global_n));
+    assign c_offset = SRAM_ADDR_WIDTH'((32'(global_m)*32'(n_dim) + 32'(global_n)) *
+                      (quantize ? 32'd1 : 32'd4));
+
+    // Round-half-up, matching the Python golden reference for the INT8 path.
+    // Widen before multiply; for shifts >= 63 every possible INT32*uint8
+    // value rounds to zero. Raw output is signed INT32 little endian.
+    function automatic logic [7:0] requantize(
+        input logic signed [ACC_WIDTH-1:0] acc,
+        input logic [7:0] multiplier, input logic [7:0] shift_amount
+    );
+        logic signed [63:0] scaled;
+        begin
+            scaled = 64'($signed(acc)) * $signed({1'b0,multiplier});
+            if (shift_amount >= 8'd63) scaled = '0;
+            else if (shift_amount != 0)
+                scaled = (scaled + (64'sd1 <<< (shift_amount-8'd1))) >>> shift_amount;
+            if (scaled > 64'sd127) requantize = 8'h7f;
+            else if (scaled < -64'sd128) requantize = 8'h80;
+            else requantize = scaled[7:0];
+        end
+    endfunction
+    assign output_sum = accum_buffer[row_idx][col_idx] +
+                        (add_previous ? previous : ACC_WIDTH'(0));
+    assign store_bits = quantize ? {24'd0,requantize(output_sum,q_scale,q_shift)} :
+                                   32'(output_sum);
+
+    always_comb begin
+        sram_rd_en = 1'b0;
+        sram_rd_addr = '0;
+        case (state)
+            B_REQ: begin
+                sram_rd_en = valid_b;
+                sram_rd_addr = b_base + SRAM_ADDR_WIDTH'(b_offset);
+            end
+            A_REQ: begin
+                sram_rd_en = valid_a;
+                sram_rd_addr = a_base + SRAM_ADDR_WIDTH'(a_offset);
+            end
+            PREV_REQ: begin
+                sram_rd_en = 1'b1;
+                sram_rd_addr = c_base + SRAM_ADDR_WIDTH'(c_offset) +
+                               SRAM_ADDR_WIDTH'(byte_idx);
+            end
+            default: begin end
+        endcase
+    end
+    assign sram_wr_en = (state == STORE_RESULT);
+    assign sram_wr_addr = c_base + SRAM_ADDR_WIDTH'(c_offset) + SRAM_ADDR_WIDTH'(byte_idx);
+    assign sram_wr_data = DATA_WIDTH'(store_bits[8*byte_idx +: 8]);
+    assign busy = (state != IDLE);
+    assign done = (state == DONE_STATE);
+
+    logic array_start, array_act_valid, array_result_valid, array_busy;
+    logic [DATA_WIDTH-1:0] array_act_in [0:ARRAY_SIZE-1];
+    logic [ACC_WIDTH-1:0] array_partial_in [0:ARRAY_SIZE-1];
+    logic [ACC_WIDTH-1:0] array_result [0:ARRAY_SIZE-1];
+
+    assign array_load_weights = (state == B_ROW);
+    assign array_weight_row = row_idx;
+    assign array_start = (state == ARRAY_START);
+    assign array_act_valid = (state == ARRAY_FEED);
+
+    for (genvar r=0; r<ARRAY_SIZE; r++) begin : gen_array_interface
+        assign array_weight_in[r] = weight_row_buffer[r];
+        assign array_partial_in[r] = '0;
+        always_comb begin
+            array_act_in[r] = '0;
+            if (int'(feed_cycle) >= r && int'(feed_cycle)-r < ARRAY_SIZE)
+                array_act_in[r] = a_tile[r][int'(feed_cycle)-r];
+        end
+    end
+    systolic_array #(.DATA_WIDTH(DATA_WIDTH), .ACC_WIDTH(ACC_WIDTH),
+                     .ARRAY_SIZE(ARRAY_SIZE)) array (
+        .clk(clk), .rst_n(rst_n), .load_weights(array_load_weights),
+        .start_compute(array_start), .clear_acc(1'b0),
+        .weight_in(array_weight_in), .weight_row(array_weight_row),
+        .activation_in(array_act_in), .activation_valid(array_act_valid),
+        .partial_sum_in(array_partial_in), .result_out(array_result),
+        .result_valid(array_result_valid), .busy(array_busy)
+    );
+
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             state <= IDLE;
-            tile_m <= '0;
-            tile_n <= '0;
-            tile_k <= '0;
-            compute_cycles <= '0;
+            m_dim <= '0; n_dim <= '0; k_dim <= '0;
+            m_base <= '0; n_base <= '0; k_base <= '0;
+            a_base <= '0; b_base <= '0; c_base <= '0;
+            transpose <= 1'b0; add_previous <= 1'b0; quantize <= 1'b0;
+            q_scale <= '0; q_shift <= '0;
+            row_idx <= '0; col_idx <= '0; feed_cycle <= '0;
+            byte_idx <= '0; previous <= '0;
         end else begin
-            state <= next_state;
-            
             case (state)
-                COMPUTE_TILE: begin
-                    compute_cycles <= compute_cycles + 1;
+                IDLE: if (start) begin
+                    m_dim <= dim_m; n_dim <= dim_n; k_dim <= dim_k;
+                    a_base <= src_a_addr; b_base <= src_b_addr; c_base <= dst_addr;
+                    transpose <= transpose_b; add_previous <= accumulate;
+                    quantize <= requant_en; q_scale <= scale; q_shift <= shift;
+                    m_base <= '0; n_base <= '0; k_base <= '0;
+                    state <= (dim_m == 0 || dim_n == 0) ? DONE_STATE : TILE_INIT;
                 end
-                
-                NEXT_TILE: begin
-                    compute_cycles <= '0;
-                    // Advance tile counters
-                    if (tile_k < (tiles_k - TILE_COUNT_W'(1))) begin
-                        tile_k <= tile_k + 1;
+                TILE_INIT: begin
+                    for (int r=0;r<ARRAY_SIZE;r++)
+                        for (int c=0;c<ARRAY_SIZE;c++)
+                            accum_buffer[r][c] <= '0;
+                    row_idx <= '0; col_idx <= '0; byte_idx <= '0;
+                    previous <= '0; k_base <= '0;
+                    // K=0 produces zero (or existing C when accumulating).
+                    if (k_dim == 0) state <= add_previous ? PREV_REQ : STORE_RESULT;
+                    else state <= B_REQ;
+                end
+                B_REQ: state <= B_CAPTURE;
+                B_CAPTURE: begin
+                    weight_row_buffer[col_idx] <= valid_b ? sram_rd_data : '0;
+                    if (col_idx == LAST) state <= B_ROW;
+                    else begin
+                        col_idx <= col_idx + 1'b1;
+                        state <= B_REQ;
+                    end
+                end
+                B_ROW: begin
+                    col_idx <= '0;
+                    if (row_idx == LAST) begin
+                        row_idx <= '0;
+                        state <= A_REQ;
                     end else begin
-                        tile_k <= '0;
-                        if (tile_n < (tiles_n - TILE_COUNT_W'(1))) begin
-                            tile_n <= tile_n + 1;
+                        row_idx <= row_idx + 1'b1;
+                        state <= B_REQ;
+                    end
+                end
+                A_REQ: state <= A_CAPTURE;
+                A_CAPTURE: begin
+                    a_tile[row_idx][col_idx] <= valid_a ? sram_rd_data : '0;
+                    if (col_idx == LAST) begin
+                        col_idx <= '0;
+                        if (row_idx == LAST) begin
+                            row_idx <= '0;
+                            state <= ARRAY_START;
                         end else begin
-                            tile_n <= '0;
-                            if (tile_m < (tiles_m - TILE_COUNT_W'(1))) begin
-                                tile_m <= tile_m + 1;
-                            end
+                            row_idx <= row_idx + 1'b1;
+                            state <= A_REQ;
+                        end
+                    end else begin
+                        col_idx <= col_idx + 1'b1;
+                        state <= A_REQ;
+                    end
+                end
+                ARRAY_START: if (!array_busy) begin
+                    feed_cycle <= '0;
+                    state <= ARRAY_FEED;
+                end
+                ARRAY_FEED: begin
+                    if (feed_cycle == TIME_W'(2*ARRAY_SIZE-1)) begin
+                        col_idx <= '0;
+                        state <= ARRAY_COLLECT;
+                    end else feed_cycle <= feed_cycle + 1'b1;
+                end
+                ARRAY_COLLECT: if (array_result_valid) begin
+                    for (int r=0;r<ARRAY_SIZE;r++)
+                        accum_buffer[r][col_idx] <=
+                            accum_buffer[r][col_idx] + $signed(array_result[r]);
+                    if (col_idx == LAST) begin
+                        row_idx <= '0; col_idx <= '0;
+                        if (more_k_tiles) begin
+                            k_base <= k_base + 16'(ARRAY_SIZE);
+                            state <= B_REQ;
+                        end else begin
+                            byte_idx <= '0; previous <= '0;
+                            state <= add_previous ? PREV_REQ : STORE_RESULT;
+                        end
+                    end else col_idx <= col_idx + 1'b1;
+                end
+                PREV_REQ: state <= PREV_CAPTURE;
+                PREV_CAPTURE: begin
+                    if (quantize) begin
+                        previous <= ACC_WIDTH'($signed(sram_rd_data));
+                        byte_idx <= '0;
+                        state <= STORE_RESULT;
+                    end else begin
+                        previous[8*byte_idx +: 8] <= 8'(sram_rd_data);
+                        if (byte_idx == 2'd3) begin
+                            byte_idx <= '0;
+                            state <= STORE_RESULT;
+                        end else begin
+                            byte_idx <= byte_idx + 1'b1;
+                            state <= PREV_REQ;
                         end
                     end
                 end
-                
-                default: compute_cycles <= '0;
+                STORE_RESULT: begin
+                    if (!quantize && byte_idx != 2'd3)
+                        byte_idx <= byte_idx + 1'b1;
+                    else begin
+                        byte_idx <= '0; previous <= '0;
+                        if (!last_c_col) begin
+                            col_idx <= col_idx + 1'b1;
+                            state <= add_previous ? PREV_REQ : STORE_RESULT;
+                        end else if (!last_c_row) begin
+                            col_idx <= '0; row_idx <= row_idx + 1'b1;
+                            state <= add_previous ? PREV_REQ : STORE_RESULT;
+                        end else if (more_n_tiles) begin
+                            n_base <= n_base + 16'(ARRAY_SIZE);
+                            state <= TILE_INIT;
+                        end else if (more_m_tiles) begin
+                            n_base <= '0; m_base <= m_base + 16'(ARRAY_SIZE);
+                            state <= TILE_INIT;
+                        end else state <= DONE_STATE;
+                    end
+                end
+                DONE_STATE: state <= IDLE;
+                default: state <= IDLE;
             endcase
         end
     end
-    
-    // Calculate number of tiles needed
-    assign dim_m_ext = {1'b0, dim_m};
-    assign dim_n_ext = {1'b0, dim_n};
-    assign dim_k_ext = {1'b0, dim_k};
-    assign array_size_ext = 17'(ARRAY_SIZE);
-
-    assign tiles_m = TILE_COUNT_W'((dim_m_ext + array_size_ext - 17'd1) / array_size_ext);
-    assign tiles_n = TILE_COUNT_W'((dim_n_ext + array_size_ext - 17'd1) / array_size_ext);
-    assign tiles_k = TILE_COUNT_W'((dim_k_ext + array_size_ext - 17'd1) / array_size_ext);
-    
-    // Current tile sizes (handle edge cases)
-    assign tile_size_m = (tile_m == (tiles_m - TILE_COUNT_W'(1)) && dim_m % ARRAY_SIZE != 0) ? 
-                         TILE_SIZE_W'(dim_m % ARRAY_SIZE) : TILE_SIZE_W'(ARRAY_SIZE);
-    assign tile_size_n = (tile_n == (tiles_n - TILE_COUNT_W'(1)) && dim_n % ARRAY_SIZE != 0) ? 
-                         TILE_SIZE_W'(dim_n % ARRAY_SIZE) : TILE_SIZE_W'(ARRAY_SIZE);
-    assign tile_size_k = (tile_k == (tiles_k - TILE_COUNT_W'(1)) && dim_k % ARRAY_SIZE != 0) ? 
-                         TILE_SIZE_W'(dim_k % ARRAY_SIZE) : TILE_SIZE_W'(ARRAY_SIZE);
-
-    assign compute_limit = 16'(tile_size_m) + 16'(tile_size_k) + 16'(tile_size_n) + 16'd4;
-    
-    // State machine combinational logic
-    always_comb begin
-        next_state = state;
-        
-        case (state)
-            IDLE: begin
-                if (start) next_state = LOAD_WEIGHT_TILE;
-            end
-            
-            LOAD_WEIGHT_TILE: begin
-                // Load weights for current tile
-                // Takes tile_size_k cycles
-                next_state = LOAD_ACT_TILE;
-            end
-            
-            LOAD_ACT_TILE: begin
-                next_state = COMPUTE_TILE;
-            end
-            
-            COMPUTE_TILE: begin
-                // Computation takes tile_size_m + tile_size_k + tile_size_n cycles
-                if (compute_cycles >= compute_limit) begin
-                    if (tile_k < (tiles_k - TILE_COUNT_W'(1))) begin
-                        // More K tiles to accumulate
-                        next_state = NEXT_TILE;
-                    end else begin
-                        // Done with accumulation, store result
-                        next_state = STORE_RESULT;
-                    end
-                end
-            end
-            
-            STORE_RESULT: begin
-                // Store one row per cycle
-                // Takes tile_size_m cycles
-                next_state = NEXT_TILE;
-            end
-            
-            NEXT_TILE: begin
-                if (tile_m == (tiles_m - TILE_COUNT_W'(1)) &&
-                    tile_n == (tiles_n - TILE_COUNT_W'(1)) &&
-                    tile_k == (tiles_k - TILE_COUNT_W'(1))) begin
-                    next_state = DONE_STATE;
-                end else begin
-                    next_state = LOAD_WEIGHT_TILE;
-                end
-            end
-            
-            DONE_STATE: begin
-                next_state = IDLE;
-            end
-            
-            default: next_state = IDLE;
-        endcase
-    end
-    
-    // Status outputs
-    assign busy = (state != IDLE);
-    assign done = (state == DONE_STATE);
-    
-    // Systolic array instantiation
-    systolic_array #(
-        .DATA_WIDTH(DATA_WIDTH),
-        .ACC_WIDTH(ACC_WIDTH),
-        .ARRAY_SIZE(ARRAY_SIZE)
-    ) array (
-        .clk(clk),
-        .rst_n(rst_n),
-        .load_weights(array_load_weights),
-        .start_compute(array_start),
-        .clear_acc(array_clear),
-        .weight_in(array_weight_in),
-        .weight_row(array_weight_row),
-        .activation_in(array_act_in),
-        .activation_valid(array_act_valid),
-        .partial_sum_in(array_partial_in),
-        .result_out(array_result),
-        .result_valid(array_result_valid),
-        .busy(array_busy)
-    );
-    
-    // TODO: Implement full tiling logic, SRAM interface, requantization
-    // This is a structural placeholder
-    
-    assign sram_rd_addr = '0;
-    assign sram_rd_en = 1'b0;
-    assign sram_wr_addr = '0;
-    assign sram_wr_data = '0;
-    assign sram_wr_en = 1'b0;
-    
-    assign array_load_weights = 1'b0;
-    assign array_weight_row = '0;
-    for (genvar i = 0; i < ARRAY_SIZE; i++) begin : gen_array_weight_zero
-        assign array_weight_in[i] = '0;
-    end
-    assign array_start = 1'b0;
-    assign array_clear = 1'b0;
-    assign array_act_valid = 1'b0;
-    for (genvar i = 0; i < ARRAY_SIZE; i++) begin : gen_array_input_zero
-        assign array_act_in[i] = '0;
-        assign array_partial_in[i] = '0;
-    end
-
 endmodule

@@ -26,6 +26,7 @@ runs=(
   test_microcode_controller
   test_npu_vector
   test_npu_dma
+  test_npu_gemm
 )
 
 summary_csv="${OUT_DIR}/deterministic_summary.csv"

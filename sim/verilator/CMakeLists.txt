@@ -180,6 +180,17 @@ verilate(test_npu_dma
     VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
 )
 
+# End-to-end numerical GEMM regression
+add_executable(test_npu_gemm
+    ${TESTBENCH_DIR}/npu_gemm_tb.cpp
+)
+verilate(test_npu_gemm
+    SOURCES ${RTL_SOURCES}
+    TOP_MODULE npu_top
+    PREFIX Vnpu_gemm
+    VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
+)
+
 # =============================================================================
 # Generate SRAM init files
 # =============================================================================
@@ -225,3 +236,5 @@ add_test(NAME Microcode_Controller COMMAND test_microcode_controller)
 add_test(NAME NPU_Vector COMMAND test_npu_vector)
 
 add_test(NAME NPU_DMA COMMAND test_npu_dma)
+
+add_test(NAME NPU_GEMM COMMAND test_npu_gemm)

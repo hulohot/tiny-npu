@@ -127,7 +127,7 @@ Build files live under `sim/verilator/build/` (created by CMake). Binaries are p
 
 ## Testing
 
-### Test Suite (12 tests via ctest)
+### Test Suite (13 tests via ctest)
 
 **Unit Tests (7):**
 | Make Target | Test Name | What It Covers |
@@ -140,7 +140,7 @@ Build files live under `sim/verilator/build/` (created by CMake). Binaries are p
 | `make run-vec` | `test_vec_engine` | Element-wise ADD/MUL/COPY operations |
 | CTest: Microcode_Controller | `test_microcode_controller` | Instruction byte addressing, explicit END and length bounds |
 
-**Integration Tests (5):**
+**Integration Tests (6):**
 | Make Target | Test Name | What It Covers |
 |-------------|-----------|----------------|
 | `make test-smoke` | `test_npu_smoke` | Basic NPU initialization and control |
@@ -148,6 +148,7 @@ Build files live under `sim/verilator/build/` (created by CMake). Binaries are p
 | `make test-gpt2` | `test_gpt2_block` | Legacy program-launch smoke test; no GPT-2 numerical comparison |
 | CTest: NPU_Vector | `test_npu_vector` | Top-level SRAM-backed vector ADD/MUL/COPY incl. dependent commands |
 | CTest: NPU_DMA | `test_npu_dma` | Byte-level AXI LOAD/COPY/STORE, stalls, guards and error abort |
+| CTest: NPU_GEMM | `test_npu_gemm` | SRAM-backed tiled signed GEMM, transpose, accumulation, requantization |
 
 ### Running Tests
 
@@ -211,7 +212,7 @@ The CI pipeline also runs Verible (downloaded at runtime) for additional verilog
 Three required checks defined in `.github/workflows/ci.yml`:
 
 1. **stable-regression** — Builds and runs `test_mac_unit`, `test_npu_smoke`, `test_integration`, `test_gpt2_block`
-2. **full-ctest** — Builds and runs all 12 tests via `ctest --output-on-failure`
+2. **full-ctest** — Builds and runs all 13 tests via `ctest --output-on-failure`
 3. **lint** — Verible linting + Verilator warning aggregation
 
 **Triggers:** Push/PR to `main`, push to `develop`, daily at 06:00 UTC, manual dispatch.
@@ -321,7 +322,7 @@ Before opening a pull request, run:
 
 ```bash
 make rebuild                  # Full clean build
-make test                     # All 12 tests must pass
+make test                     # All 13 tests must pass
 make benchmark-deterministic  # Outputs must be stable across runs
 make lint                     # Zero new lint warnings
 make check-fsm-case           # All FSM cases covered

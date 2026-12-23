@@ -18,7 +18,8 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 - `test_microcode_controller`: `5f821dadb5f690fcf91864ff10bf3d5f0b9cc75613bb4e3dbf0433342c541d2f`
 - `test_npu_vector`: `e4338984a22123c606431a2264c66568826f6e462d1150fe2393232e8d593529`
 - `test_npu_dma`: `183ee771223cad553d17792dc26200432e1b59d139ccffb0326e5cda6dcf5cea`
+- `test_npu_gemm`: `159789f559c143ed3396b1e70c3a5a37cf9f5c23aa358901be1e400c5b27e90e`
 
-The top-level DMA regression is new: it checks byte-level AXI exchanges, connected vector compute, guard bytes and fault abort. Existing test output hashes are unchanged. These tests do not establish full transformer inference correctness.
+The top-level GEMM regression is new and compares numerical SRAM results against independent matrix multiplication. The array test now uses conventional rising-edge clocks and checks the small-matrix results too. Existing output hashes are unchanged. These tests do not establish full transformer inference correctness.
 
 If outputs change, update this file in the same PR and explain why.

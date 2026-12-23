@@ -396,6 +396,25 @@ bytes and fault abort on both read and write responses.
 
 ## 6. Control Flow
 
+### Control register AXI-Lite interface
+
+The control port accepts one outstanding write and one outstanding read.
+AW and W may arrive independently in either order; byte strobes preserve
+unwritten lanes. BVALID/BRESP and RVALID/RDATA/RRESP are held until the
+corresponding READY handshake. Reads snapshot the register at AR acceptance,
+including volatile STATUS bits. The existing 16-word register decode and
+offsets are unchanged.
+
+CTRL (0x00) bit 0 is rising-edge launch; software clears it before starting a
+subsequent program. UCODE_BASE (0x08) and UCODE_LEN (0x0C) are set before
+launch. While busy, nonzero-strobe writes to configuration and attempts to
+set CTRL bit 0 return SLVERR without modification; clearing CTRL is allowed.
+STATUS (0x04) is read-only (writes have no effect), and zero-strobe writes
+are no-ops. STATUS busy/done reflect the existing controller state (done is
+a completion pulse); DMA fault is sticky until the next accepted launch.
+This is a bounded single-outstanding implementation, not a protocol
+certification or a change to the DMA master interface.
+
 ### 6.1 Microcode Controller
 
 Three-stage pipeline:

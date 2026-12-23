@@ -514,32 +514,85 @@ module npu_regs (
     input  logic        done,
     input  logic        fault
 );
-    // Simple register implementation
+    // One outstanding write and read, independently. AXI-Lite AW and W
+    // can arrive in either order; a response is issued only after both.
     logic [31:0] regs [0:15];
-    
+    logic aw_pending, w_pending;
+    logic [3:0] aw_index, w_strb;
+    logic [31:0] w_data;
+
+    assign s_axi_awready = rst_n && !aw_pending && !s_axi_bvalid;
+    assign s_axi_wready  = rst_n && !w_pending && !s_axi_bvalid;
+    assign s_axi_arready = rst_n && !s_axi_rvalid;
+
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             for (int i=0; i<16; i++) regs[i] <= '0;
-        end else if (s_axi_awvalid && s_axi_wvalid && s_axi_awready && s_axi_wready) begin
-            regs[s_axi_awaddr[5:2]] <= s_axi_wdata;
+            aw_pending <= 1'b0;
+            w_pending <= 1'b0;
+            aw_index <= '0;
+            w_data <= '0;
+            w_strb <= '0;
+            s_axi_bvalid <= 1'b0;
+            s_axi_bresp <= 2'b00;
+        end else begin
+            if (s_axi_bvalid && s_axi_bready)
+                s_axi_bvalid <= 1'b0;
+
+            if (s_axi_awvalid && s_axi_awready) begin
+                aw_pending <= 1'b1;
+                aw_index <= s_axi_awaddr[5:2];
+            end
+            if (s_axi_wvalid && s_axi_wready) begin
+                w_pending <= 1'b1;
+                w_data <= s_axi_wdata;
+                w_strb <= s_axi_wstrb;
+            end
+
+            if (aw_pending && w_pending) begin
+                aw_pending <= 1'b0;
+                w_pending <= 1'b0;
+                s_axi_bvalid <= 1'b1;
+                s_axi_bresp <= 2'b00;
+                // Configuration is immutable during execution. CTRL can
+                // still be cleared to re-arm its rising-edge launch bit.
+                // STATUS is read-only; zero strobes are always a no-op.
+                if (w_strb != 0 && aw_index != 1) begin
+                    if (busy && (aw_index != 0 || (w_strb[0] && w_data[0])))
+                        s_axi_bresp <= 2'b10;
+                    else begin
+                        for (int lane=0; lane<4; lane++)
+                            if (w_strb[lane])
+                                regs[aw_index][lane*8 +: 8] <= w_data[lane*8 +: 8];
+                    end
+                end
+            end
         end
     end
-    
+
     assign ctrl_reg = regs[0];
     assign ucode_base_reg = regs[2];
     assign ucode_len_reg = regs[3];
     assign ddr_base_wgt_reg = regs[5];
     assign exec_mode_reg = regs[14];
-    
     assign status_reg = {29'd0, fault, done, busy};
-    
-    assign s_axi_awready = 1'b1;
-    assign s_axi_wready = 1'b1;
-    assign s_axi_bresp = 2'b00;
-    assign s_axi_bvalid = 1'b1;
-    assign s_axi_arready = 1'b1;
-    assign s_axi_rdata = (s_axi_araddr[5:2] == 1) ? status_reg : regs[s_axi_araddr[5:2]];
-    assign s_axi_rresp = 2'b00;
-    assign s_axi_rvalid = 1'b1;
+
+    // Snapshot at AR acceptance, including volatile status bits.
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            s_axi_rvalid <= 1'b0;
+            s_axi_rdata <= '0;
+            s_axi_rresp <= 2'b00;
+        end else begin
+            if (s_axi_rvalid && s_axi_rready)
+                s_axi_rvalid <= 1'b0;
+            if (s_axi_arvalid && s_axi_arready) begin
+                s_axi_rdata <= s_axi_araddr[5:2] == 1
+                             ? status_reg : regs[s_axi_araddr[5:2]];
+                s_axi_rresp <= 2'b00;
+                s_axi_rvalid <= 1'b1;
+            end
+        end
+    end
 
 endmodule

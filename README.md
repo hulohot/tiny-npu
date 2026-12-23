@@ -23,9 +23,30 @@ Validated by CI/tests in `sim/verilator`:
   - `test_npu_layernorm` (multi-row signed Q4 affine LayerNorm through SRAM0)
   - `test_npu_softmax` (causal/unmasked fixed-point softmax and GEMM → softmax → GEMM)
   - `test_npu_transformer` (complete synthetic single-head causal pre-norm block with DMA and independent numerical checks)
+  - `test_npu_packed` (Python-generated raw microcode and DDR image, one/two blocks with optional projection biases)
 - Deterministic output harness (`make benchmark-deterministic`)
 
 The transformer-block regression executes all arithmetic on RTL: DMA load, LayerNorm, Q/K/V, causal attention, output projection, residual, second LayerNorm, FFN/GELU/FFN, residual, DMA store. The independent golden checks all tensors and demonstrates future-token perturbation leaves earlier outputs unchanged. This is a synthetic fixed-point block, not trained GPT-2 inference.
+
+### Compile a Q4 block program
+
+```bash
+python -m python.tests.generate_packed_fixture example_blocks
+python -m python.tools.compile_block example_blocks/stack/spec.json packed_output
+```
+
+The spec contains `tokens`, `hidden`, `ffn`, flat row-major
+`input_codes`, and a list of `blocks`. Each block contains signed
+INT8 Q4 codes for `g1,b1,g2,b2,wq,wk,wv,wo,w1,w2` (optional
+projection biases `bq,bk,bv,bo,bf1,bf2`). Supported shapes are 1–16
+tokens, single head of width 1/4/16/64, and positive FFN width subject
+to SRAM and instruction limits. Output includes raw little-endian
+`program.bin`, boot `sram.bin`, external `ddr.bin`, and
+`layout.json` with the memory map. A two-block golden fixture
+validates chained execution and biases without model downloads.
+Install NumPy for the CMake-generated independent numerical fixture.
+This path intentionally does not consume the legacy per-tensor-scaled
+software-demo weights blob or claim trained GPT-2 execution.
 
 ## What is roadmap (not yet production-complete)
 

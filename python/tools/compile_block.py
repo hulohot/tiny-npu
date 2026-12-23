@@ -1,0 +1,188 @@
+"""Compile pre-quantized Q4 single-head transformer blocks for the actual RTL ISA.
+
+This is separate from the legacy per-tensor floating-point demo pack. No model
+inference happens here: the output is a boot SRAM image and external DDR bytes.
+"""
+from __future__ import annotations
+from dataclasses import dataclass
+from pathlib import Path
+import argparse
+import json
+import math
+import struct
+
+UCODE_BASE = 0xF600
+DDR_BASE = 0x12340003
+GUARD = 0xA5
+OP_LOAD, OP_STORE, OP_GEMM, OP_SOFTMAX, OP_LN, OP_GELU, OP_ADD, OP_END = 1, 2, 3, 5, 6, 7, 8, 255
+
+
+@dataclass(frozen=True)
+class Instruction:
+    opcode: int
+    flags: int = 0
+    dst: int = 0
+    src0: int = 0
+    src1: int = 0
+    m: int = 0
+    n: int = 0
+    k: int = 0
+    imm: int = 0
+
+    def pack(self) -> bytes:
+        return struct.pack("<BB7H", self.opcode, self.flags, self.dst, self.src0,
+                           self.src1, self.m, self.n, self.k, self.imm)
+
+
+@dataclass
+class PackedProgram:
+    program: bytes
+    sram: bytes
+    ddr: bytes
+    manifest: dict
+
+    def write(self, directory: str | Path) -> None:
+        path = Path(directory)
+        path.mkdir(parents=True, exist_ok=True)
+        (path / "program.bin").write_bytes(self.program)
+        (path / "sram.bin").write_bytes(self.sram)
+        (path / "ddr.bin").write_bytes(self.ddr)
+        (path / "layout.json").write_text(json.dumps(self.manifest, indent=2) + "\n")
+
+
+def _qbytes(values, count: int, name: str) -> bytes:
+    if not isinstance(values, (list, tuple)) or len(values) != count:
+        raise ValueError(f"{name}: expected {count} flat signed INT8 codes")
+    if any(type(x) is not int or not -128 <= x <= 127 for x in values):
+        raise ValueError(f"{name}: values must be signed INT8 codes")
+    return bytes(x & 255 for x in values)
+
+
+def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
+                   blocks: list[dict]) -> PackedProgram:
+    """Compile one or more sequential pre-norm causal, single-head blocks.
+
+    Q4 matrix weights are row-major [input, output]; gamma/beta and optional
+    projection biases are Q4. Head width must be 1,4,16,64 (exact shift for
+    1/sqrt(hidden)). All scratch tensors disjoint with sentinel guard bytes.
+    """
+    if any(type(x) is not int for x in (tokens, hidden, ffn)):
+        raise ValueError("dimensions must be integers")
+    if not 1 <= tokens <= 16 or hidden not in (1, 4, 16, 64) or not 1 <= ffn <= 65535:
+        raise ValueError("unsupported shape: tokens 1..16, hidden 1/4/16/64, FFN positive")
+    if not blocks:
+        raise ValueError("at least one block required")
+    if max(tokens * ffn, hidden * ffn, tokens * hidden) > UCODE_BASE:
+        raise ValueError("tensor does not fit in SRAM")
+    instructions: list[Instruction] = []
+    sram = bytearray(65536)
+    ddr = bytearray([GUARD])
+    tensors = {}
+    loads = []
+    next_addr = 0x100
+    logit_shift = 4 + (hidden.bit_length() - 1) // 2
+
+    def allocate(name, shape, values=None, probability=False):
+        nonlocal next_addr
+        count = math.prod(shape)
+        addr = next_addr
+        if not 0 < count <= 65535 or addr + count >= UCODE_BASE:
+            raise ValueError(f"{name}: SRAM allocation exceeds workspace")
+        next_addr = (addr + count + 2 + 15) & ~15
+        sram[addr - 1:addr + count + 1] = bytes([GUARD]) * (count + 2)
+        record = {"sram": addr, "shape": list(shape), "nbytes": count,
+                  "scale": "1/127" if probability else "1/16"}
+        tensors[name] = record
+        if values is not None:
+            payload = _qbytes(values, count, name)
+            ext = DDR_BASE + len(ddr)
+            ddr.extend(payload)
+            record["ddr"] = ext
+            instructions.append(Instruction(OP_LOAD, dst=addr, src0=ext & 65535,
+                                            m=count, imm=ext >> 16))
+            loads.append([ext, count])
+        return addr
+
+    def gemm(name, a, b, m, n, k, multiplier=1, shift=4, transpose=False):
+        out = allocate(name, (m, n))
+        instructions.append(Instruction(OP_GEMM, 3 if transpose else 2, out, a, b,
+                                        m, n, k, (multiplier << 8) | shift))
+        return out
+
+    def add(name, a, b, width):
+        out = allocate(name, (tokens, width))
+        instructions.append(Instruction(OP_ADD, dst=out, src0=a, src1=b, n=tokens*width))
+        return out
+
+    x = allocate("input", (tokens, hidden), input_codes)
+    for index, block in enumerate(blocks):
+        pre = f"block{index}."
+        def weight(name, shape):
+            if name not in block:
+                raise ValueError(f"missing {pre}{name}")
+            return allocate(pre+name, shape, block[name])
+
+        def norm(name, a, gamma, beta):
+            g = weight(gamma, (hidden,))
+            b = weight(beta, (hidden,))
+            out = allocate(pre+name, (tokens, hidden))
+            instructions.append(Instruction(OP_LN, dst=out, src0=a, src1=g,
+                                            m=tokens, n=hidden, imm=b))
+            return out
+
+        def project(name, a, wname, bname, in_width, out_width):
+            w = weight(wname, (in_width, out_width))
+            out = gemm(pre+name, a, w, tokens, out_width, in_width)
+            if bname in block:
+                bias = block[bname]
+                _qbytes(bias, out_width, pre+bname)
+                b = allocate(pre+bname, (tokens, out_width), list(bias)*tokens)
+                out = add(pre+name+"_bias", out, b, out_width)
+            return out
+
+        n = norm("ln1", x, "g1", "b1")
+        q = project("Q", n, "wq", "bq", hidden, hidden)
+        k = project("K", n, "wk", "bk", hidden, hidden)
+        v = project("V", n, "wv", "bv", hidden, hidden)
+        logits = gemm(pre+"logits", q, k, tokens, tokens, hidden, shift=logit_shift, transpose=True)
+        p = allocate(pre+"prob", (tokens, tokens), probability=True)
+        instructions.append(Instruction(OP_SOFTMAX, 1, p, logits, m=tokens, n=tokens))
+        context = gemm(pre+"context", p, v, tokens, hidden, tokens, 129, 14)
+        proj = project("proj", context, "wo", "bo", hidden, hidden)
+        residual = add(pre+"residual1", proj, x, hidden)
+        n2 = norm("ln2", residual, "g2", "b2")
+        expand = project("expand", n2, "w1", "bf1", hidden, ffn)
+        gelu = allocate(pre+"gelu", (tokens, ffn))
+        instructions.append(Instruction(OP_GELU, dst=gelu, src0=expand, n=tokens*ffn))
+        contract = project("contract", gelu, "w2", "bf2", ffn, hidden)
+        x = add(pre+"output", residual, contract, hidden)
+
+    ddr.append(GUARD)
+    external_out = DDR_BASE + len(ddr)
+    ddr.extend(bytes([GUARD]) * (tokens*hidden+1))
+    instructions.extend([Instruction(OP_STORE, dst=external_out & 65535, src0=x,
+                                     m=tokens*hidden, imm=external_out >> 16),
+                         Instruction(OP_END)])
+    program = b"".join(i.pack() for i in instructions)
+    if UCODE_BASE + len(program) > len(sram):
+        raise ValueError("instruction program exceeds reserved microcode space")
+    sram[UCODE_BASE:UCODE_BASE+len(program)] = program
+    return PackedProgram(program, bytes(sram), bytes(ddr), {
+        "format": "tiny-npu-q4-block-v1", "tokens": tokens, "hidden": hidden, "ffn": ffn,
+        "blocks": len(blocks), "heads": 1, "ucode_base": UCODE_BASE,
+        "instruction_count": len(instructions), "ddr_base": DDR_BASE,
+        "output_ddr": external_out, "output_sram": x, "output_nbytes": tokens*hidden,
+        "loads": loads, "tensors": tensors,
+    })
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("spec", type=Path, help="JSON input_codes, blocks, tokens, hidden, ffn (signed Q4)")
+    parser.add_argument("outdir", type=Path)
+    args = parser.parse_args()
+    compile_blocks(**json.loads(args.spec.read_text())).write(args.outdir)
+
+
+if __name__ == "__main__":
+    main()

@@ -31,6 +31,7 @@ runs=(
   test_npu_layernorm
   test_npu_softmax
   test_npu_transformer
+  test_npu_packed
 )
 
 summary_csv="${OUT_DIR}/deterministic_summary.csv"

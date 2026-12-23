@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <algorithm>
 #include <functional>
 #include <utility>
 #include <fstream>
@@ -16,7 +17,8 @@ int run_npu_program_test(const char* name, const std::vector<Instruction>& progr
                          const std::vector<std::pair<uint16_t, uint8_t>>& initial = {},
                          std::function<bool(Top&)> check_results = {},
                          unsigned max_cycles = 1000,
-                         std::function<void(Top&, unsigned)> bus_cycle = {}) {
+                         std::function<void(Top&, unsigned)> bus_cycle = {},
+                         const std::vector<uint8_t>& raw_program = {}) {
     namespace fs = std::filesystem;
     constexpr uint32_t base = 0xF600;
     struct RestoreCwd {
@@ -26,13 +28,17 @@ int run_npu_program_test(const char* name, const std::vector<Instruction>& progr
     const auto workdir = fs::absolute(std::string(name) + "_mem");
     fs::create_directories(workdir);
     fs::current_path(workdir);
-    if (base + program.size() * 16 > 65536) {
+    if (!raw_program.empty() && (!program.empty() || raw_program.size() % 16))
+        throw std::runtime_error("Raw program must be whole instructions, not mixed with packed objects");
+    const size_t instruction_count = raw_program.empty() ? program.size() : raw_program.size()/16;
+    if (base + instruction_count * 16 > 65536) {
         throw std::runtime_error("Program exceeds SRAM capacity");
     }
     std::vector<uint8_t> image(65536, 0);
     for (const auto& entry : initial) image[entry.first] = entry.second;
     for (size_t i = 0; i < program.size(); ++i)
         program[i].pack(image.data() + base + i * 16);
+    if (!raw_program.empty()) std::copy(raw_program.begin(), raw_program.end(), image.begin()+base);
     {
         std::ofstream sram0("sram0_init.hex");
         std::ofstream sram1("sram1_init.hex");
@@ -73,7 +79,7 @@ int run_npu_program_test(const char* name, const std::vector<Instruction>& progr
         top.s_axi_awvalid = top.s_axi_wvalid = 0;
     };
     write(0x08, base);
-    write(0x0C, program.size());
+    write(0x0C, instruction_count);
     write(0x00, 1);
 
     bool saw_busy = false;

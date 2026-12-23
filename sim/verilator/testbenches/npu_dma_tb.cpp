@@ -15,9 +15,21 @@
 #include "common/axi_memory.h"
 
 static uint32_t status(Vnpu_dma& top) {
+    // Called after completion, when the DMA channels are quiescent.
     top.s_axi_araddr = 4;
-    top.eval();
-    return top.s_axi_rdata;
+    top.s_axi_arvalid = 1;
+    top.s_axi_rready = 0;
+    top.clk = 0; top.eval();
+    if (!top.s_axi_arready) throw std::runtime_error("STATUS AR not ready");
+    top.clk = 1; top.eval();
+    top.s_axi_arvalid = 0;
+    if (!top.s_axi_rvalid || top.s_axi_rresp)
+        throw std::runtime_error("STATUS read failed");
+    const auto result = top.s_axi_rdata;
+    top.s_axi_rready = 1;
+    top.clk = 0; top.eval();
+    top.clk = 1; top.eval();
+    return result;
 }
 
 int main(int argc, char** argv) {

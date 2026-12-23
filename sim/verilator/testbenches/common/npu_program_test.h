@@ -76,11 +76,22 @@ int run_npu_program_test(const char* name, const std::vector<Instruction>& progr
         top.s_axi_wvalid = 1;
         top.s_axi_wdata = data;
         top.s_axi_wstrb = 0xF;
-        // The current register interface accepts AW and W together.
-        tick();
-        if (!top.s_axi_awready || !top.s_axi_wready)
-            throw std::runtime_error("Control register write not accepted");
-        top.s_axi_awvalid = top.s_axi_wvalid = 0;
+        for (unsigned i=0; i<32; ++i) {
+            top.clk = 0; top.eval();
+            const bool aw = top.s_axi_awvalid && top.s_axi_awready;
+            const bool w = top.s_axi_wvalid && top.s_axi_wready;
+            const bool b = top.s_axi_bvalid && top.s_axi_bready;
+            const unsigned resp = top.s_axi_bresp;
+            tick();
+            if (aw) top.s_axi_awvalid = 0;
+            if (w) top.s_axi_wvalid = 0;
+            if (b) {
+                if (resp || top.s_axi_awvalid || top.s_axi_wvalid)
+                    throw std::runtime_error("Control register write failed");
+                return;
+            }
+        }
+        throw std::runtime_error("Control register write timed out");
     };
     write(0x08, base);
     write(0x0C, instruction_count);

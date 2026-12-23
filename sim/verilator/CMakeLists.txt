@@ -238,6 +238,17 @@ verilate(test_npu_transformer
     VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
 )
 
+# AXI-Lite control register protocol at the full NPU boundary
+add_executable(test_npu_axil
+    ${TESTBENCH_DIR}/npu_axil_tb.cpp
+)
+verilate(test_npu_axil
+    SOURCES ${RTL_SOURCES}
+    TOP_MODULE npu_top
+    PREFIX Vnpu_axil
+    VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
+)
+
 # End-to-end numerical packed regression
 add_executable(test_npu_packed
     ${TESTBENCH_DIR}/npu_packed_tb.cpp
@@ -344,3 +355,5 @@ add_test(NAME NPU_Packed COMMAND test_npu_packed)
 
 add_test(NAME Host_Greedy COMMAND ${Python3_EXECUTABLE} -m unittest python.tests.test_rtl_greedy)
 set_tests_properties(Host_Greedy PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+
+add_test(NAME NPU_AXIL COMMAND test_npu_axil)

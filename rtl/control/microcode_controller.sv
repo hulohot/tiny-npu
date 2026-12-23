@@ -37,6 +37,9 @@ module microcode_controller #(
     output logic                      gemm_accumulate,
     output logic                      gemm_requant,
     output logic [15:0]               gemm_imm,
+    output logic [15:0]               gemm_src_a,
+    output logic [15:0]               gemm_src_b,
+    output logic [15:0]               gemm_dst,
     
     // Softmax
     output logic                      softmax_start,
@@ -202,6 +205,7 @@ module microcode_controller #(
             // Output registers reset
             gemm_dim_m <= '0; gemm_dim_k <= '0; gemm_dim_n <= '0;
             gemm_transpose_b <= '0; gemm_accumulate <= '0; gemm_requant <= '0; gemm_imm <= '0;
+            gemm_src_a <= '0; gemm_src_b <= '0; gemm_dst <= '0;
             softmax_m <= '0; softmax_n <= '0; softmax_causal <= '0;
             layernorm_dim <= '0;
             gelu_count <= '0;
@@ -263,6 +267,9 @@ module microcode_controller #(
                                     gemm_requant <= current_instr.flags[1];
                                     gemm_accumulate <= current_instr.flags[2];
                                     gemm_imm <= current_instr.imm;
+                                    gemm_src_a <= current_instr.src0;
+                                    gemm_src_b <= current_instr.src1;
+                                    gemm_dst <= current_instr.dst;
                                     scoreboard_set[ENGINE_GEMM] <= 1'b1;
                                     pc <= pc + 1;
                                     instr_valid <= 1'b0;

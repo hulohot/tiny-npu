@@ -1,0 +1,2 @@
+PASS: signed GEMM, 17x19x18 tiled, transpose, INT32/INT8, accumulate, zeros and guards
+PASS: program finished execution in 20388 cycles

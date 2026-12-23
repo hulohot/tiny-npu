@@ -112,7 +112,7 @@ Fixed 128-bit instruction width for simple decode logic:
 
 ### 3.2 Opcodes
 
-The following table describes the target ISA. The current vector and DMA implementations use the controller/testbench mappings documented in Sections 5.5 and 5.6; the remaining engine datapaths are incomplete.
+The following table describes the target ISA. The current GEMM, vector and DMA implementations use the controller/testbench mappings documented in Sections 5.1, 5.5 and 5.6; the remaining engine datapaths are incomplete.
 
 | Code | Mnemonic | Engine | Description | Fields Used |
 |------|----------|--------|-------------|-------------|
@@ -222,6 +222,34 @@ Address     Size    Name            Description
 ```
 output = clamp(round((accumulator * scale) >> shift), -128, 127)
 ```
+
+**Implemented numerical RTL subset:** signed INT8 row-major A[M,K] and
+B[K,N] (or stored as B[N,K] when TRANSPOSE_B is set), addressing SRAM0
+using the decoded src0/src1/dst. The controller loads one zero-padded
+16×16 weight and activation tile through synchronous byte reads, streams
+skewed activations into the existing functional weight-stationary array,
+captures each result column, and accumulates INT32 partials across K
+tiles. M and N are tiled too, including non-multiple edge dimensions.
+The array now uses a conventional rising-edge clock rather than the
+previous dual-edge simulation workaround.
+
+- REQUANT=0: write signed INT32 results as four little-endian bytes per
+  element. REQUANT=1: write saturated INT8 after unsigned 8-bit scale,
+  arithmetic right shift and round-half-up (add 2^(shift−1) before shift).
+- ACCUMULATE adds existing C in its selected output format to the
+  INT32 accumulator before optional requantization. Shift >=63 rounds
+  to zero. M=0/N=0 writes nothing; K=0 produces zero or accumulated C.
+- All operands/results must be in valid nonwrapping SRAM0 ranges;
+  destructive overlap of C with A/B is not supported.
+- This is a numerical baseline using the existing array interface,
+  not a physically optimized MAC-to-MAC systolic mesh or throughput claim.
+  Tile loads and output stores are byte-serial; synthesis and performance
+  optimization are future work.
+
+The NPU_GEMM regression compares actual SRAM bytes to an independent
+golden matrix multiply, including signed extrema, 17×19×18 tiling,
+transposed weights, raw/requantized output, accumulation, zero dimensions
+and guard bytes.
 
 ### 5.2 Softmax Engine
 

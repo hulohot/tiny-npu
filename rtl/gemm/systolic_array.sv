@@ -76,12 +76,8 @@ module systolic_array #(
     endgenerate
 
     integer i, j;
-    integer k_idx;
-    integer c_idx;
-    // NOTE: This block intentionally updates on both clk edges so the current
-    // C++ testbench style (one clk toggle per loop iteration) still provides
-    // a full input stream to the array.
-    always @(posedge clk or negedge clk or negedge rst_n) begin
+    // The array and SRAM adapter share a conventional rising-edge clock.
+    always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             state <= IDLE;
             cycle_count <= '0;
@@ -130,13 +126,12 @@ module systolic_array #(
                     // Accumulate A*B contribution for current compute cycle.
                     // For skewed stream, A[i][k] appears on activation_in[i] at k = cycle_count - i.
                     if (activation_valid) begin
-                        c_idx = int'(cycle_count);
                         for (i = 0; i < ARRAY_SIZE; i++) begin
-                            k_idx = c_idx - i;
-                            if ((k_idx >= 0) && (k_idx < ARRAY_SIZE)) begin
+                            if ((int'(cycle_count)-i >= 0) &&
+                                (int'(cycle_count)-i < ARRAY_SIZE)) begin
                                 for (j = 0; j < ARRAY_SIZE; j++) begin
                                     accum[i][j] <= accum[i][j] +
-                                                   $signed(activation_in[i]) * $signed(weights[k_idx][j]);
+                                                   $signed(activation_in[i]) * $signed(weights[int'(cycle_count)-i][j]);
                                 end
                             end
                         end

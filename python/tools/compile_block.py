@@ -59,7 +59,7 @@ def _qbytes(values, count: int, name: str) -> bytes:
 
 
 def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
-                   blocks: list[dict], heads: int = 1, residual_frac: int = 4, lm_head: dict | None = None) -> PackedProgram:
+                   blocks: list[dict], heads: int = 1, residual_frac: int = 4, lm_head: dict | None = None, ucode_base: int = UCODE_BASE) -> PackedProgram:
     """Compile one or more sequential pre-norm causal transformer blocks.
 
     Q4 matrix weights are row-major [input, output]; gamma/beta and optional
@@ -77,9 +77,11 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         raise ValueError("residual_frac must be 4, 10 or 11")
     proj_frac = 4 if residual_frac == 4 else 10
     ln_format = {4:0,10:1,11:2}[residual_frac]
+    if type(ucode_base) is not int or not 0x1000 <= ucode_base <= 0xFFF0 or ucode_base % 16:
+        raise ValueError("ucode_base must be aligned within SRAM0 (0x1000..0xFFF0)")
     if not blocks:
         raise ValueError("at least one block required")
-    if max(tokens * ffn, hidden * ffn, tokens * hidden) > UCODE_BASE:
+    if max(tokens * ffn, hidden * ffn, tokens * hidden) > ucode_base:
         raise ValueError("tensor does not fit in SRAM")
     instructions: list[Instruction] = []
     sram = bytearray(65536)
@@ -93,7 +95,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         nonlocal next_addr
         count = math.prod(shape)
         addr = next_addr
-        if not 0 < count <= 65535 or addr + count >= UCODE_BASE:
+        if not 0 < count <= 65535 or addr + count >= ucode_base:
             raise ValueError(f"{name}: SRAM allocation exceeds workspace")
         next_addr = (addr + count + 2 + 15) & ~15
         sram[addr - 1:addr + count + 1] = bytes([GUARD]) * (count + 2)
@@ -257,12 +259,12 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         x=logits
     instructions.append(Instruction(OP_END))
     program = b"".join(i.pack() for i in instructions)
-    if UCODE_BASE + len(program) > len(sram):
+    if ucode_base + len(program) > len(sram):
         raise ValueError("instruction program exceeds reserved microcode space")
-    sram[UCODE_BASE:UCODE_BASE+len(program)] = program
+    sram[ucode_base:ucode_base+len(program)] = program
     return PackedProgram(program, bytes(sram), bytes(ddr), {
         "format": "tiny-npu-q4-block-v1", "tokens": tokens, "hidden": hidden, "ffn": ffn,
-        "blocks": len(blocks), "heads": heads, "residual_frac": residual_frac, "projection_frac": proj_frac, "ucode_base": UCODE_BASE,
+        "blocks": len(blocks), "heads": heads, "residual_frac": residual_frac, "projection_frac": proj_frac, "ucode_base": ucode_base,
         "instruction_count": len(instructions), "ddr_base": DDR_BASE,
         "output_ddr": external_out, "output_sram": x, "output_nbytes": output_count,
         **({"lm_head":head_layout} if head_layout is not None else {}),

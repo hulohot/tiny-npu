@@ -18,9 +18,10 @@ int run_npu_program_test(const char* name, const std::vector<Instruction>& progr
                          std::function<bool(Top&)> check_results = {},
                          unsigned max_cycles = 1000,
                          std::function<void(Top&, unsigned)> bus_cycle = {},
-                         const std::vector<uint8_t>& raw_program = {}) {
+                         const std::vector<uint8_t>& raw_program = {},
+                         uint32_t base = 0xF600) {
     namespace fs = std::filesystem;
-    constexpr uint32_t base = 0xF600;
+    if (base<0x1000 || base>0xFFF0 || base%16) throw std::runtime_error("Invalid aligned instruction base");
     struct RestoreCwd {
         fs::path old;
         ~RestoreCwd() { fs::current_path(old); }
@@ -35,7 +36,10 @@ int run_npu_program_test(const char* name, const std::vector<Instruction>& progr
         throw std::runtime_error("Program exceeds SRAM capacity");
     }
     std::vector<uint8_t> image(65536, 0);
-    for (const auto& entry : initial) image[entry.first] = entry.second;
+    for (const auto& entry : initial) {
+        if(entry.first>=base && entry.first<base+16*instruction_count) throw std::runtime_error("Initial data overlaps program");
+        image[entry.first] = entry.second;
+    }
     for (size_t i = 0; i < program.size(); ++i)
         program[i].pack(image.data() + base + i * 16);
     if (!raw_program.empty()) std::copy(raw_program.begin(), raw_program.end(), image.begin()+base);

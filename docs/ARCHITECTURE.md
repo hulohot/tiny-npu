@@ -633,6 +633,23 @@ instruction image, and reports agreement with the floating reference
 on the tested input. Neither the model file nor derived packed weights
 are required by, or committed for, normal CI.
 
+### Host-driven autoregressive execution
+
+The host greedy driver invokes the checkpoint compiler then the actual
+RTL simulator for each context. The simulator checks and exports its
+raw signed INT32 scores; the host selects the smallest index among
+maxima using the actual bytes, not host reference outputs, and feeds
+that token ID into the next context. Per-step float comparisons are
+conditioned on the RTL prefix. Full-context recomputation is the current
+baseline; there is no KV cache or on-chip token selection.
+
+The default instruction base 0xF600 remains unchanged. An aligned
+lower base, e.g. 0xE000, is available for larger generated programs;
+the packer and raw-image driver enforce disjoint SRAM ranges and
+program capacity. Generation stops at EOS or the 16-token context
+limit. Host feedback, ties, signed values and invalid bases are covered
+by offline unit tests and relocated raw-image execution by Verilator.
+
 ## 8. Verification Plan
 
 ### 8.1 Verification Levels

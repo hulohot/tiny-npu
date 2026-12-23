@@ -79,3 +79,29 @@ a local real-checkpoint 50,257-logit regression through Verilator; only
 the pre-existing simulation SRAM visibility annotation was restored in
 the generated simulation copy. This sanity-checks the frontend on these
 programs, not all possible RTL behaviors or equivalence to mapped gates.
+
+## Static column-bank weight selection
+
+Keeping the array interface and compute/output timeline unchanged, the
+weight matrix now uses packed column banks with static row writes and
+local narrow selectors. Each output accumulator is statically generated;
+its result mux is confined to its output row. The pinned full-design
+smoke reports:
+
+| Coarse RTL cells | Initial | Column-bank selection |
+|---|---:|---:|
+| Array | 77,018 | 1,997 |
+| Array equality operators | 69,122 | 18 |
+| Array multipliers (current) | — | 256 |
+| GEMM wrapper (excluding array) | 14,107 | 14,107 |
+| Full reachable top | 92,619 | 17,598 |
+
+This eliminates the broad flattened-array decode expansion (97.4% fewer
+coarse array cells, 81.0% fewer coarse top cells). A packed variable
+selection is represented as a coarse shift/mux operator, so these are
+**not** proportional reductions in physical gates, area, or power.
+No latches, blackboxes, or structural errors; 64 KiB SRAM still retained.
+The same independent cycle-level golden regression passes both the old
+and new array at sizes 16 and 3: signed random activations/weights, modular
+partial sums, bubbles, simultaneous weight load and compute, re-launch,
+mid-compute reset, and output order.

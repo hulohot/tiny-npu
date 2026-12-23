@@ -55,6 +55,17 @@ verilate(test_systolic_array
     VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
 )
 
+# Parameterization regression: exercise non-power-of-two row/column decode.
+add_executable(test_systolic_small_param
+    ${TESTBENCH_DIR}/systolic_small_param_tb.cpp
+)
+verilate(test_systolic_small_param
+    SOURCES ${GEMM_DIR}/systolic_array.sv
+    TOP_MODULE systolic_array
+    PREFIX Vsystolic_small_param
+    VERILATOR_ARGS ${VERILATOR_COMMON_ARGS} -GARRAY_SIZE=3
+)
+
 # Engine unit tests
 add_executable(test_softmax_engine
     ${TESTBENCH_DIR}/softmax_engine_tb.cpp
@@ -327,6 +338,7 @@ add_dependencies(test_gpt2_block sram_init)
 enable_testing()
 add_test(NAME MAC_Unit COMMAND test_mac_unit)
 add_test(NAME Systolic_Array COMMAND test_systolic_array)
+add_test(NAME Systolic_Small_Param COMMAND test_systolic_small_param)
 add_test(NAME Softmax_Engine COMMAND test_softmax_engine)
 add_test(NAME LayerNorm_Engine COMMAND test_layernorm_engine)
 add_test(NAME GELU_Engine COMMAND test_gelu_engine)

@@ -186,7 +186,13 @@ Address     Size    Name            Description
 
 ### 5.1 GEMM Engine (Systolic Array)
 
-**Architecture**: 16×16 weight-stationary systolic array
+**Architecture target**: 16×16 weight-stationary systolic array
+
+The current functional core implements the skewed-stream interface and
+column-ordered outputs using 256 local MAC accumulators and column-banked
+weights. It selects the active weight within each column rather than
+a route-through-neighbor PE implementation; the diagram below illustrates
+the intended systolic architecture, not a verified physical topology.
 
 ```
          Activations flow DOWN (one row per cycle)

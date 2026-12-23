@@ -20,6 +20,7 @@ fi
 runs=(
   test_mac_unit
   test_systolic_array
+  test_systolic_small_param
   test_npu_smoke
   test_integration
   test_gpt2_block

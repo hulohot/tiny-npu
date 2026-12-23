@@ -112,7 +112,7 @@ Fixed 128-bit instruction width for simple decode logic:
 
 ### 3.2 Opcodes
 
-The following table describes the target ISA. The current GEMM, vector and DMA implementations use the controller/testbench mappings documented in Sections 5.1, 5.5 and 5.6; the remaining engine datapaths are incomplete.
+The following table describes the target ISA. The current GEMM, GELU, vector and DMA implementations use the controller/testbench mappings documented in Sections 5.1, 5.4, 5.5 and 5.6; the remaining engine datapaths are incomplete.
 
 | Code | Mnemonic | Engine | Description | Fields Used |
 |------|----------|--------|-------------|-------------|
@@ -120,12 +120,13 @@ The following table describes the target ISA. The current GEMM, vector and DMA i
 | 0x01 | DMA_LOAD | DMA | DDR → SRAM | dst=SRAM, src0=DDR, M=bytes |
 | 0x02 | DMA_STORE | DMA | SRAM → DDR | src0=SRAM, M=bytes |
 | 0x03 | GEMM | GEMM | Matrix multiply | dst, src0, src1, M, N, K, imm=scale/shift |
-| 0x04 | SOFTMAX | Softmax | Row-wise softmax | dst, src0, M=rows, N=cols, flags=causal |
-| 0x05 | LAYERNORM | LayerNorm | Layer normalization | dst, src0, src1=beta, M, N |
-| 0x06 | GELU | GELU | GELU activation | dst, src0, M, N |
-| 0x07 | VEC_ADD | Vector | Element-wise add | dst, src0, src1, M, N |
-| 0x08 | VEC_MUL | Vector | Element-wise mul | dst, src0, src1, M, N |
-| 0x09 | VEC_COPY | Vector | 2D strided copy | dst, src0, M, K=src_stride, imm=dst_stride |
+| 0x04 | VEC | Vector | Generic vector operation | flags=operation, dst, src0, src1, N |
+| 0x05 | SOFTMAX | Softmax | Row-wise softmax | dst, src0, M=rows, N=cols, flags=causal |
+| 0x06 | LAYERNORM | LayerNorm | Layer normalization | dst, src0, src1=beta, M, N |
+| 0x07 | GELU | GELU | Signed INT8 Q4 activation | dst, src0, N=count |
+| 0x08 | VEC_ADD | Vector | Element-wise add | dst, src0, src1, M, N |
+| 0x09 | VEC_MUL | Vector | Element-wise mul | dst, src0, src1, M, N |
+| 0x0A | VEC_COPY | Vector | 2D strided copy | dst, src0, M, K=src_stride, imm=dst_stride |
 | 0xFE | BARRIER | - | Wait all engines | - |
 | 0xFF | END | - | End of program | - |
 
@@ -289,7 +290,23 @@ Approximate GELU via 256-entry LUT:
 GELU(x) ≈ 0.5 × x × (1 + tanh(√(2/π) × (x + 0.044715 × x³)))
 ```
 
-Precomputed for INT8 input range [-128, 127].
+**Implemented:** opcode 0x07 uses byte addresses SRC0 and DST in SRAM0
+and N as the contiguous element count (0–65535). Input and output codes
+are signed INT8 with four fractional bits (value = code / 16, range
+[-8, 7.9375]). The constant ROM maps each code to
+round-to-nearest-even(16 × GELU(code / 16)), saturated to INT8.
+For example, input codes -16, +8 and +16 yield -3, +6 and +13.
+GEMM requantization must produce this same scale before GELU; weights
+and GEMM scaling remain software responsibility. The legacy unit-scale
+reference can be requested with `gelu_golden(x, frac_bits=0)`, but RTL
+uses four fractional bits. This is a functional fixed-point baseline,
+not model-calibrated GPT-2 quantization.
+
+The SRAM adapter serializes reads and writes and completes only after
+the last write. Zero count is a no-op. Identical source/destination is
+supported; otherwise use non-overlapping, nonwrapping ranges. Tests
+check all 256 codes, length 4096, repeated starts and an actual
+GEMM → GELU → AXI DMA store sequence without manual barriers.
 
 ### 5.5 Vector Engine
 
@@ -524,7 +541,7 @@ GitHub Actions workflow:
 ### Phase 2: Nonlinear Engines (Week 3)
 - [ ] Softmax engine + testbench
 - [ ] LayerNorm engine + testbench
-- [ ] GELU engine + testbench
+- [x] GELU engine + testbench
 - [ ] Vector engine + testbench
 
 ### Phase 3: Memory & Control (Week 4)

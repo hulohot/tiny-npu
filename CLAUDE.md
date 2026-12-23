@@ -149,6 +149,7 @@ Build files live under `sim/verilator/build/` (created by CMake). Binaries are p
 | CTest: NPU_Vector | `test_npu_vector` | Top-level SRAM-backed vector ADD/MUL/COPY incl. dependent commands |
 | CTest: NPU_DMA | `test_npu_dma` | Byte-level AXI LOAD/COPY/STORE, stalls, guards and error abort |
 | CTest: NPU_GEMM | `test_npu_gemm` | SRAM-backed tiled signed GEMM, transpose, accumulation, requantization |
+| CTest: NPU_GELU | `test_npu_gelu` | SRAM-backed signed INT8 Q4 GELU, all codes, GEMM→GELU→DMA |
 
 ### Running Tests
 
@@ -233,17 +234,19 @@ Instructions are **128-bit fixed-width**. Opcodes (from `npu_utils.h`):
 
 | Opcode | Mnemonic | Description |
 |--------|----------|-------------|
-| `0x0` | `NOP` | No operation |
-| `0x1` | `DMA` | DDR↔SRAM transfer |
-| `0x2` | `GEMM` | Matrix multiply (systolic array) |
-| `0x3` | `SOFTMAX` | Softmax over row |
-| `0x4` | `LAYERNORM` | Layer normalization |
-| `0x5` | `GELU` | GELU activation |
-| `0x6` | `VEC_ADD` | Element-wise addition |
-| `0x7` | `VEC_MUL` | Element-wise multiply |
-| `0x8` | `VEC_COPY` | Memory copy |
-| `0x9` | `BARRIER` | Pipeline sync |
-| `0xA` | `END` | Program halt |
+| `0x00` | `NOP` | No operation |
+| `0x01` | `DMA_LOAD` | DDR→SRAM transfer |
+| `0x02` | `DMA_STORE` | SRAM→DDR transfer |
+| `0x03` | `GEMM` | Matrix multiply |
+| `0x04` | `VEC` | Generic vector op |
+| `0x05` | `SOFTMAX` | Softmax over row |
+| `0x06` | `LAYERNORM` | Layer normalization |
+| `0x07` | `GELU` | Signed INT8 Q4 activation, N=count |
+| `0x08` | `VEC_ADD` | Element-wise addition |
+| `0x09` | `VEC_MUL` | Element-wise multiply |
+| `0x0A` | `VEC_COPY` | Memory copy |
+| `0xFE` | `BARRIER` | Pipeline sync |
+| `0xFF` | `END` | Program halt |
 
 Full ISA encoding details are in `docs/ARCHITECTURE.md`.
 

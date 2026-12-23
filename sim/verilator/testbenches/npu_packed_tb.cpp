@@ -65,5 +65,5 @@ static int run(const fs::path&path){
 int main(int argc,char**argv){
     Verilated::commandArgs(argc,argv);
     fs::path root=PACKED_FIXTURE_DIR;
-    return run(root/"single")||run(root/"stack");
+    return run(root/"single")||run(root/"stack")||run(root/"multihead")||run(root/"tinyshape");
 }

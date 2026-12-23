@@ -28,8 +28,8 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 
 - `test_npu_transformer`: `e7c6c55df035b513f6b457ce21051ef9d5ade88dc34fabee7ab268c320d07e29`
 
-- `test_npu_packed`: `594cc29437435d234f858dbb90f597485466ef1a20322cac233482225cef26e4`
+- `test_npu_packed`: `98ff8d19f66b8a560cb513d190f6a038a2020d4422ecf3157bf4f2d9dbbec8c2`
 
-The packed regression executes Python-generated raw microcode for one and two sequential blocks, checks 25/73 tensors and AXI transfers independently. Existing output hashes are unchanged. This is not trained-model inference validation.
+The packed regression now also executes two-head width-8 and two-layer width-2/head-width-1 programs, checking 47/93 tensors in addition to the unchanged single-head cases. The packed regression hash changes because two new cases are printed; all other output hashes are unchanged. This is not trained-model inference validation.
 
 If outputs change, update this file in the same PR and explain why.

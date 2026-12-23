@@ -12,25 +12,29 @@ def pattern(n, seed):
     return [((i*19 + seed*13 + i*i*3) % 35)-17 for i in range(n)]
 
 
-def make_spec(m, d, f, layers):
+def make_spec(m, d, f, layers, heads=1):
     blocks = []
     for i in range(layers):
         b = {key: pattern(d*d, s+i*7) for s, key in enumerate(("wq","wk","wv","wo"),1)}
         b.update(w1=pattern(d*f,5+i*7), w2=pattern(f*d,6+i*7),
-                 g1=[16,15,19,13], b1=[-2,1,0,3],
-                 g2=[14,17,16,18], b2=[1,-3,2,0])
+                 g1=([16,15,19,13]*d)[:d], b1=([-2,1,0,3]*d)[:d],
+                 g2=([14,17,16,18]*d)[:d], b2=([1,-3,2,0]*d)[:d])
         # Second case also verifies broadcast projection biases.
-        if layers > 1:
+        if layers > 1 or heads > 1:
             for k, n in (("bq",d),("bk",d),("bv",d),("bo",d),("bf1",f),("bf2",d)):
                 b[k] = [x//4 for x in pattern(n,i+8)]
         blocks.append(b)
     input_codes = [-22,7,13,-4,18,-17,3,11,8,24,-15,-6,-12,14,5,27][:m*d]
-    return dict(tokens=m, hidden=d, ffn=f, input_codes=input_codes, blocks=blocks)
+    if m*d > len(input_codes):
+        input_codes=pattern(m*d,12)
+    return dict(tokens=m, hidden=d, ffn=f, input_codes=input_codes, blocks=blocks, heads=heads)
 
 
 def reference(spec):
     """Independent array math; does not inspect emitted instructions."""
     m,d,f=spec["tokens"],spec["hidden"],spec["ffn"]
+    heads=spec.get("heads",1)
+    h=d//heads
     golden={}
     def save(name, val):
         val=np.asarray(val,dtype=np.int8)
@@ -57,9 +61,22 @@ def reference(spec):
         q=proj("Q",n,"wq","bq",d,d)
         k=proj("K",n,"wk","bk",d,d)
         v=proj("V",n,"wv","bv",d,d)
-        logits=save(prefix+"logits",mm(q,k.T,1,4+(d.bit_length()-1)//2))
-        p=save(prefix+"prob",softmax_golden(logits,True))
-        context=save(prefix+"context",mm(p,v,129,14))
+        if heads==1:
+            logits=save(prefix+"logits",mm(q,k.T,1,4+(d.bit_length()-1)//2))
+            p=save(prefix+"prob",softmax_golden(logits,True))
+            context=save(prefix+"context",mm(p,v,129,14))
+        else:
+            # Independent NumPy vectorized head layout, no instruction inspection.
+            qh,kh,vh=(a.reshape(m,heads,h).transpose(1,0,2) for a in (q,k,v))
+            logits=mm(qh,kh.transpose(0,2,1),1,4+(h.bit_length()-1)//2)
+            probs=np.array([softmax_golden(row,True) for row in logits])
+            contexts=mm(probs,vh,129,14)
+            for j in range(heads):
+                hp=f"{prefix}head{j}."
+                for name,t in (("Q",qh),("K",kh),("V",vh),("logits",logits),
+                               ("prob",probs),("context",contexts)):
+                    save(hp+name,t[j])
+            context=save(prefix+"context",contexts.transpose(1,0,2).reshape(m,d))
         out=proj("proj",context,"wo","bo",d,d)
         r=save(prefix+"residual1",saturate(x.astype(int)+out))
         n2=norm("ln2",r,"g2","b2")
@@ -93,7 +110,7 @@ def check_rejections():
     spec=make_spec(4,4,8,1)
     assert Instruction(3,2,0x1234,0x5678,0x9abc,1,2,3,0x0104).pack()==bytes.fromhex("030234127856bc9a0100020003000401")
     for invalid in (dict(tokens=17),dict(hidden=3),dict(ffn=65535),dict(input_codes=[256]*16),dict(blocks=[]),
-                    dict(blocks=spec["blocks"]*20)):
+                    dict(blocks=spec["blocks"]*20),dict(heads=3),dict(heads=2),dict(heads=0)):
         try:
             compile_blocks(**(spec|invalid))
         except ValueError:
@@ -109,3 +126,5 @@ if __name__=="__main__":
     check_rejections()
     generate(args.out/"single",make_spec(4,4,8,1))
     generate(args.out/"stack",make_spec(3,4,6,2))
+    generate(args.out/"multihead",make_spec(3,8,12,1,2))
+    generate(args.out/"tinyshape",make_spec(3,2,8,2,2))

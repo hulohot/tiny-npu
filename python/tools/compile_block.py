@@ -1,4 +1,4 @@
-"""Compile pre-quantized Q4 single-head transformer blocks for the actual RTL ISA.
+"""Compile pre-quantized Q4 transformer blocks for the actual RTL ISA.
 
 This is separate from the legacy per-tensor floating-point demo pack. No model
 inference happens here: the output is a boot SRAM image and external DDR bytes.
@@ -14,7 +14,7 @@ import struct
 UCODE_BASE = 0xF600
 DDR_BASE = 0x12340003
 GUARD = 0xA5
-OP_LOAD, OP_STORE, OP_GEMM, OP_SOFTMAX, OP_LN, OP_GELU, OP_ADD, OP_END = 1, 2, 3, 5, 6, 7, 8, 255
+OP_LOAD, OP_STORE, OP_GEMM, OP_SOFTMAX, OP_LN, OP_GELU, OP_ADD, OP_COPY, OP_END = 1, 2, 3, 5, 6, 7, 8, 10, 255
 
 
 @dataclass(frozen=True)
@@ -59,17 +59,20 @@ def _qbytes(values, count: int, name: str) -> bytes:
 
 
 def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
-                   blocks: list[dict]) -> PackedProgram:
-    """Compile one or more sequential pre-norm causal, single-head blocks.
+                   blocks: list[dict], heads: int = 1) -> PackedProgram:
+    """Compile one or more sequential pre-norm causal transformer blocks.
 
     Q4 matrix weights are row-major [input, output]; gamma/beta and optional
     projection biases are Q4. Head width must be 1,4,16,64 (exact shift for
-    1/sqrt(hidden)). All scratch tensors disjoint with sentinel guard bytes.
+    1/sqrt(head_width)). All scratch tensors disjoint with sentinel guard bytes.
     """
-    if any(type(x) is not int for x in (tokens, hidden, ffn)):
+    if any(type(x) is not int for x in (tokens, hidden, ffn, heads)):
         raise ValueError("dimensions must be integers")
-    if not 1 <= tokens <= 16 or hidden not in (1, 4, 16, 64) or not 1 <= ffn <= 65535:
-        raise ValueError("unsupported shape: tokens 1..16, hidden 1/4/16/64, FFN positive")
+    if not 1 <= tokens <= 16 or not 1 <= hidden <= 64 or not 1 <= ffn <= 65535:
+        raise ValueError("unsupported shape: tokens 1..16, hidden 1..64, FFN positive")
+    if not 1 <= heads <= hidden or hidden % heads or hidden // heads not in (1, 4, 16, 64):
+        raise ValueError("heads must divide hidden, with head width 1/4/16/64")
+    head_width = hidden // heads
     if not blocks:
         raise ValueError("at least one block required")
     if max(tokens * ffn, hidden * ffn, tokens * hidden) > UCODE_BASE:
@@ -80,7 +83,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
     tensors = {}
     loads = []
     next_addr = 0x100
-    logit_shift = 4 + (hidden.bit_length() - 1) // 2
+    logit_shift = 4 + (head_width.bit_length() - 1) // 2
 
     def allocate(name, shape, values=None, probability=False):
         nonlocal next_addr
@@ -144,10 +147,34 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         q = project("Q", n, "wq", "bq", hidden, hidden)
         k = project("K", n, "wk", "bk", hidden, hidden)
         v = project("V", n, "wv", "bv", hidden, hidden)
-        logits = gemm(pre+"logits", q, k, tokens, tokens, hidden, shift=logit_shift, transpose=True)
-        p = allocate(pre+"prob", (tokens, tokens), probability=True)
-        instructions.append(Instruction(OP_SOFTMAX, 1, p, logits, m=tokens, n=tokens))
-        context = gemm(pre+"context", p, v, tokens, hidden, tokens, 129, 14)
+        def attention(prefix, q_head, k_head, v_head):
+            logits = gemm(prefix+"logits", q_head, k_head, tokens, tokens, head_width,
+                          shift=logit_shift, transpose=True)
+            p = allocate(prefix+"prob", (tokens, tokens), probability=True)
+            instructions.append(Instruction(OP_SOFTMAX, 1, p, logits, m=tokens, n=tokens))
+            return gemm(prefix+"context", p, v_head, tokens, head_width, tokens, 129, 14)
+
+        if heads == 1:
+            context = attention(pre, q, k, v)
+        else:
+            # Full Q/K/V projections are row-major M×D, so gather the
+            # contiguous head slice of each token row into M×head_width.
+            context = allocate(pre+"context", (tokens, hidden))
+            for head in range(heads):
+                hp = f"{pre}head{head}."
+                offset = head * head_width
+                def gather(name, src):
+                    out = allocate(hp+name, (tokens, head_width))
+                    for row in range(tokens):
+                        instructions.append(Instruction(OP_COPY, dst=out+row*head_width,
+                                                        src0=src+row*hidden+offset, n=head_width))
+                    return out
+                qh, kh, vh = gather("Q", q), gather("K", k), gather("V", v)
+                ch = attention(hp, qh, kh, vh)
+                # Scatter back into the contiguous M×D concatenation buffer.
+                for row in range(tokens):
+                    instructions.append(Instruction(OP_COPY, dst=context+row*hidden+offset,
+                                                    src0=ch+row*head_width, n=head_width))
         proj = project("proj", context, "wo", "bo", hidden, hidden)
         residual = add(pre+"residual1", proj, x, hidden)
         n2 = norm("ln2", residual, "g2", "b2")
@@ -169,7 +196,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
     sram[UCODE_BASE:UCODE_BASE+len(program)] = program
     return PackedProgram(program, bytes(sram), bytes(ddr), {
         "format": "tiny-npu-q4-block-v1", "tokens": tokens, "hidden": hidden, "ffn": ffn,
-        "blocks": len(blocks), "heads": 1, "ucode_base": UCODE_BASE,
+        "blocks": len(blocks), "heads": heads, "ucode_base": UCODE_BASE,
         "instruction_count": len(instructions), "ddr_base": DDR_BASE,
         "output_ddr": external_out, "output_sram": x, "output_nbytes": tokens*hidden,
         "loads": loads, "tensors": tensors,
@@ -178,7 +205,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("spec", type=Path, help="JSON input_codes, blocks, tokens, hidden, ffn (signed Q4)")
+    parser.add_argument("spec", type=Path, help="JSON input_codes, blocks, tokens, hidden, ffn, optional heads (signed Q4)")
     parser.add_argument("outdir", type=Path)
     args = parser.parse_args()
     compile_blocks(**json.loads(args.spec.read_text())).write(args.outdir)

@@ -66,5 +66,5 @@ int main(int argc,char**argv){
     Verilated::commandArgs(argc,argv);
     if(argc==2) return run(fs::absolute(argv[1]));
     fs::path root=PACKED_FIXTURE_DIR;
-    return run(root/"single")||run(root/"stack")||run(root/"multihead")||run(root/"tinyshape")||run(root/"scaled");
+    return run(root/"single")||run(root/"stack")||run(root/"multihead")||run(root/"tinyshape")||run(root/"scaled")||run(root/"mixed")||run(root/"mixed10");
 }

@@ -28,8 +28,8 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 
 - `test_npu_transformer`: `e7c6c55df035b513f6b457ce21051ef9d5ade88dc34fabee7ab268c320d07e29`
 
-- `test_npu_packed`: `56fcc56d6ebbaae794eb6617c87fc761a65e660c02654f128582be8e3ad50ebe`
+- `test_npu_packed`: `1ce888eadbd6ceef4b39673268ad5b6db5e22e2af06bbc5ca7ee02b22f5541b7`
 
-The packed regression now also executes a synthetic explicit matrix-scale case. The packed regression hash changes because the additional fixture is printed; all prior cases and other output hashes are unchanged. The actual checkpoint experiment runs separately and no checkpoint-derived files are in CI.
+The packed regression now also executes mixed Q10/Q11 residual profiles. The packed regression hash changes because the additional fixtures are printed; all prior cases and other output hashes are unchanged. The actual checkpoint experiment runs separately and no checkpoint-derived files are in CI.
 
 If outputs change, update this file in the same PR and explain why.

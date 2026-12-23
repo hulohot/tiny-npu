@@ -7,6 +7,7 @@ module gelu_engine #(
     parameter MAX_ELEMENTS = 4096
 )(
     input logic clk, rst_n, start,
+    input logic high_precision, // Q10 input/output if set, else Q4
     output logic busy, done,
     input logic [$clog2(MAX_ELEMENTS+1)-1:0] num_elements,
     input logic [DATA_WIDTH-1:0] data_in,
@@ -48,6 +49,41 @@ module gelu_engine #(
         8'hFD, 8'hFD, 8'hFD, 8'hFD, 8'hFD, 8'hFD, 8'hFD, 8'hFD,
         8'hFE, 8'hFE, 8'hFE, 8'hFE, 8'hFE, 8'hFF, 8'hFF, 8'h00
     };
+    localparam logic [7:0] LUT_Q10 [0:255] = '{
+        8'h00, 8'h01, 8'h01, 8'h02, 8'h02, 8'h03, 8'h03, 8'h04,
+        8'h04, 8'h05, 8'h05, 8'h06, 8'h06, 8'h07, 8'h07, 8'h08,
+        8'h08, 8'h09, 8'h09, 8'h0A, 8'h0A, 8'h0B, 8'h0B, 8'h0C,
+        8'h0C, 8'h0D, 8'h0D, 8'h0E, 8'h0E, 8'h0F, 8'h0F, 8'h10,
+        8'h10, 8'h11, 8'h11, 8'h12, 8'h13, 8'h13, 8'h14, 8'h14,
+        8'h15, 8'h15, 8'h16, 8'h16, 8'h17, 8'h17, 8'h18, 8'h18,
+        8'h19, 8'h19, 8'h1A, 8'h1B, 8'h1B, 8'h1C, 8'h1C, 8'h1D,
+        8'h1D, 8'h1E, 8'h1E, 8'h1F, 8'h1F, 8'h20, 8'h20, 8'h21,
+        8'h22, 8'h22, 8'h23, 8'h23, 8'h24, 8'h24, 8'h25, 8'h25,
+        8'h26, 8'h27, 8'h27, 8'h28, 8'h28, 8'h29, 8'h29, 8'h2A,
+        8'h2A, 8'h2B, 8'h2C, 8'h2C, 8'h2D, 8'h2D, 8'h2E, 8'h2E,
+        8'h2F, 8'h30, 8'h30, 8'h31, 8'h31, 8'h32, 8'h32, 8'h33,
+        8'h34, 8'h34, 8'h35, 8'h35, 8'h36, 8'h36, 8'h37, 8'h38,
+        8'h38, 8'h39, 8'h39, 8'h3A, 8'h3B, 8'h3B, 8'h3C, 8'h3C,
+        8'h3D, 8'h3D, 8'h3E, 8'h3F, 8'h3F, 8'h40, 8'h40, 8'h41,
+        8'h42, 8'h42, 8'h43, 8'h43, 8'h44, 8'h45, 8'h45, 8'h46,
+        8'hC6, 8'hC7, 8'hC7, 8'hC8, 8'hC8, 8'hC8, 8'hC9, 8'hC9,
+        8'hCA, 8'hCA, 8'hCA, 8'hCB, 8'hCB, 8'hCC, 8'hCC, 8'hCC,
+        8'hCD, 8'hCD, 8'hCE, 8'hCE, 8'hCF, 8'hCF, 8'hCF, 8'hD0,
+        8'hD0, 8'hD1, 8'hD1, 8'hD1, 8'hD2, 8'hD2, 8'hD3, 8'hD3,
+        8'hD4, 8'hD4, 8'hD4, 8'hD5, 8'hD5, 8'hD6, 8'hD6, 8'hD7,
+        8'hD7, 8'hD7, 8'hD8, 8'hD8, 8'hD9, 8'hD9, 8'hDA, 8'hDA,
+        8'hDA, 8'hDB, 8'hDB, 8'hDC, 8'hDC, 8'hDD, 8'hDD, 8'hDE,
+        8'hDE, 8'hDE, 8'hDF, 8'hDF, 8'hE0, 8'hE0, 8'hE1, 8'hE1,
+        8'hE2, 8'hE2, 8'hE2, 8'hE3, 8'hE3, 8'hE4, 8'hE4, 8'hE5,
+        8'hE5, 8'hE6, 8'hE6, 8'hE7, 8'hE7, 8'hE8, 8'hE8, 8'hE8,
+        8'hE9, 8'hE9, 8'hEA, 8'hEA, 8'hEB, 8'hEB, 8'hEC, 8'hEC,
+        8'hED, 8'hED, 8'hEE, 8'hEE, 8'hEF, 8'hEF, 8'hEF, 8'hF0,
+        8'hF0, 8'hF1, 8'hF1, 8'hF2, 8'hF2, 8'hF3, 8'hF3, 8'hF4,
+        8'hF4, 8'hF5, 8'hF5, 8'hF6, 8'hF6, 8'hF7, 8'hF7, 8'hF8,
+        8'hF8, 8'hF9, 8'hF9, 8'hFA, 8'hFA, 8'hFB, 8'hFB, 8'hFC,
+        8'hFC, 8'hFD, 8'hFD, 8'hFE, 8'hFE, 8'hFF, 8'hFF, 8'h00
+    };
+    logic high_hold;
     localparam int COUNT_WIDTH = $clog2(MAX_ELEMENTS+1);
     logic [COUNT_WIDTH-1:0] remaining;
     // One accepted sample per cycle. The final output and done pulse are
@@ -55,6 +91,7 @@ module gelu_engine #(
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             remaining <= '0;
+            high_hold <= 1'b0;
             busy <= 1'b0;
             done <= 1'b0;
             out_valid <= 1'b0;
@@ -64,10 +101,11 @@ module gelu_engine #(
             out_valid <= 1'b0;
             if (!busy && start) begin
                 remaining <= num_elements;
+                high_hold <= high_precision;
                 busy <= (num_elements != 0);
                 done <= (num_elements == 0);
             end else if (busy && data_valid) begin
-                data_out <= DATA_WIDTH'(LUT[8'(data_in)]);
+                data_out <= DATA_WIDTH'(high_hold ? LUT_Q10[8'(data_in)] : LUT[8'(data_in)]);
                 out_valid <= 1'b1;
                 remaining <= remaining - 1'b1;
                 if (remaining == 1) begin

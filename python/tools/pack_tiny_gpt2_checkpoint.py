@@ -74,12 +74,16 @@ def float_blocks(x,blocks):
     return x
 
 
-def compile_checkpoint(checkpoint: Path, outdir: Path, token_ids: list[int]):
+def compile_checkpoint(checkpoint: Path, outdir: Path, token_ids: list[int], residual_frac: int=4):
     if not 1<=len(token_ids)<=4 or any(type(t) is not int or not 0<=t<50257 for t in token_ids):
         raise ValueError("Use 1..4 valid token IDs for this two-block memory/program budget")
     t=read_checkpoint(checkpoint)
     embedded=t["wte"]["embedding"][token_ids]+t["wpe"]["embedding"][:len(token_ids)]
-    x_q=quantize_q4(embedded)
+    if residual_frac not in (4,10,11): raise ValueError("residual_frac must be 4, 10 or 11")
+    proj_frac=4 if residual_frac==4 else 10
+    def quantize(x,frac):
+        return np.clip(np.rint(x*2**frac),-128,127).astype(np.int8)
+    x_q=quantize(embedded,residual_frac)
     fp_blocks=[]; blocks=[]; stats=[]
     for i in range(2):
         layer=t["h"][str(i)]
@@ -105,15 +109,17 @@ def compile_checkpoint(checkpoint: Path, outdir: Path, token_ids: list[int]):
                               "zero_scaled":int(np.count_nonzero(q==0)),"elements":int(q.size),
                               "weight_scale":math.ldexp(pair[0],-pair[1])})
             else:
-                block[name]=qcodes(quantize_q4(x))
+                frac=proj_frac if name in ("bq","bk","bv","bf1") else residual_frac if name in ("bo","bf2") else 4
+                block[name]=qcodes(quantize(x,frac))
         blocks.append(block)
-    spec={"tokens":len(token_ids),"hidden":2,"ffn":8,"heads":2,"input_codes":qcodes(x_q),"blocks":blocks}
+    spec={"tokens":len(token_ids),"hidden":2,"ffn":8,"heads":2,"input_codes":qcodes(x_q),"blocks":blocks,"residual_frac":residual_frac}
     generate(outdir,spec)
     golden,output=reference(spec)
     floating=float_blocks(embedded,fp_blocks)
-    dequant=output.astype(np.float64)/16
+    dequant=output.astype(np.float64)/2**residual_frac
     report={"checkpoint_url":CHECKPOINT_URL,"sha256":CHECKPOINT_SHA256,"token_ids":token_ids,
-            "matrix_quantization":stats,"input_mae":float(np.mean(np.abs(embedded-x_q.astype(float)/16))),
+            "matrix_quantization":stats,"input_mae":float(np.mean(np.abs(embedded-x_q.astype(float)/2**residual_frac))),
+            "residual_frac":residual_frac,"input_saturated_codes":int(np.count_nonzero((np.rint(embedded*2**residual_frac)>127)|(np.rint(embedded*2**residual_frac)<-128))),
             "pre_final_ln_hidden_mae":float(np.mean(np.abs(floating-dequant))),
             "pre_final_ln_hidden_max_abs_error":float(np.max(np.abs(floating-dequant))),
             "quantized_hidden_nonzero_codes":int(np.count_nonzero(output)),
@@ -121,7 +127,7 @@ def compile_checkpoint(checkpoint: Path, outdir: Path, token_ids: list[int]):
             "float_hidden_changed_mae":float(np.mean(np.abs(floating-embedded))),
             "nonzero_projected_codes":{k:int(np.count_nonzero(v)) for k,v in golden.items()
                                         if k.endswith((".Q",".K",".V",".expand",".contract",".proj"))},
-            "note":"Q4 activation precision and 2^-16 LN epsilon differ from float; numerical RTL driver checks independent quantized reference, not FP32 equivalence or token generation."}
+            "note":"Fixed-point activation precision and 2^-16 LN epsilon differ from float; numerical RTL driver checks independent quantized reference, not FP32 equivalence or token generation."}
     (outdir/"checkpoint_report.json").write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps({k:v for k,v in report.items() if k!="matrix_quantization"},indent=2))
     return report
@@ -132,8 +138,9 @@ def main():
     parser.add_argument("checkpoint",type=Path)
     parser.add_argument("outdir",type=Path)
     parser.add_argument("--tokens",type=int,nargs="+",default=[15496,995,0])
+    parser.add_argument("--residual-frac",type=int,choices=[4,10,11],default=4)
     args=parser.parse_args()
-    compile_checkpoint(args.checkpoint,args.outdir,args.tokens)
+    compile_checkpoint(args.checkpoint,args.outdir,args.tokens,args.residual_frac)
 
 if __name__=="__main__":
     main()

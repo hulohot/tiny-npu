@@ -580,12 +580,26 @@ matrix weights use finer INT8 code scales while preserving Q4 activation
 semantics, including default Q4 weight scaling. The legacy demo pack is
 still not an executable program image.
 
+The optional mixed-precision compiler profile is backwards compatible:
+`residual_frac=4` (default) emits identical ISA and data; Q10/Q11
+residual/input selects LayerNorm flags[1:0]=1/2, respectively.
+LayerNorm still outputs Q4 and uses Q4 gamma/beta; the epsilon term
+in the Q32 radicand is shifted by 2F+16 for input fractional bits F.
+GELU flags[0]=1 selects a constant Q10 LUT; default is Q4. For the
+mixed profile, Q/K/V, attention context and FFN expansion/GELU use Q10,
+softmax logits Q4 and probability code/127, projection/FFN contraction
+return to residual scale (Q10 or Q11). Projection bias codes must
+match their destination format. GEMM's multiplier/shift is adjusted
+for input/output fractional bits, and unsupported settings are rejected.
+The hardware data width remains 8 bits.
+
 The optional local pinned tiny-gpt2 checkpoint experiment compiles actual
 two-layer, two-head weights and token/position embeddings. It compares
 all packed tensor outputs against the independent quantized reference
 and reports float-vs-quantized hidden errors. The fixed Q4 activation
-granularity can eliminate tiny residual updates entirely; therefore
-exact RTL match does not establish model quality or token fidelity.
+granularity can eliminate tiny residual updates entirely; mixed precision
+retains model updates on the tested sequences. Exact RTL match does not
+establish general model quality or token fidelity.
 See README for the local reproduction procedure (checkpoint data is
 not redistributable by this workflow and not part of CI).
 

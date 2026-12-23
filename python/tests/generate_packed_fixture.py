@@ -1,0 +1,111 @@
+"""Generate executable packed RTL fixtures and independent FP64 golden checks."""
+from pathlib import Path
+import argparse
+import json
+import numpy as np
+
+from python.tools.compile_block import compile_blocks, Instruction
+from python.golden.reference import layernorm_golden, softmax_golden, gelu_golden
+
+
+def pattern(n, seed):
+    return [((i*19 + seed*13 + i*i*3) % 35)-17 for i in range(n)]
+
+
+def make_spec(m, d, f, layers):
+    blocks = []
+    for i in range(layers):
+        b = {key: pattern(d*d, s+i*7) for s, key in enumerate(("wq","wk","wv","wo"),1)}
+        b.update(w1=pattern(d*f,5+i*7), w2=pattern(f*d,6+i*7),
+                 g1=[16,15,19,13], b1=[-2,1,0,3],
+                 g2=[14,17,16,18], b2=[1,-3,2,0])
+        # Second case also verifies broadcast projection biases.
+        if layers > 1:
+            for k, n in (("bq",d),("bk",d),("bv",d),("bo",d),("bf1",f),("bf2",d)):
+                b[k] = [x//4 for x in pattern(n,i+8)]
+        blocks.append(b)
+    input_codes = [-22,7,13,-4,18,-17,3,11,8,24,-15,-6,-12,14,5,27][:m*d]
+    return dict(tokens=m, hidden=d, ffn=f, input_codes=input_codes, blocks=blocks)
+
+
+def reference(spec):
+    """Independent array math; does not inspect emitted instructions."""
+    m,d,f=spec["tokens"],spec["hidden"],spec["ffn"]
+    golden={}
+    def save(name, val):
+        val=np.asarray(val,dtype=np.int8)
+        golden[name]=val
+        return val
+    def saturate(a):
+        return np.clip(a,-128,127).astype(np.int8)
+    def mm(a,b,scale=1,shift=4):
+        return saturate(np.floor((a.astype(np.int64)@b.astype(np.int64))*scale/(2**shift)+0.5))
+    x=save("input",np.array(spec["input_codes"]).reshape(m,d))
+    for i,b in enumerate(spec["blocks"]):
+        prefix=f"block{i}."
+        def norm(name,a,gamma,beta):
+            g=save(prefix+gamma,b[gamma]); z=save(prefix+beta,b[beta])
+            return save(prefix+name,layernorm_golden(a,g,z))
+        def proj(name,a,w,bias,iw,ow):
+            wgt=save(prefix+w,np.array(b[w]).reshape(iw,ow))
+            y=save(prefix+name,mm(a,wgt))
+            if bias in b:
+                repeated=save(prefix+bias,np.tile(b[bias],(m,1)))
+                y=save(prefix+name+"_bias",saturate(y.astype(int)+repeated))
+            return y
+        n=norm("ln1",x,"g1","b1")
+        q=proj("Q",n,"wq","bq",d,d)
+        k=proj("K",n,"wk","bk",d,d)
+        v=proj("V",n,"wv","bv",d,d)
+        logits=save(prefix+"logits",mm(q,k.T,1,4+(d.bit_length()-1)//2))
+        p=save(prefix+"prob",softmax_golden(logits,True))
+        context=save(prefix+"context",mm(p,v,129,14))
+        out=proj("proj",context,"wo","bo",d,d)
+        r=save(prefix+"residual1",saturate(x.astype(int)+out))
+        n2=norm("ln2",r,"g2","b2")
+        exp=proj("expand",n2,"w1","bf1",d,f)
+        act=save(prefix+"gelu",gelu_golden(exp))
+        con=proj("contract",act,"w2","bf2",f,d)
+        x=save(prefix+"output",saturate(r.astype(int)+con))
+    return golden,x
+
+
+def generate(path, spec):
+    packed=compile_blocks(**spec)
+    packed.write(path)
+    (path/"spec.json").write_text(json.dumps(spec,indent=2)+"\n")
+    golden,out=reference(spec)
+    layout=packed.manifest
+    if set(golden)!=set(layout["tensors"]):
+        raise AssertionError("compiler and golden tensor sets differ")
+    lines=[f'{layout["ddr_base"]} {layout["output_ddr"]} {layout["output_nbytes"]} {layout["instruction_count"]}']
+    for name,t in layout["tensors"].items():
+        raw=golden[name].tobytes()
+        assert len(raw)==t["nbytes"]
+        lines.append(f'T {name} {t["sram"]} {raw.hex()}')
+    for addr,n in layout["loads"]:
+        lines.append(f'R {addr} {n}')
+    lines.append(f'O {out.tobytes().hex()}')
+    (path/"checks.txt").write_text("\n".join(lines)+"\n")
+
+
+def check_rejections():
+    spec=make_spec(4,4,8,1)
+    assert Instruction(3,2,0x1234,0x5678,0x9abc,1,2,3,0x0104).pack()==bytes.fromhex("030234127856bc9a0100020003000401")
+    for invalid in (dict(tokens=17),dict(hidden=3),dict(ffn=65535),dict(input_codes=[256]*16),dict(blocks=[]),
+                    dict(blocks=spec["blocks"]*20)):
+        try:
+            compile_blocks(**(spec|invalid))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"accepted invalid spec {invalid.keys()}")
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("out",type=Path)
+    args=parser.parse_args()
+    check_rejections()
+    generate(args.out/"single",make_spec(4,4,8,1))
+    generate(args.out/"stack",make_spec(3,4,6,2))

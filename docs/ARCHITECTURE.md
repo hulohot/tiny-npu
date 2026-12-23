@@ -562,6 +562,29 @@ This validates one complete synthetic fixed-point block, not a real
 GPT-2 checkpoint, tokenizer/embeddings, multi-head or multi-layer
 execution, autoregressive generation, or hardware timing.
 
+### Python-generated executable block images
+
+`python.tools.compile_block` packs pre-quantized signed Q4 tensors into
+a contiguous DDR image, allocates non-overlapping SRAM0 tensors with
+guard bytes, and emits little-endian 16-byte instructions at the
+reserved base 0xF600. `layout.json` records SRAM/DDR addresses, tensor
+shapes/scales, program count and output address. The compiler serializes
+one or more dependent single-head blocks, including optional projection
+biases expanded across token rows through vector ADD; it rejects
+unsupported dimensions, signed-code ranges, SRAM overflow and program
+overflow. Head widths 1/4/16/64 permit exact shift for 1/sqrt(D).
+The legacy Python demo quantizer uses per-tensor scales and is not
+directly compatible with this Q4 image.
+
+The NPU_Packed test generates fixtures at build time with the real
+compiler and an independent NumPy golden. The C++ RTL driver reads
+raw bytes without reconstructing instructions; input/parameters load
+from DDR over AXI, and results/guards/transactions are checked for a
+four-token one-block case and a three-token two-block case with
+nonzero projection biases and rectangular FFN width. This demonstrates
+reusable compiled model-shaped execution, not yet exported trained
+weights or multi-head attention.
+
 ## 8. Verification Plan
 
 ### 8.1 Verification Levels

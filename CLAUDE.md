@@ -153,6 +153,7 @@ Build files live under `sim/verilator/build/` (created by CMake). Binaries are p
 | CTest: NPU_LayerNorm | `test_npu_layernorm` | Multi-row Q4 LayerNorm, full 64-element dimension, affine parameters and guards |
 | CTest: NPU_Softmax | `test_npu_softmax` | Masked/unmasked Q4 logits, 16×16, GEMM→softmax→GEMM |
 | CTest: NPU_Transformer | `test_npu_transformer` | Full synthetic pre-norm causal block via DMA and real RTL |
+| CTest: NPU_Packed | `test_npu_packed` | Python-generated raw microcode, one/two stacked blocks, optional biases |
 
 ### Running Tests
 

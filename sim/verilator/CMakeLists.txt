@@ -238,6 +238,35 @@ verilate(test_npu_transformer
     VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
 )
 
+# End-to-end numerical packed regression
+add_executable(test_npu_packed
+    ${TESTBENCH_DIR}/npu_packed_tb.cpp
+)
+verilate(test_npu_packed
+    SOURCES ${RTL_SOURCES}
+    TOP_MODULE npu_top
+    PREFIX Vnpu_packed
+    VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
+)
+
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+set(PACKED_FIXTURE_DIR ${CMAKE_CURRENT_BINARY_DIR}/packed_fixtures)
+add_custom_command(
+    OUTPUT ${PACKED_FIXTURE_DIR}/single/checks.txt ${PACKED_FIXTURE_DIR}/stack/checks.txt
+    BYPRODUCTS ${PACKED_FIXTURE_DIR}/single/program.bin ${PACKED_FIXTURE_DIR}/single/sram.bin
+               ${PACKED_FIXTURE_DIR}/single/ddr.bin ${PACKED_FIXTURE_DIR}/single/layout.json
+               ${PACKED_FIXTURE_DIR}/stack/program.bin ${PACKED_FIXTURE_DIR}/stack/sram.bin
+               ${PACKED_FIXTURE_DIR}/stack/ddr.bin ${PACKED_FIXTURE_DIR}/stack/layout.json
+    COMMAND ${Python3_EXECUTABLE} -m python.tests.generate_packed_fixture ${PACKED_FIXTURE_DIR}
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../..
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../../python/tools/compile_block.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../python/tests/generate_packed_fixture.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../python/golden/reference.py
+    VERBATIM)
+add_custom_target(packed_fixtures DEPENDS ${PACKED_FIXTURE_DIR}/single/checks.txt ${PACKED_FIXTURE_DIR}/stack/checks.txt)
+add_dependencies(test_npu_packed packed_fixtures)
+target_compile_definitions(test_npu_packed PRIVATE PACKED_FIXTURE_DIR="${PACKED_FIXTURE_DIR}")
+
 # =============================================================================
 # Generate SRAM init files
 # =============================================================================
@@ -293,3 +322,5 @@ add_test(NAME NPU_LayerNorm COMMAND test_npu_layernorm)
 add_test(NAME NPU_Softmax COMMAND test_npu_softmax)
 
 add_test(NAME NPU_Transformer COMMAND test_npu_transformer)
+
+add_test(NAME NPU_Packed COMMAND test_npu_packed)

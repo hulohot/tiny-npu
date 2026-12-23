@@ -28,6 +28,8 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 
 - `test_npu_transformer`: `e7c6c55df035b513f6b457ce21051ef9d5ade88dc34fabee7ab268c320d07e29`
 
-The transformer regression independently checks 25 SRAM tensors in two full synthetic pre-norm causal blocks and DMA input/output, including causality under future-token perturbation. Existing output hashes are unchanged. This is not trained-model inference validation.
+- `test_npu_packed`: `594cc29437435d234f858dbb90f597485466ef1a20322cac233482225cef26e4`
+
+The packed regression executes Python-generated raw microcode for one and two sequential blocks, checks 25/73 tensors and AXI transfers independently. Existing output hashes are unchanged. This is not trained-model inference validation.
 
 If outputs change, update this file in the same PR and explain why.

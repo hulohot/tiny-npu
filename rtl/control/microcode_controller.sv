@@ -47,6 +47,7 @@ module microcode_controller #(
     output logic [15:0]               softmax_m,
     output logic [15:0]               softmax_n,
     output logic                      softmax_causal,
+    output logic [15:0]               softmax_src, softmax_dst,
     
     // LayerNorm
     output logic                      layernorm_start,
@@ -209,6 +210,7 @@ module microcode_controller #(
             gemm_transpose_b <= '0; gemm_accumulate <= '0; gemm_requant <= '0; gemm_imm <= '0;
             gemm_src_a <= '0; gemm_src_b <= '0; gemm_dst <= '0;
             softmax_m <= '0; softmax_n <= '0; softmax_causal <= '0;
+            softmax_src <= '0; softmax_dst <= '0;
             layernorm_dim <= '0; layernorm_rows <= '0;
             layernorm_src <= '0; layernorm_dst <= '0; layernorm_gamma <= '0; layernorm_beta <= '0;
             gelu_count <= '0;
@@ -286,6 +288,7 @@ module microcode_controller #(
                                     softmax_m <= current_instr.m;
                                     softmax_n <= current_instr.n;
                                     softmax_causal <= current_instr.flags[0];
+                                    softmax_src <= current_instr.src0; softmax_dst <= current_instr.dst;
                                     scoreboard_set[ENGINE_SOFTMAX] <= 1'b1;
                                     pc <= pc + 1;
                                     instr_valid <= 1'b0;

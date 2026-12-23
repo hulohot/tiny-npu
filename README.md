@@ -21,6 +21,7 @@ Validated by CI/tests in `sim/verilator`:
   - `test_npu_gemm` (signed tiled matrix multiplication through real SRAM and array RTL)
   - `test_npu_gelu` (fixed-point GELU through SRAM, including GEMM → GELU → DMA store)
   - `test_npu_layernorm` (multi-row signed Q4 affine LayerNorm through SRAM0)
+  - `test_npu_softmax` (causal/unmasked fixed-point softmax and GEMM → softmax → GEMM)
 - Deterministic output harness (`make benchmark-deterministic`)
 
 ## What is roadmap (not yet production-complete)

@@ -79,6 +79,9 @@ module sram_top #(
     input  logic [15:0]               softmax_rd_addr,
     output logic [DATA_WIDTH-1:0]     softmax_rd_data,
     input  logic                      softmax_rd_en,
+    input  logic [15:0]               softmax_wr_addr,
+    input  logic [DATA_WIDTH-1:0]     softmax_wr_data,
+    input  logic                      softmax_wr_en,
     
     // LayerNorm engine
     input  logic [15:0]               layernorm_rd_addr,
@@ -192,6 +195,13 @@ module sram_top #(
         end else if (gemm_rd_en) begin
             sram0_addr_a = gemm_rd_addr;
             sram0_re_a = 1;
+        end else if (softmax_wr_en) begin
+            sram0_addr_a = softmax_wr_addr;
+            sram0_wdata_a = softmax_wr_data;
+            sram0_we_a = 1;
+        end else if (softmax_rd_en) begin
+            sram0_addr_a = softmax_rd_addr;
+            sram0_re_a = 1;
         end else if (layernorm_wr_en) begin
             sram0_addr_a = layernorm_wr_addr;
             sram0_wdata_a = layernorm_wr_data;
@@ -220,8 +230,7 @@ module sram_top #(
     assign dma_rd_data = sram0_rdata_a; // Registered read data remains valid after request
     assign gemm_rd_data = sram0_rdata_a; // SRAM read data is consumed one cycle later
 
-    // Unimplemented engine paths are tied off for deterministic top-level wiring
-    assign softmax_rd_data = '0;
+    assign softmax_rd_data = sram0_rdata_a;
     assign layernorm_rd_data = sram0_rdata_a;
     assign layernorm_rd_data_b = sram0_rdata_b;
     assign gelu_rd_data = sram0_rdata_a;
@@ -279,8 +288,6 @@ module sram_top #(
     assign unused_sram_inputs = &{
         1'b0,
         rst_n,
-        softmax_rd_addr,
-        softmax_rd_en,
         sram1_rdata_a_unused,
         sram1_rdata_b_unused
     };

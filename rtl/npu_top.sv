@@ -95,7 +95,7 @@ module npu_top #(
     logic [15:0] gemm_src_a, gemm_src_b, gemm_dst;
     
     logic softmax_causal;
-    logic [15:0] softmax_m, softmax_n;
+    logic [15:0] softmax_m, softmax_n, softmax_src, softmax_dst;
     
     logic [15:0] layernorm_dim, layernorm_rows, layernorm_src, layernorm_dst, layernorm_gamma, layernorm_beta;
     logic [15:0] gelu_count, gelu_src, gelu_dst;
@@ -123,6 +123,9 @@ module npu_top #(
     logic [15:0] softmax_rd_addr;
     logic [DATA_WIDTH-1:0] softmax_rd_data;
     logic softmax_rd_en;
+    logic [15:0] softmax_wr_addr;
+    logic [DATA_WIDTH-1:0] softmax_wr_data;
+    logic softmax_wr_en;
     
     // LayerNorm
     logic [15:0] layernorm_rd_addr;
@@ -175,8 +178,6 @@ module npu_top #(
     logic unused_top_wiring;
 
     // Tie-offs for currently unimplemented engine SRAM ports to avoid dead/undriven wiring
-    assign softmax_rd_addr   = '0;
-    assign softmax_rd_en     = 1'b0;
     assign dma_wr_addr       = dma_rd_addr;
 
     // Register file instance
@@ -261,6 +262,7 @@ module npu_top #(
         .softmax_m(softmax_m),
         .softmax_n(softmax_n),
         .softmax_causal(softmax_causal),
+        .softmax_src(softmax_src), .softmax_dst(softmax_dst),
         
         .layernorm_start(layernorm_start),
         .layernorm_busy(layernorm_busy),
@@ -309,6 +311,7 @@ module npu_top #(
         .softmax_rd_addr(softmax_rd_addr),
         .softmax_rd_data(softmax_rd_data),
         .softmax_rd_en(softmax_rd_en),
+        .softmax_wr_addr(softmax_wr_addr), .softmax_wr_data(softmax_wr_data), .softmax_wr_en(softmax_wr_en),
         .layernorm_rd_addr(layernorm_rd_addr),
         .layernorm_rd_data(layernorm_rd_data),
         .layernorm_rd_en(layernorm_rd_en),
@@ -448,9 +451,13 @@ module npu_top #(
         .wr_addr(layernorm_wr_addr), .wr_data(layernorm_wr_data), .wr_en(layernorm_wr_en)
     );
 
-    // Placeholders for other engines until fully implemented
-    assign softmax_busy = 1'b0;
-    assign softmax_done = 1'b0;
+    softmax_mem_engine #(.DATA_WIDTH(DATA_WIDTH)) softmax (
+        .clk(clk),.rst_n(rst_n),.start(softmax_start),.busy(softmax_busy),.done(softmax_done),
+        .rows(softmax_m),.cols(softmax_n),.causal(softmax_causal),
+        .src_addr(softmax_src),.dst_addr(softmax_dst),
+        .rd_addr(softmax_rd_addr),.rd_data(softmax_rd_data),.rd_en(softmax_rd_en),
+        .wr_addr(softmax_wr_addr),.wr_data(softmax_wr_data),.wr_en(softmax_wr_en)
+    );
 
     // Aggregate intentionally-unused signals to keep top-level wiring lint-clean
     assign unused_top_wiring = &{
@@ -459,17 +466,12 @@ module npu_top #(
         ddr_base_wgt_reg,
         exec_mode_reg,
         gemm_done,
-        softmax_start,
         softmax_done,
         layernorm_done,
         gelu_done,
         vec_done,
         dma_done,
-        softmax_causal,
-        softmax_m,
-        softmax_n,
         vec_imm,
-        softmax_rd_data,
         barrier_wait_unused,
         gemm_array_load_weights_unused,
         gemm_array_weight_row_unused,

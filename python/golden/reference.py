@@ -81,25 +81,26 @@ def gemm_golden(
 
 def softmax_golden(
     x: np.ndarray,  # [M, N] INT8
-    causal: bool = False
+    causal: bool = False,
+    frac_bits: int = 4
 ) -> np.ndarray:
     """
     Golden fixed-point softmax with optional causal mask.
     
-    Hardware uses INT8 input -> FP32 compute -> INT8 output.
-    This is acceptable for attention where precision is less critical.
+    RTL uses signed INT8 Q4 logits and probability codes in [0,127].
     
     Args:
         x: Input tensor [M, N] INT8
         causal: If True, apply causal (lower-triangular) mask
+        frac_bits: 4 matches RTL; 0 is legacy unit-scale
     
     Returns:
         probs: Softmax probabilities [M, N] INT8 (sum to ~1 per row)
     """
     assert x.dtype == np.int8, f"x must be INT8, got {x.dtype}"
     
-    # Convert to FP32 for stable computation
-    x_f = x.astype(np.float32)
+    # Convert to FP64 for stable computation
+    x_f = x.astype(np.float64) / (2**frac_bits)
     
     # Apply causal mask if requested
     if causal:

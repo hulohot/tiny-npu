@@ -112,7 +112,7 @@ Fixed 128-bit instruction width for simple decode logic:
 
 ### 3.2 Opcodes
 
-The following table describes the target ISA. The current GEMM, LayerNorm, GELU, vector and DMA implementations use the controller/testbench mappings documented in Sections 5.1, 5.3, 5.4, 5.5 and 5.6; the remaining engine datapaths are incomplete.
+The following table describes the target ISA. The current engine implementations use the controller/testbench mappings documented in Sections 5.1–5.6. The transformer program and hardware readiness remain incomplete.
 
 | Code | Mnemonic | Engine | Description | Fields Used |
 |------|----------|--------|-------------|-------------|
@@ -121,7 +121,7 @@ The following table describes the target ISA. The current GEMM, LayerNorm, GELU,
 | 0x02 | DMA_STORE | DMA | SRAM → DDR | src0=SRAM, M=bytes |
 | 0x03 | GEMM | GEMM | Matrix multiply | dst, src0, src1, M, N, K, imm=scale/shift |
 | 0x04 | VEC | Vector | Generic vector operation | flags=operation, dst, src0, src1, N |
-| 0x05 | SOFTMAX | Softmax | Row-wise softmax | dst, src0, M=rows, N=cols, flags=causal |
+| 0x05 | SOFTMAX | Softmax | Q4 row logits → probabilities | dst, src0, M=rows, N=cols, flags[0]=causal |
 | 0x06 | LAYERNORM | LayerNorm | Q4 affine row normalization | dst, src0, src1=gamma, imm=beta, M=rows, N=dim |
 | 0x07 | GELU | GELU | Signed INT8 Q4 activation | dst, src0, N=count |
 | 0x08 | VEC_ADD | Vector | Element-wise add | dst, src0, src1, M, N |
@@ -254,20 +254,29 @@ and guard bytes.
 
 ### 5.2 Softmax Engine
 
-Three-pass fixed-point algorithm:
+**Implemented**: opcode 0x05 operates on a contiguous M×N SRAM0
+matrix, 1–16 rows/columns. SRC0 and DST are byte addresses. Flags[0]
+enables causal masking (column > row). Zero or unsupported dimensions
+issue no SRAM accesses. Exact input/output alias is supported; otherwise
+use disjoint, nonwrapping ranges.
 
-**Pass 1: Find Max**
-- Row-wise maximum for numerical stability
+Input is signed INT8 Q4 (logit = code / 16); upstream GEMM
+requantization must include the desired attention scale. Each row is
+buffered and the maximum is taken over unmasked columns only. The
+widened unsigned difference max−logit is 0–255, indexing a constant
+ROM round(2^24 × exp(−difference/16)). Masked terms contribute zero.
+After summation, output codes are round-to-nearest-even(127 × exp/sum)
+in [0,127]; masked outputs are exactly zero. Independent rounding
+means row codes need not sum exactly to 127. Downstream attention GEMM
+consumes these as positive signed INT8 codes; software must account
+for the 1/127 scale (e.g. approximate by 1/128 for a shift-only path).
+The division is a functional arithmetic baseline, not timing-optimized.
+Python golden defaults to Q4; frac_bits=0 is legacy unit-scale input.
 
-**Pass 2: Exp + Sum**
-- Compute exp(x - max) via 256-entry LUT
-- Accumulate sum
-
-**Pass 3: Normalize**
-- Multiply by reciprocal (via LUT)
-- Output INT8 probabilities
-
-**Causal Mask**: Optional flag to mask future positions (for autoregressive attention)
+Tests independently check actual SRAM outputs for 16×16 and
+rectangular rows, causal/unmasked, signed extrema, uniform logits,
+zero/unsupported dimensions, in-place and guards, including a real
+GEMM → softmax → GEMM sequence.
 
 ### 5.3 LayerNorm Engine
 
@@ -557,7 +566,7 @@ GitHub Actions workflow:
 - [ ] GEMM engine + testbench with golden comparison
 
 ### Phase 2: Nonlinear Engines (Week 3)
-- [ ] Softmax engine + testbench
+- [x] Softmax engine + testbench
 - [x] LayerNorm engine + testbench
 - [x] GELU engine + testbench
 - [ ] Vector engine + testbench

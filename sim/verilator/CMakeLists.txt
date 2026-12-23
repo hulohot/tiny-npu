@@ -122,6 +122,7 @@ set(RTL_SOURCES
     ${ENGINES_DIR}/vec_mem_engine.sv
     ${ENGINES_DIR}/gelu_mem_engine.sv
     ${ENGINES_DIR}/layernorm_mem_engine.sv
+    ${ENGINES_DIR}/softmax_mem_engine.sv
     ${MEM_DIR}/sram_top.sv
     ${MEM_DIR}/dma_engine.sv
     ${CTRL_DIR}/microcode_controller.sv
@@ -215,6 +216,17 @@ verilate(test_npu_layernorm
     VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
 )
 
+# End-to-end numerical softmax regression
+add_executable(test_npu_softmax
+    ${TESTBENCH_DIR}/npu_softmax_tb.cpp
+)
+verilate(test_npu_softmax
+    SOURCES ${RTL_SOURCES}
+    TOP_MODULE npu_top
+    PREFIX Vnpu_softmax
+    VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
+)
+
 # =============================================================================
 # Generate SRAM init files
 # =============================================================================
@@ -266,3 +278,5 @@ add_test(NAME NPU_GEMM COMMAND test_npu_gemm)
 add_test(NAME NPU_GELU COMMAND test_npu_gelu)
 
 add_test(NAME NPU_LayerNorm COMMAND test_npu_layernorm)
+
+add_test(NAME NPU_Softmax COMMAND test_npu_softmax)

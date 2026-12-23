@@ -51,7 +51,8 @@ module microcode_controller #(
     // LayerNorm
     output logic                      layernorm_start,
     input  logic                      layernorm_busy,
-    output logic [15:0]               layernorm_dim,
+    output logic [15:0]               layernorm_dim, layernorm_rows,
+    output logic [15:0]               layernorm_src, layernorm_dst, layernorm_gamma, layernorm_beta,
     
     // GELU
     output logic                      gelu_start,
@@ -208,7 +209,8 @@ module microcode_controller #(
             gemm_transpose_b <= '0; gemm_accumulate <= '0; gemm_requant <= '0; gemm_imm <= '0;
             gemm_src_a <= '0; gemm_src_b <= '0; gemm_dst <= '0;
             softmax_m <= '0; softmax_n <= '0; softmax_causal <= '0;
-            layernorm_dim <= '0;
+            layernorm_dim <= '0; layernorm_rows <= '0;
+            layernorm_src <= '0; layernorm_dst <= '0; layernorm_gamma <= '0; layernorm_beta <= '0;
             gelu_count <= '0;
             gelu_src <= '0; gelu_dst <= '0;
             vec_op <= '0; vec_count <= '0; vec_imm <= '0;
@@ -293,7 +295,10 @@ module microcode_controller #(
                             OPCODE_LAYERNORM: begin
                                 if (dispatch_ready) begin
                                     layernorm_start <= 1'b1;
-                                    layernorm_dim <= current_instr.n; // Assuming N is hidden dim
+                                    layernorm_dim <= current_instr.n;
+                                    layernorm_rows <= current_instr.m;
+                                    layernorm_src <= current_instr.src0; layernorm_dst <= current_instr.dst;
+                                    layernorm_gamma <= current_instr.src1; layernorm_beta <= current_instr.imm;
                                     scoreboard_set[ENGINE_LAYERNORM] <= 1'b1;
                                     pc <= pc + 1;
                                     instr_valid <= 1'b0;

@@ -121,7 +121,8 @@ def layernorm_golden(
     x: np.ndarray,  # [M, N] INT8
     gamma: np.ndarray,  # [N] INT8 (scale)
     beta: np.ndarray,   # [N] INT8 (shift)
-    eps: float = 1e-5
+    eps: float = 2**-16,
+    frac_bits: int = 4
 ) -> np.ndarray:
     """
     Golden layer normalization.
@@ -132,15 +133,17 @@ def layernorm_golden(
         x: Input tensor [M, N] INT8
         gamma: Scale parameter [N] INT8
         beta: Shift parameter [N] INT8
-        eps: Small constant for numerical stability
+        eps: Small constant for numerical stability (RTL uses 2^-16)
+        frac_bits: 4 for RTL Q4 codes; 0 for legacy unit scale
     
     Returns:
         y: Normalized output [M, N] INT8
     """
     assert x.dtype == np.int8, f"x must be INT8, got {x.dtype}"
     
-    # Convert to FP32 for stable mean/variance computation
-    x_f = x.astype(np.float32)
+    # Convert to FP64 for stable mean/variance computation
+    scale = 2**frac_bits
+    x_f = x.astype(np.float64) / scale
     
     # Compute mean and variance per row
     mean = np.mean(x_f, axis=-1, keepdims=True)
@@ -150,12 +153,12 @@ def layernorm_golden(
     x_norm = (x_f - mean) / np.sqrt(var + eps)
     
     # Scale and shift
-    gamma_f = gamma.astype(np.float32)
-    beta_f = beta.astype(np.float32)
+    gamma_f = gamma.astype(np.float64) / scale
+    beta_f = beta.astype(np.float64) / scale
     y_f = x_norm * gamma_f + beta_f
     
     # Quantize back to INT8
-    return np.clip(np.round(y_f), -128, 127).astype(np.int8)
+    return np.clip(np.round(y_f * scale), -128, 127).astype(np.int8)
 
 
 def gelu_golden(x: np.ndarray, frac_bits: int = 4) -> np.ndarray:

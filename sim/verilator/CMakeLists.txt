@@ -121,6 +121,7 @@ set(RTL_SOURCES
     ${ENGINES_DIR}/vec_engine.sv
     ${ENGINES_DIR}/vec_mem_engine.sv
     ${ENGINES_DIR}/gelu_mem_engine.sv
+    ${ENGINES_DIR}/layernorm_mem_engine.sv
     ${MEM_DIR}/sram_top.sv
     ${MEM_DIR}/dma_engine.sv
     ${CTRL_DIR}/microcode_controller.sv
@@ -203,6 +204,17 @@ verilate(test_npu_gelu
     VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
 )
 
+# End-to-end numerical LayerNorm regression
+add_executable(test_npu_layernorm
+    ${TESTBENCH_DIR}/npu_layernorm_tb.cpp
+)
+verilate(test_npu_layernorm
+    SOURCES ${RTL_SOURCES}
+    TOP_MODULE npu_top
+    PREFIX Vnpu_layernorm
+    VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
+)
+
 # =============================================================================
 # Generate SRAM init files
 # =============================================================================
@@ -252,3 +264,5 @@ add_test(NAME NPU_DMA COMMAND test_npu_dma)
 add_test(NAME NPU_GEMM COMMAND test_npu_gemm)
 
 add_test(NAME NPU_GELU COMMAND test_npu_gelu)
+
+add_test(NAME NPU_LayerNorm COMMAND test_npu_layernorm)

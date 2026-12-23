@@ -97,7 +97,7 @@ module npu_top #(
     logic softmax_causal;
     logic [15:0] softmax_m, softmax_n;
     
-    logic [15:0] layernorm_dim;
+    logic [15:0] layernorm_dim, layernorm_rows, layernorm_src, layernorm_dst, layernorm_gamma, layernorm_beta;
     logic [15:0] gelu_count, gelu_src, gelu_dst;
     
     logic [2:0] vec_op;
@@ -177,13 +177,6 @@ module npu_top #(
     // Tie-offs for currently unimplemented engine SRAM ports to avoid dead/undriven wiring
     assign softmax_rd_addr   = '0;
     assign softmax_rd_en     = 1'b0;
-    assign layernorm_rd_addr = '0;
-    assign layernorm_rd_en   = 1'b0;
-    assign layernorm_wr_addr = '0;
-    assign layernorm_wr_data = '0;
-    assign layernorm_wr_en   = 1'b0;
-    assign layernorm_rd_addr_b = '0;
-    assign layernorm_rd_en_b = 1'b0;
     assign dma_wr_addr       = dma_rd_addr;
 
     // Register file instance
@@ -271,7 +264,9 @@ module npu_top #(
         
         .layernorm_start(layernorm_start),
         .layernorm_busy(layernorm_busy),
-        .layernorm_dim(layernorm_dim),
+        .layernorm_dim(layernorm_dim), .layernorm_rows(layernorm_rows),
+        .layernorm_src(layernorm_src), .layernorm_dst(layernorm_dst),
+        .layernorm_gamma(layernorm_gamma), .layernorm_beta(layernorm_beta),
         
         .gelu_start(gelu_start),
         .gelu_busy(gelu_busy),
@@ -443,11 +438,19 @@ module npu_top #(
         .wr_addr(gelu_wr_addr), .wr_data(gelu_wr_data), .wr_en(gelu_wr_en)
     );
 
+    layernorm_mem_engine #(.DATA_WIDTH(DATA_WIDTH)) layernorm (
+        .clk(clk), .rst_n(rst_n), .start(layernorm_start),
+        .busy(layernorm_busy), .done(layernorm_done),
+        .rows(layernorm_rows), .dim(layernorm_dim), .src_addr(layernorm_src),
+        .dst_addr(layernorm_dst), .gamma_addr(layernorm_gamma), .beta_addr(layernorm_beta),
+        .rd_addr(layernorm_rd_addr), .rd_data(layernorm_rd_data), .rd_en(layernorm_rd_en),
+        .rd_addr_b(layernorm_rd_addr_b), .rd_data_b(layernorm_rd_data_b), .rd_en_b(layernorm_rd_en_b),
+        .wr_addr(layernorm_wr_addr), .wr_data(layernorm_wr_data), .wr_en(layernorm_wr_en)
+    );
+
     // Placeholders for other engines until fully implemented
     assign softmax_busy = 1'b0;
     assign softmax_done = 1'b0;
-    assign layernorm_busy = 1'b0;
-    assign layernorm_done = 1'b0;
 
     // Aggregate intentionally-unused signals to keep top-level wiring lint-clean
     assign unused_top_wiring = &{
@@ -458,7 +461,6 @@ module npu_top #(
         gemm_done,
         softmax_start,
         softmax_done,
-        layernorm_start,
         layernorm_done,
         gelu_done,
         vec_done,
@@ -466,11 +468,8 @@ module npu_top #(
         softmax_causal,
         softmax_m,
         softmax_n,
-        layernorm_dim,
         vec_imm,
         softmax_rd_data,
-        layernorm_rd_data,
-        layernorm_rd_data_b,
         barrier_wait_unused,
         gemm_array_load_weights_unused,
         gemm_array_weight_row_unused,

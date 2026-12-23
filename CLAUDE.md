@@ -150,6 +150,7 @@ Build files live under `sim/verilator/build/` (created by CMake). Binaries are p
 | CTest: NPU_DMA | `test_npu_dma` | Byte-level AXI LOAD/COPY/STORE, stalls, guards and error abort |
 | CTest: NPU_GEMM | `test_npu_gemm` | SRAM-backed tiled signed GEMM, transpose, accumulation, requantization |
 | CTest: NPU_GELU | `test_npu_gelu` | SRAM-backed signed INT8 Q4 GELU, all codes, GEMM→GELU→DMA |
+| CTest: NPU_LayerNorm | `test_npu_layernorm` | Multi-row Q4 LayerNorm, full 64-element dimension, affine parameters and guards |
 
 ### Running Tests
 

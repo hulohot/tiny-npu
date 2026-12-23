@@ -98,7 +98,7 @@ module npu_top #(
     logic [15:0] softmax_m, softmax_n;
     
     logic [15:0] layernorm_dim;
-    logic [15:0] gelu_count;
+    logic [15:0] gelu_count, gelu_src, gelu_dst;
     
     logic [2:0] vec_op;
     logic [15:0] vec_count;
@@ -184,11 +184,6 @@ module npu_top #(
     assign layernorm_wr_en   = 1'b0;
     assign layernorm_rd_addr_b = '0;
     assign layernorm_rd_en_b = 1'b0;
-    assign gelu_rd_addr      = '0;
-    assign gelu_rd_en        = 1'b0;
-    assign gelu_wr_addr      = '0;
-    assign gelu_wr_data      = '0;
-    assign gelu_wr_en        = 1'b0;
     assign dma_wr_addr       = dma_rd_addr;
 
     // Register file instance
@@ -281,6 +276,7 @@ module npu_top #(
         .gelu_start(gelu_start),
         .gelu_busy(gelu_busy),
         .gelu_count(gelu_count),
+        .gelu_src(gelu_src), .gelu_dst(gelu_dst),
         
         .vec_start(vec_start),
         .vec_busy(vec_busy),
@@ -439,13 +435,19 @@ module npu_top #(
         .wr_addr(vec_wr_addr), .wr_data(vec_wr_data), .wr_en(vec_wr_en)
     );
 
+    gelu_mem_engine #(.DATA_WIDTH(DATA_WIDTH)) gelu (
+        .clk(clk), .rst_n(rst_n), .start(gelu_start),
+        .busy(gelu_busy), .done(gelu_done), .num_elements(gelu_count),
+        .src_addr(gelu_src), .dst_addr(gelu_dst),
+        .rd_addr(gelu_rd_addr), .rd_data(gelu_rd_data), .rd_en(gelu_rd_en),
+        .wr_addr(gelu_wr_addr), .wr_data(gelu_wr_data), .wr_en(gelu_wr_en)
+    );
+
     // Placeholders for other engines until fully implemented
     assign softmax_busy = 1'b0;
     assign softmax_done = 1'b0;
     assign layernorm_busy = 1'b0;
     assign layernorm_done = 1'b0;
-    assign gelu_busy = 1'b0;
-    assign gelu_done = 1'b0;
 
     // Aggregate intentionally-unused signals to keep top-level wiring lint-clean
     assign unused_top_wiring = &{
@@ -458,7 +460,6 @@ module npu_top #(
         softmax_done,
         layernorm_start,
         layernorm_done,
-        gelu_start,
         gelu_done,
         vec_done,
         dma_done,
@@ -466,12 +467,10 @@ module npu_top #(
         softmax_m,
         softmax_n,
         layernorm_dim,
-        gelu_count,
         vec_imm,
         softmax_rd_data,
         layernorm_rd_data,
         layernorm_rd_data_b,
-        gelu_rd_data,
         barrier_wait_unused,
         gemm_array_load_weights_unused,
         gemm_array_weight_row_unused,

@@ -192,6 +192,13 @@ module sram_top #(
         end else if (gemm_rd_en) begin
             sram0_addr_a = gemm_rd_addr;
             sram0_re_a = 1;
+        end else if (gelu_wr_en) begin
+            sram0_addr_a = gelu_wr_addr;
+            sram0_wdata_a = gelu_wr_data;
+            sram0_we_a = 1;
+        end else if (gelu_rd_en) begin
+            sram0_addr_a = gelu_rd_addr;
+            sram0_re_a = 1;
         end else if (vec_wr_en) begin
             sram0_addr_a = vec_wr_addr;
             sram0_wdata_a = vec_wr_data;
@@ -210,7 +217,7 @@ module sram_top #(
     assign softmax_rd_data = '0;
     assign layernorm_rd_data = '0;
     assign layernorm_rd_data_b = '0;
-    assign gelu_rd_data = '0;
+    assign gelu_rd_data = sram0_rdata_a;
     // Read data is registered in the SRAM, so keep it visible after
     // the one-cycle request is deasserted (the adapter consumes it next cycle).
     assign vec_rd_data = sram0_rdata_a;
@@ -274,11 +281,6 @@ module sram_top #(
         layernorm_wr_en,
         layernorm_rd_addr_b,
         layernorm_rd_en_b,
-        gelu_rd_addr,
-        gelu_rd_en,
-        gelu_wr_addr,
-        gelu_wr_data,
-        gelu_wr_en,
         sram1_rdata_a_unused,
         sram1_rdata_b_unused
     };

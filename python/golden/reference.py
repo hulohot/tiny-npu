@@ -158,7 +158,7 @@ def layernorm_golden(
     return np.clip(np.round(y_f), -128, 127).astype(np.int8)
 
 
-def gelu_golden(x: np.ndarray) -> np.ndarray:
+def gelu_golden(x: np.ndarray, frac_bits: int = 4) -> np.ndarray:
     """
     Golden GELU activation.
     
@@ -167,20 +167,22 @@ def gelu_golden(x: np.ndarray) -> np.ndarray:
     
     Args:
         x: Input tensor INT8
+        frac_bits: Fractional bits (4 matches RTL; 0 is legacy unit scale)
     
     Returns:
         y: GELU output INT8
     """
     assert x.dtype == np.int8, f"x must be INT8, got {x.dtype}"
     
-    x_f = x.astype(np.float32)
+    scale = 2**frac_bits
+    x_f = x.astype(np.float64) / scale
     
     # GELU approximation
     sqrt_2_over_pi = np.sqrt(2.0 / np.pi)
     cdf = 0.5 * (1.0 + np.tanh(sqrt_2_over_pi * (x_f + 0.044715 * x_f**3)))
     y_f = x_f * cdf
     
-    return np.clip(np.round(y_f), -128, 127).astype(np.int8)
+    return np.clip(np.round(y_f * scale), -128, 127).astype(np.int8)
 
 
 def vec_add_golden(

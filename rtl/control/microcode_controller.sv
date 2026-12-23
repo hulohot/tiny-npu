@@ -57,6 +57,7 @@ module microcode_controller #(
     output logic                      gelu_start,
     input  logic                      gelu_busy,
     output logic [15:0]               gelu_count,
+    output logic [15:0]               gelu_src, gelu_dst,
     
     // Vector
     output logic                      vec_start,
@@ -209,6 +210,7 @@ module microcode_controller #(
             softmax_m <= '0; softmax_n <= '0; softmax_causal <= '0;
             layernorm_dim <= '0;
             gelu_count <= '0;
+            gelu_src <= '0; gelu_dst <= '0;
             vec_op <= '0; vec_count <= '0; vec_imm <= '0;
             vec_src_a <= '0; vec_src_b <= '0; vec_dst <= '0;
             dma_direction <= '0; dma_byte_count <= '0;
@@ -301,7 +303,9 @@ module microcode_controller #(
                             OPCODE_GELU: begin
                                 if (dispatch_ready) begin
                                     gelu_start <= 1'b1;
-                                    gelu_count <= current_instr.n; // Assuming N is count
+                                    gelu_count <= current_instr.n;
+                                    gelu_src <= current_instr.src0;
+                                    gelu_dst <= current_instr.dst;
                                     scoreboard_set[ENGINE_GELU] <= 1'b1;
                                     pc <= pc + 1;
                                     instr_valid <= 1'b0;

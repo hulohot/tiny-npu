@@ -538,6 +538,30 @@ GitHub Actions workflow:
 
 ---
 
+### Numerical transformer-block regression
+
+The separate NPU_Transformer CTest executes a synthetic pre-norm,
+single-head causal block with M=4 tokens, hidden/head width D=4,
+and FFN width F=8. Projection biases are zero; both LayerNorm affine
+parameter sets are nontrivial. All input/weight bytes are loaded via
+AXI DMA (including stalls), with intermediate SRAM initialized to
+sentinels. No host-written intermediate activations are supplied.
+
+The program executes LN1 → Q/K/V GEMM → scaled QKᵀ → causal softmax
+→ attention×V → output GEMM → residual ADD → LN2 → FFN expansion
+→ GELU → FFN contraction → residual ADD → AXI DMA store, without
+manual barriers. Q4×Q4 GEMM uses multiplier 1, shift 4; scaled
+attention logits use shift 5 for 1/√4. Probability×V uses 129/2^14
+as an approximation to 1/127. The standalone golden calculations use
+documented rounding/saturation and are independent of the DUT.
+All tensors, guard bytes, DMA transaction addresses and final
+external bytes are checked. Two launches differ only in the final token;
+the first three output rows must be exactly equal and the last must differ.
+
+This validates one complete synthetic fixed-point block, not a real
+GPT-2 checkpoint, tokenizer/embeddings, multi-head or multi-layer
+execution, autoregressive generation, or hardware timing.
+
 ## 8. Verification Plan
 
 ### 8.1 Verification Levels
@@ -579,7 +603,7 @@ GitHub Actions workflow:
 ### Phase 4: Integration (Week 5-6)
 - [ ] Full NPU top-level
 - [ ] Single attention head integration test
-- [ ] Full transformer block test
+- [x] Full synthetic single-head transformer block test
 
 ### Phase 5: Application (Week 7-8)
 - [ ] Weight export from HuggingFace

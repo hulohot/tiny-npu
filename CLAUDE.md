@@ -152,6 +152,7 @@ Build files live under `sim/verilator/build/` (created by CMake). Binaries are p
 | CTest: NPU_GELU | `test_npu_gelu` | SRAM-backed signed INT8 Q4 GELU, all codes, GEMM→GELU→DMA |
 | CTest: NPU_LayerNorm | `test_npu_layernorm` | Multi-row Q4 LayerNorm, full 64-element dimension, affine parameters and guards |
 | CTest: NPU_Softmax | `test_npu_softmax` | Masked/unmasked Q4 logits, 16×16, GEMM→softmax→GEMM |
+| CTest: NPU_Transformer | `test_npu_transformer` | Full synthetic pre-norm causal block via DMA and real RTL |
 
 ### Running Tests
 

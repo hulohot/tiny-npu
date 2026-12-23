@@ -227,6 +227,17 @@ verilate(test_npu_softmax
     VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
 )
 
+# End-to-end numerical transformer regression
+add_executable(test_npu_transformer
+    ${TESTBENCH_DIR}/npu_transformer_tb.cpp
+)
+verilate(test_npu_transformer
+    SOURCES ${RTL_SOURCES}
+    TOP_MODULE npu_top
+    PREFIX Vnpu_transformer
+    VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
+)
+
 # =============================================================================
 # Generate SRAM init files
 # =============================================================================
@@ -280,3 +291,5 @@ add_test(NAME NPU_GELU COMMAND test_npu_gelu)
 add_test(NAME NPU_LayerNorm COMMAND test_npu_layernorm)
 
 add_test(NAME NPU_Softmax COMMAND test_npu_softmax)
+
+add_test(NAME NPU_Transformer COMMAND test_npu_transformer)

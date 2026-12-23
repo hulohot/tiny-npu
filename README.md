@@ -22,7 +22,10 @@ Validated by CI/tests in `sim/verilator`:
   - `test_npu_gelu` (fixed-point GELU through SRAM, including GEMM → GELU → DMA store)
   - `test_npu_layernorm` (multi-row signed Q4 affine LayerNorm through SRAM0)
   - `test_npu_softmax` (causal/unmasked fixed-point softmax and GEMM → softmax → GEMM)
+  - `test_npu_transformer` (complete synthetic single-head causal pre-norm block with DMA and independent numerical checks)
 - Deterministic output harness (`make benchmark-deterministic`)
+
+The transformer-block regression executes all arithmetic on RTL: DMA load, LayerNorm, Q/K/V, causal attention, output projection, residual, second LayerNorm, FFN/GELU/FFN, residual, DMA store. The independent golden checks all tensors and demonstrates future-token perturbation leaves earlier outputs unchanged. This is a synthetic fixed-point block, not trained GPT-2 inference.
 
 ## What is roadmap (not yet production-complete)
 

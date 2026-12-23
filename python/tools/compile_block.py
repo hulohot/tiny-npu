@@ -85,7 +85,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
     next_addr = 0x100
     logit_shift = 4 + (head_width.bit_length() - 1) // 2
 
-    def allocate(name, shape, values=None, probability=False):
+    def allocate(name, shape, values=None, probability=False, weight_scale=None):
         nonlocal next_addr
         count = math.prod(shape)
         addr = next_addr
@@ -95,6 +95,9 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         sram[addr - 1:addr + count + 1] = bytes([GUARD]) * (count + 2)
         record = {"sram": addr, "shape": list(shape), "nbytes": count,
                   "scale": "1/127" if probability else "1/16"}
+        if weight_scale is not None:
+            record["scale"] = f"{weight_scale[0]}/2^{weight_scale[1]}"
+            record["requant"] = list(weight_scale)
         tensors[name] = record
         if values is not None:
             payload = _qbytes(values, count, name)
@@ -120,10 +123,17 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
     x = allocate("input", (tokens, hidden), input_codes)
     for index, block in enumerate(blocks):
         pre = f"block{index}."
+        scales = block.get("weight_scales", {})
+        if not isinstance(scales, dict) or set(scales) - {"wq","wk","wv","wo","w1","w2"}:
+            raise ValueError(f"{pre}weight_scales: unknown matrix")
+        for name, pair in scales.items():
+            if not isinstance(pair,(list,tuple)) or len(pair)!=2 or any(type(x) is not int for x in pair) or not 1<=pair[0]<=255 or not 0<=pair[1]<=62:
+                raise ValueError(f"{pre}{name}: expected positive uint8 multiplier and shift 0..62")
+
         def weight(name, shape):
             if name not in block:
                 raise ValueError(f"missing {pre}{name}")
-            return allocate(pre+name, shape, block[name])
+            return allocate(pre+name, shape, block[name], weight_scale=scales.get(name))
 
         def norm(name, a, gamma, beta):
             g = weight(gamma, (hidden,))
@@ -135,7 +145,8 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
 
         def project(name, a, wname, bname, in_width, out_width):
             w = weight(wname, (in_width, out_width))
-            out = gemm(pre+name, a, w, tokens, out_width, in_width)
+            multiplier, shift = scales.get(wname, (1,4))
+            out = gemm(pre+name, a, w, tokens, out_width, in_width, multiplier, shift)
             if bname in block:
                 bias = block[bname]
                 _qbytes(bias, out_width, pre+bname)

@@ -45,8 +45,36 @@ to SRAM and instruction limits. Output includes raw little-endian
 `program.bin`, boot `sram.bin`, external `ddr.bin`, and
 `layout.json` with the memory map. Golden fixtures validate chained blocks, biases, two independent heads and a two-layer hidden-width-2/head-width-1 shape without model downloads.
 Install NumPy for the CMake-generated independent numerical fixture.
-This path intentionally does not consume the legacy per-tensor-scaled
-software-demo weights blob or claim trained GPT-2 execution.
+Optional per-matrix `weight_scales` maps matrix names to
+`[multiplier, shift]` (positive uint8 multiplier, shift 0–62), so signed
+INT8 matrix codes can use multiplier/2^shift instead of Q4. Input/output
+activations remain Q4; the compiler emits that scale as the GEMM requant.
+The existing defaults are unchanged.
+
+### Run actual tiny GPT-2 checkpoint blocks locally
+
+The pinned public [tiny-gpt2 checkpoint](https://huggingface.co/sshleifer/tiny-gpt2)
+is supported by a local experiment. The Flax messagepack is read as numeric
+arrays, with its SHA256 checked; normal CI uses synthetic fixtures only.
+No checkpoint or generated weight images are included in this repository.
+
+```bash
+curl -fL https://huggingface.co/sshleifer/tiny-gpt2/resolve/5f91d94/flax_model.msgpack -o flax_model.msgpack
+python -m pip install msgpack numpy
+python -m python.tools.pack_tiny_gpt2_checkpoint flax_model.msgpack checkpoint_run --tokens 0 1 2
+sim/verilator/build/test_npu_packed checkpoint_run
+```
+
+This packs actual embeddings plus position embeddings, both layers'
+matrix weights and affine parameters, uses symmetric per-matrix scales,
+and executes the two-block pre-final-LayerNorm hidden-state path.
+`checkpoint_report.json` reports matrix zero counts and FP64-vs-Q4
+errors. **Important limitation:** Q4 activations are too coarse for
+this checkpoint's small residuals; some prompts collapse completely and
+even nonzero projected values may produce no hidden-state update.
+Matching the independent quantized reference verifies hardware arithmetic,
+not FP32 fidelity or useful token generation. Final LayerNorm and LM-head
+decode are not included in this experiment.
 
 ## What is roadmap (not yet production-complete)
 

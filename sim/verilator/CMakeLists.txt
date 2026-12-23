@@ -253,7 +253,7 @@ find_package(Python3 COMPONENTS Interpreter REQUIRED)
 set(PACKED_FIXTURE_DIR ${CMAKE_CURRENT_BINARY_DIR}/packed_fixtures)
 add_custom_command(
     OUTPUT ${PACKED_FIXTURE_DIR}/single/checks.txt ${PACKED_FIXTURE_DIR}/stack/checks.txt
-           ${PACKED_FIXTURE_DIR}/multihead/checks.txt ${PACKED_FIXTURE_DIR}/tinyshape/checks.txt
+           ${PACKED_FIXTURE_DIR}/multihead/checks.txt ${PACKED_FIXTURE_DIR}/tinyshape/checks.txt ${PACKED_FIXTURE_DIR}/scaled/checks.txt
     BYPRODUCTS ${PACKED_FIXTURE_DIR}/single/program.bin ${PACKED_FIXTURE_DIR}/single/sram.bin
                ${PACKED_FIXTURE_DIR}/single/ddr.bin ${PACKED_FIXTURE_DIR}/single/layout.json
                ${PACKED_FIXTURE_DIR}/stack/program.bin ${PACKED_FIXTURE_DIR}/stack/sram.bin
@@ -262,14 +262,17 @@ add_custom_command(
                ${PACKED_FIXTURE_DIR}/multihead/ddr.bin ${PACKED_FIXTURE_DIR}/multihead/layout.json
                ${PACKED_FIXTURE_DIR}/tinyshape/program.bin ${PACKED_FIXTURE_DIR}/tinyshape/sram.bin
                ${PACKED_FIXTURE_DIR}/tinyshape/ddr.bin ${PACKED_FIXTURE_DIR}/tinyshape/layout.json
+               ${PACKED_FIXTURE_DIR}/scaled/program.bin ${PACKED_FIXTURE_DIR}/scaled/sram.bin
+               ${PACKED_FIXTURE_DIR}/scaled/ddr.bin ${PACKED_FIXTURE_DIR}/scaled/layout.json
     COMMAND ${Python3_EXECUTABLE} -m python.tests.generate_packed_fixture ${PACKED_FIXTURE_DIR}
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../..
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../../python/tools/compile_block.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../python/tools/quantize_matrix.py
             ${CMAKE_CURRENT_SOURCE_DIR}/../../python/tests/generate_packed_fixture.py
             ${CMAKE_CURRENT_SOURCE_DIR}/../../python/golden/reference.py
     VERBATIM)
 add_custom_target(packed_fixtures DEPENDS ${PACKED_FIXTURE_DIR}/single/checks.txt ${PACKED_FIXTURE_DIR}/stack/checks.txt
-           ${PACKED_FIXTURE_DIR}/multihead/checks.txt ${PACKED_FIXTURE_DIR}/tinyshape/checks.txt)
+           ${PACKED_FIXTURE_DIR}/multihead/checks.txt ${PACKED_FIXTURE_DIR}/tinyshape/checks.txt ${PACKED_FIXTURE_DIR}/scaled/checks.txt)
 add_dependencies(test_npu_packed packed_fixtures)
 target_compile_definitions(test_npu_packed PRIVATE PACKED_FIXTURE_DIR="${PACKED_FIXTURE_DIR}")
 

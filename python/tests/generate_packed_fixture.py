@@ -5,6 +5,7 @@ import json
 import numpy as np
 
 from python.tools.compile_block import compile_blocks, Instruction
+from python.tools.quantize_matrix import quantize_matrix
 from python.golden.reference import layernorm_golden, softmax_golden, gelu_golden
 
 
@@ -52,7 +53,8 @@ def reference(spec):
             return save(prefix+name,layernorm_golden(a,g,z))
         def proj(name,a,w,bias,iw,ow):
             wgt=save(prefix+w,np.array(b[w]).reshape(iw,ow))
-            y=save(prefix+name,mm(a,wgt))
+            multiplier,shift=b.get("weight_scales",{}).get(w,(1,4))
+            y=save(prefix+name,mm(a,wgt,multiplier,shift))
             if bias in b:
                 repeated=save(prefix+bias,np.tile(b[bias],(m,1)))
                 y=save(prefix+name+"_bias",saturate(y.astype(int)+repeated))
@@ -118,6 +120,22 @@ def check_rejections():
         else:
             raise AssertionError(f"accepted invalid spec {invalid.keys()}")
 
+    for bad in ([0,4],[256,4],[1,63],[1,-1],[1.2,4]):
+        spec=make_spec(3,8,12,1,2)
+        spec["blocks"][0]["weight_scales"]={"wq":bad}
+        try:
+            compile_blocks(**spec)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("accepted invalid explicit weight scale")
+    # Real small-magnitude weights must not disappear under uniform Q4.
+    original=np.array([[-0.022,0.017],[0.005,0.031]],dtype=float)
+    codes,(multiplier,shift)=quantize_matrix(original)
+    assert np.count_nonzero(codes)==original.size
+    scale=multiplier/2**shift
+    assert np.max(np.abs(codes.astype(float)*scale-original))<=scale/2+1e-12
+
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
@@ -128,3 +146,9 @@ if __name__=="__main__":
     generate(args.out/"stack",make_spec(3,4,6,2))
     generate(args.out/"multihead",make_spec(3,8,12,1,2))
     generate(args.out/"tinyshape",make_spec(3,2,8,2,2))
+    scaled=make_spec(3,8,12,1,2)
+    for b in scaled["blocks"]:
+        b["weight_scales"]={"wq":[3,8],"wk":[7,8],"wv":[5,7],"wo":[9,8],"w1":[31,10],"w2":[17,9]}
+        for w in b["weight_scales"]:
+            b[w]=[max(-128,min(127,v*7)) for v in b[w]]
+    generate(args.out/"scaled",scaled)

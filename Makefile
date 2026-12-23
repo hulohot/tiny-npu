@@ -132,6 +132,11 @@ format:
 lint:
 	@verilator --lint-only -Wall rtl/npu_top.sv 2>/dev/null || true
 
+# Target-independent synthesis frontend/lowering check, separate from simulation.
+.PHONY: synth-smoke
+synth-smoke:
+	@bash scripts/check_synthesis_smoke.sh
+
 # Check FSM case/default coverage
 .PHONY: check-fsm-case
 check-fsm-case:
@@ -179,6 +184,7 @@ help:
 	@echo "    make distclean      - Remove all generated files"
 	@echo "    make format         - Format SystemVerilog code"
 	@echo "    make lint           - Lint RTL with Verilator"
+	@echo "    make synth-smoke    - Check full RTL lowering without technology mapping"
 	@echo "    make check-fsm-case - Fail on CASEINCOMPLETE/CASEOVERLAP warnings"
 	@echo "    make lint-summary   - Produce warning-class summary CSV"
 	@echo "    make help           - Show this help"

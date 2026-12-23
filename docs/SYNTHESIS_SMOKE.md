@@ -1,0 +1,81 @@
+# Target-independent synthesis smoke
+
+The smoke flow lowers the actual default `npu_top` (16×16 array, 64 KiB main
+SRAM) through a SystemVerilog frontend and Yosys. It deliberately stops at
+coarse RTL cells and collected memories rather than synthesizing into any
+particular library or FPGA fabric.
+
+## Tools
+
+Tested on Linux x86-64 with **sv2v v0.0.13**, **Yosys 0.52** (Debian
+0.52-2), Bash and Python 3. The script rejects other frontend versions so
+a reproducible result is not silently confused with one from another tool.
+No proprietary PDK, model files, or simulator-generated data are required.
+
+Upstream release and package:
+- [sv2v v0.0.13](https://github.com/zachjs/sv2v/releases/tag/v0.0.13)
+- [Yosys Debian 0.52-2](https://deb.debian.org/debian/pool/main/y/yosys/yosys_0.52-2_amd64.deb)
+
+For repeatable setup on a compatible Debian Linux x86-64 distribution,
+the tested downloads have the following SHA-256 digests:
+
+```text
+552799a1d76cd177b9b4cc63a3e77823a3d2a6eb4ec006569288abeff28e1ff8  sv2v-Linux.zip
+c950e58a1f554546a91602e5124eb05019a92040e57b0aaa43cf33b032ee9c40  yosys_0.52-2_amd64.deb
+```
+
+Install the pinned tools separately and place the executables on PATH.
+Alternatively give their paths explicitly:
+
+```sh
+SV2V=/path/to/sv2v YOSYS=/path/to/yosys make synth-smoke
+# Optional custom output directory (new run subdirectory):
+bash scripts/check_synthesis_smoke.sh /path/to/artifacts
+```
+
+The check records versions, sorted RTL source list, converted Verilog,
+Yosys log, coarse netlist JSON, and a summary in a new
+`build/synth-smoke/run.*` subdirectory. It creates fresh zero-only SRAM
+initializers for the behavioral SRAMs. This does not imply that a physical
+SRAM can be initialized at power-up. The full check may take several
+minutes, especially while lowering the array's nested loops.
+
+## Checks and limits
+
+1. Convert original SystemVerilog, including the GELU constant array, via
+   sv2v into Verilog accepted by the pinned Yosys frontend.
+2. Elaborate the actual hierarchy with `hierarchy -check -top npu_top`.
+3. Lower procedural logic and collect memories (`proc; opt; memory_dff;
+   memory_collect; opt_clean`), then run `check -assert` for hardware
+   structure issues such as conflicting drivers or undriven nets.
+4. Inspect the reachable coarse-cell hierarchy for blackboxes, latch
+   cells, unresolved user modules and unlowered processes; require SRAM0
+   to remain a 65,536 × 8-bit memory with two read and one write ports.
+   Report other reachable memory instances without forcing unused SRAM1
+   to remain.
+
+The flow never calls `memory_map`, `synth`, ABC, or a technology-specific
+mapping pass. This is **not** a gate-level netlist, a proof of equivalence,
+or an area/timing/power result. Choosing a real SRAM macro or FPGA BRAM,
+constraining clocks, addressing throughput/critical-path limitations,
+and technology mapping remain separate milestones. Keep the existing
+numeric Verilator tests as independent functional checks.
+
+## Initial baseline (default configuration)
+
+On the pinned tool versions, the full design passed hierarchy, memory
+collection and `check -assert` with zero reported structural problems and
+no reachable latch or blackbox cells. The main SRAM retained its full
+64 KiB and two synchronous reads plus one synchronous write. The unused
+8 KiB auxiliary bank was optimized out of the reachable hierarchy.
+
+The tool reported 92,619 coarse cells, of which 77,018 were in the array
+and 14,107 in the GEMM wrapper (excluding child instances). These counts
+include RTL-level operators such as equality comparators, multiplexers,
+multipliers and registers; they are **not** standard-cell gate counts.
+Dynamic array indexing is a conspicuous next optimization opportunity.
+The generated Verilog also passed the nine packed numerical fixtures and
+a local real-checkpoint 50,257-logit regression through Verilator; only
+the pre-existing simulation SRAM visibility annotation was restored in
+the generated simulation copy. This sanity-checks the frontend on these
+programs, not all possible RTL behaviors or equivalence to mapped gates.

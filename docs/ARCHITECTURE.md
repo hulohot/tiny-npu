@@ -688,9 +688,12 @@ The shared byte SRAM implementation and explicit controller fetch
 interface pass isolated Yosys front-end, process lowering and check
 with zero reported problems. Full top-level Yosys built-in SystemVerilog
 front-end stops at the existing unpacked constant GELU ROM syntax;
-that is a parser limitation, not a completed full-chip synthesis.
-Target-specific SRAM macro inference, AXI-Lite protocol cleanup and
-timing closure remain open.
+that is a parser limitation. The [synthesis smoke flow](SYNTHESIS_SMOKE.md)
+uses a pinned sv2v frontend and Yosys to lower the full default hierarchy
+while preserving SRAM0 as a collected synchronous memory. AXI-Lite control
+handshakes are now implemented and tested (see Control register AXI-Lite
+interface above). Technology mapping, physical SRAM macro selection,
+area/power evaluation and timing closure remain open.
 
 ## 8. Verification Plan
 

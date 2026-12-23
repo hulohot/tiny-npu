@@ -26,6 +26,8 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 
 - `test_npu_softmax`: `f2d323cdb46fd060034067e64f06f62d9483f9552269f917261ebd0ae68e3963`
 
-The softmax regression independently checks masked/unmasked probability codes and GEMM → softmax → GEMM. Existing output hashes are unchanged. These tests do not establish full transformer inference correctness.
+- `test_npu_transformer`: `e7c6c55df035b513f6b457ce21051ef9d5ade88dc34fabee7ab268c320d07e29`
+
+The transformer regression independently checks 25 SRAM tensors in two full synthetic pre-norm causal blocks and DMA input/output, including causality under future-token perturbation. Existing output hashes are unchanged. This is not trained-model inference validation.
 
 If outputs change, update this file in the same PR and explain why.

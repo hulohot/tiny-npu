@@ -24,6 +24,7 @@ module microcode_controller #(
     // SRAM interface for instruction fetch
     output logic [ADDR_WIDTH-1:0]     sram_rd_addr,
     input  logic [127:0]              sram_rd_data,
+    input  logic                      sram_rd_valid,
     output logic                      sram_rd_en,
     
     // Engine command interfaces
@@ -146,6 +147,7 @@ module microcode_controller #(
     // Program counter
     logic [15:0] pc;
     logic [15:0] ucode_end;
+    logic [ADDR_WIDTH-1:0] base_latched;
     
     // Current instruction
     instruction_t current_instr;
@@ -178,7 +180,10 @@ module microcode_controller #(
     // Until SRAM clients have request/grant handshakes, serialize dispatch.
     // This also preserves RAW dependencies between consecutive instructions.
     logic dispatch_ready;
-    assign dispatch_ready = !fault && all_engines_idle && (scoreboard == '0);
+    // scoreboard_set is the registered start pulse; the engine will not
+    // assert busy until the subsequent edge. Include it to prevent a
+    // fetch from stealing port B during this launch window.
+    assign dispatch_ready = !fault && all_engines_idle && (scoreboard == '0) && (scoreboard_set == '0);
 
     // Scoreboard logic
     always_ff @(posedge clk or negedge rst_n) begin
@@ -196,6 +201,7 @@ module microcode_controller #(
             sram_rd_addr <= '0;
             sram_rd_en <= 1'b0;
             ucode_end <= '0;
+            base_latched <= '0;
             current_instr <= '0;
             instr_valid <= 1'b0;
             scoreboard_set <= '0;
@@ -222,6 +228,7 @@ module microcode_controller #(
             dma_direction <= '0; dma_byte_count <= '0;
             dma_ddr_addr <= '0; dma_sram_addr <= '0;
         end else begin
+            sram_rd_en <= 1'b0;
             // Default: no starts
             gemm_start <= 1'b0;
             softmax_start <= 1'b0;
@@ -238,13 +245,16 @@ module microcode_controller #(
                 IDLE: begin
                     pc <= '0;
                     instr_valid <= 1'b0;
-                    if (start) ucode_end <= ucode_length;
+                    if (start) begin
+                        ucode_end <= ucode_length;
+                        base_latched <= ucode_base_addr;
+                    end
                 end
                 
                 FETCH: begin
                     // pc counts 128-bit instructions; SRAM addresses bytes.
-                    if (!fault && pc < ucode_end) begin
-                        sram_rd_addr <= ucode_base_addr + (pc << 4);
+                    if (dispatch_ready && pc < ucode_end) begin
+                        sram_rd_addr <= base_latched + (ADDR_WIDTH'(pc) << 4);
                         sram_rd_en <= 1'b1;
                     end else begin
                         sram_rd_en <= 1'b0;
@@ -252,9 +262,10 @@ module microcode_controller #(
                 end
                 
                 DECODE: begin
-                    sram_rd_en <= 1'b0;
-                    current_instr <= instruction_t'(sram_rd_data);
-                    instr_valid <= 1'b1;
+                    if (sram_rd_valid) begin
+                        current_instr <= instruction_t'(sram_rd_data);
+                        instr_valid <= !fault;
+                    end
                 end
                 
                 DISPATCH: begin
@@ -413,10 +424,10 @@ module microcode_controller #(
         case (state)
             IDLE: if (start) next_state = FETCH;
             FETCH: begin
-                if (pc < ucode_end) next_state = DECODE;
-                else if (all_engines_idle) next_state = DONE_STATE;
+                if (pc < ucode_end && dispatch_ready) next_state = DECODE;
+                else if (pc >= ucode_end && all_engines_idle) next_state = DONE_STATE;
             end
-            DECODE: next_state = DISPATCH;
+            DECODE: if (sram_rd_valid) next_state = DISPATCH;
             DISPATCH: begin
                 if (instr_valid && !fault) begin
                     case (current_instr.opcode)
@@ -436,7 +447,8 @@ module microcode_controller #(
         endcase
         // A DMA response fault stops instruction issue, after the faulty
         // engine has drained its outstanding transfer.
-        if (fault && state != IDLE && state != DONE_STATE && all_engines_idle)
+        if (fault && state != IDLE && state != DONE_STATE && all_engines_idle &&
+            (state != DECODE || sram_rd_valid))
             next_state = DONE_STATE;
     end
     

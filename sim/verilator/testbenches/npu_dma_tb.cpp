@@ -102,5 +102,24 @@ int main(int argc, char** argv) {
             else std::cout << "PASS: write response error aborts remaining bytes and program\n";
             return ok;
         }, 1000, [&](Vnpu_dma& top, unsigned cycle) { write_fault.step(top, cycle); });
+    if (result) return result;
+
+    // DMA may populate a later instruction in the same SRAM. Do not
+    // fetch it before the preceding write completes. The old prefetch
+    // path would retain the placeholder END instead of the new COPY.
+    AxiMemory program_load;
+    uint8_t encoded[16];
+    Instruction{OP_VEC_COPY,0,out,in,0,0,1}.pack(encoded);
+    for(unsigned i=0;i<16;++i)program_load.mem[external_in+i]=encoded[i];
+    result=run_npu_program_test<Vnpu_dma>(
+        "dma_instruction", {load(external_in,0xF610,16), {OP_END}, {OP_END}},
+        {{in,0x42},{out,sentinel}},
+        [&](Vnpu_dma& top){
+            const auto& sram=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+            bool ok=!program_load.failed&&program_load.reads.size()==16&&sram[out]==0x42;
+            if(ok)std::cout<<"PASS: DMA-written instruction fetched after engine completion\n";
+            else std::cerr<<"FAIL: stale instruction fetched before preceding DMA completed\n";
+            return ok;
+        },3000,[&](Vnpu_dma&top,unsigned cycle){program_load.step(top,cycle);});
     return result;
 }

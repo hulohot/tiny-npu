@@ -13,23 +13,23 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 - `test_mac_unit`: `1d5c5c4870c7acae25bc9a05c514895ae03193c695a27fb92d1c98482433f9aa`
 - `test_systolic_array`: `e8f6d7a4f59f2d9884dc998a90f68662810fb39dbd6279bfab926cb6e8ede509`
 - `test_npu_smoke`: `24df99b0b4144a22819a8878de9e2fa553c114387122b152129c2fdcb6767b6a`
-- `test_integration`: `420397cb396d45c7061f8b7dd41dca2efb497f745144005617c2186feedffb48`
-- `test_gpt2_block`: `477c7a4b2bcd5ef3da2160c8f28d75bbfa693d6505474c811c764e1328ecae70`
-- `test_microcode_controller`: `5f821dadb5f690fcf91864ff10bf3d5f0b9cc75613bb4e3dbf0433342c541d2f`
-- `test_npu_vector`: `e4338984a22123c606431a2264c66568826f6e462d1150fe2393232e8d593529`
-- `test_npu_dma`: `183ee771223cad553d17792dc26200432e1b59d139ccffb0326e5cda6dcf5cea`
-- `test_npu_gemm`: `159789f559c143ed3396b1e70c3a5a37cf9f5c23aa358901be1e400c5b27e90e`
+- `test_integration`: `b3433b6d8bfd55a8242501516e59f85a64e622c6ea987729ad7c54f87cf1c40d`
+- `test_gpt2_block`: `30fd8eb6a885f895b544d7159cd107c6992a9078b0531bdd94e86be1863c422b`
+- `test_microcode_controller`: `bd127a9375827f477be43c08a787c8963b4acb8697172c6d3708f687877d10fe`
+- `test_npu_vector`: `ae8bef9950dfc8386019bdcbd632dce3fc3e7161142dbf73b30cc3a914db39ee`
+- `test_npu_dma`: `07514e4922741cfb21b4ac8d60008ca2b630baebe58a30c654194a20afcfc3bc`
+- `test_npu_gemm`: `bf8f76698f66828290963d88022561d380ec4014452654f8dd9ee7ec6fa25a2c`
 
-- `test_npu_gelu`: `12e74ef74c2c3c7369fea5f608ac670993b9d6f826dd030f1cda81af456e467b`
+- `test_npu_gelu`: `e98808d1953bc8932ade3bb904a835d2fd8232a4b4e0ab6d15cb59355bb75f77`
 
-- `test_npu_layernorm`: `d9aad6eb029e6567a2a15f3b5c2698052a0a2d275d5340e956cbad541b09bb08`
+- `test_npu_layernorm`: `1126a7a7188d888c18ca493008d50fc01af5ff3aad7103f8e9a3ad3087e0fced`
 
-- `test_npu_softmax`: `f2d323cdb46fd060034067e64f06f62d9483f9552269f917261ebd0ae68e3963`
+- `test_npu_softmax`: `be2a5ad8bc683705f1d711b8ae496938c7dcaaff8652e5d62cad485b69612373`
 
-- `test_npu_transformer`: `e7c6c55df035b513f6b457ce21051ef9d5ade88dc34fabee7ab268c320d07e29`
+- `test_npu_transformer`: `49487222293fbb9b9f71b78e8bf21617044b57d4186792a443f659f4120522a9`
 
-- `test_npu_packed`: `9860e7cc16f198446244b2e48802afd1f5483cce7a91d63a1153ac7d13c2e5f8`
+- `test_npu_packed`: `4df03dd9fdaa4a336d7dec5cb32d7141051d5eb04a4dbc8ad5c8f50b53127869`
 
-The packed regression also executes the head program with a relocated instruction base. Its hash changes due to the added fixture output; all earlier cases and other hashes are unchanged. Host greedy-loop tests are included in CTest separately. The actual checkpoint experiment runs separately and no checkpoint-derived files are in CI.
+The instruction fetch now serializes sixteen synchronous SRAM bytes and waits for engine completion before each fetch. Cycle counts in top-level test output change intentionally; the controller and DMA tests also add response-delay, launch-window, and DMA-written instruction regressions. Numerical golden checks are unchanged and all deterministic hashes are stable across repeated runs. Isolated SRAM and controller Yosys checks pass, not full-chip mapped synthesis.
 
 If outputs change, update this file in the same PR and explain why.

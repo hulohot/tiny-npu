@@ -650,6 +650,29 @@ program capacity. Generation stops at EOS or the 16-token context
 limit. Host feedback, ties, signed values and invalid bases are covered
 by offline unit tests and relocated raw-image execution by Verilator.
 
+### Instruction fetch through the byte-wide SRAM
+
+The controller issues a 128-bit instruction request only when all
+engines are idle and the scoreboard (including the just-issued start
+pulse) is clear. SRAM0 port B reads sixteen consecutive bytes using
+the ordinary synchronous memory interface, capturing each one on
+the next cycle into a little-endian instruction register. A valid
+pulse releases decode; no hierarchical memory-array reference,
+asynchronous wide memory read, or speculative fetch remains. The
+base is latched at program start. The byte assembly uses two cycles
+per byte (not throughput optimized); engine work completes before
+fetch, so a DMA-written future instruction is visible. END, length
+bounds, response faults and variable memory response timing have
+directed regressions.
+
+The shared byte SRAM implementation and explicit controller fetch
+interface pass isolated Yosys front-end, process lowering and check
+with zero reported problems. Full top-level Yosys built-in SystemVerilog
+front-end stops at the existing unpacked constant GELU ROM syntax;
+that is a parser limitation, not a completed full-chip synthesis.
+Target-specific SRAM macro inference, AXI-Lite protocol cleanup and
+timing closure remain open.
+
 ## 8. Verification Plan
 
 ### 8.1 Verification Levels

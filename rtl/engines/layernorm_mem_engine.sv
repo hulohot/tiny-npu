@@ -6,6 +6,7 @@ module layernorm_mem_engine #(
     parameter MAX_HIDDEN_DIM=64
 )(
     input logic clk, rst_n, start,
+    input logic [1:0] input_format,
     output logic busy, done,
     input logic [15:0] rows, dim, src_addr, dst_addr, gamma_addr, beta_addr,
     output logic [15:0] rd_addr, rd_addr_b,
@@ -21,6 +22,7 @@ module layernorm_mem_engine #(
     logic [15:0] remaining, src_base, dst_base, g_base, b_base, idx, out_idx, width;
     logic [DATA_WIDTH-1:0] x_hold, gamma_hold;
     logic core_busy, core_done, core_valid;
+    logic [1:0] format_hold;
     assign busy=state!=IDLE;
     assign done=state==COMPLETE;
     assign rd_addr=state==READ_BETA ? b_base+idx : src_base+idx;
@@ -31,19 +33,19 @@ module layernorm_mem_engine #(
     assign wr_en=state==DRAIN && core_valid;
     layernorm_engine #(.DATA_WIDTH(DATA_WIDTH),.MAX_HIDDEN_DIM(MAX_HIDDEN_DIM)) core (
         .clk(clk),.rst_n(rst_n),.start(state==START_ROW),.busy(core_busy),.done(core_done),
-        .hidden_dim(CW'(width)),.data_in(x_hold),.data_valid(state==FEED),
+        .hidden_dim(CW'(width)),.input_format(format_hold),.data_in(x_hold),.data_valid(state==FEED),
         .gamma_in(gamma_hold),.beta_in(rd_data),.param_valid(state==FEED),
         .data_out(wr_data),.out_valid(core_valid)
     );
     always_ff @(posedge clk or negedge rst_n) begin
         if(!rst_n) begin
             state<=IDLE; remaining<='0; width<='0; src_base<='0; dst_base<='0;
-            g_base<='0; b_base<='0; idx<='0; out_idx<='0; x_hold<='0; gamma_hold<='0;
+            g_base<='0; b_base<='0; idx<='0; out_idx<='0; x_hold<='0; gamma_hold<='0; format_hold<='0;
         end else begin
             case(state)
                 IDLE: if(start) begin
                     remaining<=rows; width<=dim; src_base<=src_addr; dst_base<=dst_addr;
-                    g_base<=gamma_addr; b_base<=beta_addr;
+                    g_base<=gamma_addr; b_base<=beta_addr; format_hold<=input_format;
                     state<=rows==0 || dim==0 || dim>16'(MAX_HIDDEN_DIM) ? COMPLETE : START_ROW;
                 end
                 START_ROW: begin idx<='0; out_idx<='0; state<=READ_X; end

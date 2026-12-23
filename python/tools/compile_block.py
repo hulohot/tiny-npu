@@ -59,7 +59,7 @@ def _qbytes(values, count: int, name: str) -> bytes:
 
 
 def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
-                   blocks: list[dict], heads: int = 1) -> PackedProgram:
+                   blocks: list[dict], heads: int = 1, residual_frac: int = 4) -> PackedProgram:
     """Compile one or more sequential pre-norm causal transformer blocks.
 
     Q4 matrix weights are row-major [input, output]; gamma/beta and optional
@@ -73,6 +73,10 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
     if not 1 <= heads <= hidden or hidden % heads or hidden // heads not in (1, 4, 16, 64):
         raise ValueError("heads must divide hidden, with head width 1/4/16/64")
     head_width = hidden // heads
+    if type(residual_frac) is not int or residual_frac not in (4,10,11):
+        raise ValueError("residual_frac must be 4, 10 or 11")
+    proj_frac = 4 if residual_frac == 4 else 10
+    ln_format = {4:0,10:1,11:2}[residual_frac]
     if not blocks:
         raise ValueError("at least one block required")
     if max(tokens * ffn, hidden * ffn, tokens * hidden) > UCODE_BASE:
@@ -83,9 +87,9 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
     tensors = {}
     loads = []
     next_addr = 0x100
-    logit_shift = 4 + (head_width.bit_length() - 1) // 2
+    logit_shift = 2*proj_frac-4 + (head_width.bit_length() - 1) // 2
 
-    def allocate(name, shape, values=None, probability=False, weight_scale=None):
+    def allocate(name, shape, values=None, probability=False, weight_scale=None, frac=4):
         nonlocal next_addr
         count = math.prod(shape)
         addr = next_addr
@@ -94,7 +98,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         next_addr = (addr + count + 2 + 15) & ~15
         sram[addr - 1:addr + count + 1] = bytes([GUARD]) * (count + 2)
         record = {"sram": addr, "shape": list(shape), "nbytes": count,
-                  "scale": "1/127" if probability else "1/16"}
+                  "scale": "1/127" if probability else f"1/{2**frac}"}
         if weight_scale is not None:
             record["scale"] = f"{weight_scale[0]}/2^{weight_scale[1]}"
             record["requant"] = list(weight_scale)
@@ -109,18 +113,18 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
             loads.append([ext, count])
         return addr
 
-    def gemm(name, a, b, m, n, k, multiplier=1, shift=4, transpose=False):
-        out = allocate(name, (m, n))
+    def gemm(name, a, b, m, n, k, multiplier=1, shift=4, transpose=False, frac=4):
+        out = allocate(name, (m, n),frac=frac)
         instructions.append(Instruction(OP_GEMM, 3 if transpose else 2, out, a, b,
                                         m, n, k, (multiplier << 8) | shift))
         return out
 
-    def add(name, a, b, width):
-        out = allocate(name, (tokens, width))
+    def add(name, a, b, width, frac=4):
+        out = allocate(name, (tokens, width),frac=frac)
         instructions.append(Instruction(OP_ADD, dst=out, src0=a, src1=b, n=tokens*width))
         return out
 
-    x = allocate("input", (tokens, hidden), input_codes)
+    x = allocate("input", (tokens, hidden), input_codes,frac=residual_frac)
     for index, block in enumerate(blocks):
         pre = f"block{index}."
         scales = block.get("weight_scales", {})
@@ -139,43 +143,50 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
             g = weight(gamma, (hidden,))
             b = weight(beta, (hidden,))
             out = allocate(pre+name, (tokens, hidden))
-            instructions.append(Instruction(OP_LN, dst=out, src0=a, src1=g,
+            instructions.append(Instruction(OP_LN, ln_format, dst=out, src0=a, src1=g,
                                             m=tokens, n=hidden, imm=b))
             return out
 
-        def project(name, a, wname, bname, in_width, out_width):
+        def project(name, a, wname, bname, in_width, out_width, in_frac=4, out_frac=4):
             w = weight(wname, (in_width, out_width))
             multiplier, shift = scales.get(wname, (1,4))
-            out = gemm(pre+name, a, w, tokens, out_width, in_width, multiplier, shift)
+            # Requant code scale = weight scale * 2^(out_frac-in_frac).
+            shift += in_frac-out_frac
+            if shift<0:
+                multiplier <<= -shift
+                shift=0
+            if multiplier>255 or shift>62:
+                raise ValueError(f"{pre}{name}: requant multiplier/shift not representable")
+            out = gemm(pre+name, a, w, tokens, out_width, in_width, multiplier, shift,frac=out_frac)
             if bname in block:
                 bias = block[bname]
                 _qbytes(bias, out_width, pre+bname)
-                b = allocate(pre+bname, (tokens, out_width), list(bias)*tokens)
-                out = add(pre+name+"_bias", out, b, out_width)
+                b = allocate(pre+bname, (tokens, out_width), list(bias)*tokens,frac=out_frac)
+                out = add(pre+name+"_bias", out, b, out_width,out_frac)
             return out
 
         n = norm("ln1", x, "g1", "b1")
-        q = project("Q", n, "wq", "bq", hidden, hidden)
-        k = project("K", n, "wk", "bk", hidden, hidden)
-        v = project("V", n, "wv", "bv", hidden, hidden)
+        q = project("Q", n, "wq", "bq", hidden, hidden,out_frac=proj_frac)
+        k = project("K", n, "wk", "bk", hidden, hidden,out_frac=proj_frac)
+        v = project("V", n, "wv", "bv", hidden, hidden,out_frac=proj_frac)
         def attention(prefix, q_head, k_head, v_head):
             logits = gemm(prefix+"logits", q_head, k_head, tokens, tokens, head_width,
                           shift=logit_shift, transpose=True)
             p = allocate(prefix+"prob", (tokens, tokens), probability=True)
             instructions.append(Instruction(OP_SOFTMAX, 1, p, logits, m=tokens, n=tokens))
-            return gemm(prefix+"context", p, v_head, tokens, head_width, tokens, 129, 14)
+            return gemm(prefix+"context", p, v_head, tokens, head_width, tokens, 129, 14,frac=proj_frac)
 
         if heads == 1:
             context = attention(pre, q, k, v)
         else:
             # Full Q/K/V projections are row-major M×D, so gather the
             # contiguous head slice of each token row into M×head_width.
-            context = allocate(pre+"context", (tokens, hidden))
+            context = allocate(pre+"context", (tokens, hidden),frac=proj_frac)
             for head in range(heads):
                 hp = f"{pre}head{head}."
                 offset = head * head_width
                 def gather(name, src):
-                    out = allocate(hp+name, (tokens, head_width))
+                    out = allocate(hp+name, (tokens, head_width),frac=proj_frac)
                     for row in range(tokens):
                         instructions.append(Instruction(OP_COPY, dst=out+row*head_width,
                                                         src0=src+row*hidden+offset, n=head_width))
@@ -186,14 +197,14 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
                 for row in range(tokens):
                     instructions.append(Instruction(OP_COPY, dst=context+row*hidden+offset,
                                                     src0=ch+row*head_width, n=head_width))
-        proj = project("proj", context, "wo", "bo", hidden, hidden)
-        residual = add(pre+"residual1", proj, x, hidden)
+        proj = project("proj", context, "wo", "bo", hidden, hidden,proj_frac,residual_frac)
+        residual = add(pre+"residual1", proj, x, hidden,residual_frac)
         n2 = norm("ln2", residual, "g2", "b2")
-        expand = project("expand", n2, "w1", "bf1", hidden, ffn)
-        gelu = allocate(pre+"gelu", (tokens, ffn))
-        instructions.append(Instruction(OP_GELU, dst=gelu, src0=expand, n=tokens*ffn))
-        contract = project("contract", gelu, "w2", "bf2", ffn, hidden)
-        x = add(pre+"output", residual, contract, hidden)
+        expand = project("expand", n2, "w1", "bf1", hidden, ffn,out_frac=proj_frac)
+        gelu = allocate(pre+"gelu", (tokens, ffn),frac=proj_frac)
+        instructions.append(Instruction(OP_GELU, int(proj_frac==10), dst=gelu, src0=expand, n=tokens*ffn))
+        contract = project("contract", gelu, "w2", "bf2", ffn, hidden,proj_frac,residual_frac)
+        x = add(pre+"output", residual, contract, hidden,residual_frac)
 
     ddr.append(GUARD)
     external_out = DDR_BASE + len(ddr)
@@ -207,7 +218,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
     sram[UCODE_BASE:UCODE_BASE+len(program)] = program
     return PackedProgram(program, bytes(sram), bytes(ddr), {
         "format": "tiny-npu-q4-block-v1", "tokens": tokens, "hidden": hidden, "ffn": ffn,
-        "blocks": len(blocks), "heads": heads, "ucode_base": UCODE_BASE,
+        "blocks": len(blocks), "heads": heads, "residual_frac": residual_frac, "projection_frac": proj_frac, "ucode_base": UCODE_BASE,
         "instruction_count": len(instructions), "ddr_base": DDR_BASE,
         "output_ddr": external_out, "output_sram": x, "output_nbytes": tokens*hidden,
         "loads": loads, "tensors": tensors,

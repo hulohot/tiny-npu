@@ -8,6 +8,7 @@ module layernorm_engine #(
     parameter MAX_HIDDEN_DIM = 64
 )(
     input logic clk, rst_n, start,
+    input logic [1:0] input_format, // 0=Q4, 1=Q10, 2=Q11
     output logic busy, done,
     input logic [$clog2(MAX_HIDDEN_DIM+1)-1:0] hidden_dim,
     input logic [DATA_WIDTH-1:0] data_in,
@@ -22,6 +23,7 @@ module layernorm_engine #(
     typedef enum logic [2:0] {IDLE, COLLECT, STATS, SQRT, OUTPUT_ROW} state_t;
     state_t state;
     logic [CW-1:0] count, dim;
+    logic [5:0] epsilon_shift;
     logic signed [ACC_WIDTH-1:0] sum, sum_sq;
     logic signed [DATA_WIDTH-1:0] x_buf[0:MAX_HIDDEN_DIM-1];
     logic signed [DATA_WIDTH-1:0] gamma_buf[0:MAX_HIDDEN_DIM-1];
@@ -65,7 +67,7 @@ module layernorm_engine #(
 
     always_ff @(posedge clk or negedge rst_n) begin
         if(!rst_n) begin
-            state<=IDLE; count<='0; dim<='0; sum<='0; sum_sq<='0;
+            state<=IDLE; count<='0; dim<='0; sum<='0; sum_sq<='0; epsilon_shift<=6'd24;
             root<='0; radicand<='0; remainder<='0; sqrt_step<='0;
             done<=1'b0; out_valid<=1'b0; data_out<='0;
         end else begin
@@ -74,6 +76,7 @@ module layernorm_engine #(
             case(state)
                 IDLE: if(start) begin
                     count<='0; sum<='0; sum_sq<='0; dim<=hidden_dim;
+                    epsilon_shift<=input_format==2'd2 ? 6'd38 : input_format==2'd1 ? 6'd36 : 6'd24;
                     if(hidden_dim==0 || hidden_dim>CW'(MAX_HIDDEN_DIM)) done<=1'b1;
                     else state<=COLLECT;
                 end
@@ -88,8 +91,8 @@ module layernorm_engine #(
                     else count<=count+1'b1;
                 end
                 STATS: begin
-                    // Raw-code epsilon is 1/256; scale root operand by 2^32.
-                    radicand<=$unsigned(variance_num<<<32)+$unsigned((dim_wide*dim_wide)<<<24);
+                    // Real epsilon 2^-16; numerator epsilon uses 2^(2F+16).
+                    radicand<=$unsigned(variance_num<<<32)+$unsigned((dim_wide*dim_wide)<<<epsilon_shift);
                     remainder<='0; root<='0; sqrt_step<='0; state<=SQRT;
                 end
                 SQRT: begin

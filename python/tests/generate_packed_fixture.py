@@ -36,6 +36,8 @@ def reference(spec):
     m,d,f=spec["tokens"],spec["hidden"],spec["ffn"]
     heads=spec.get("heads",1)
     h=d//heads
+    rf=spec.get("residual_frac",4)
+    pf=4 if rf==4 else 10
     golden={}
     def save(name, val):
         val=np.asarray(val,dtype=np.int8)
@@ -50,27 +52,27 @@ def reference(spec):
         prefix=f"block{i}."
         def norm(name,a,gamma,beta):
             g=save(prefix+gamma,b[gamma]); z=save(prefix+beta,b[beta])
-            return save(prefix+name,layernorm_golden(a,g,z))
-        def proj(name,a,w,bias,iw,ow):
+            return save(prefix+name,layernorm_golden(a,g,z,input_frac_bits=rf))
+        def proj(name,a,w,bias,iw,ow,in_frac=4,out_frac=4):
             wgt=save(prefix+w,np.array(b[w]).reshape(iw,ow))
             multiplier,shift=b.get("weight_scales",{}).get(w,(1,4))
-            y=save(prefix+name,mm(a,wgt,multiplier,shift))
+            y=save(prefix+name,mm(a,wgt,multiplier,shift+in_frac-out_frac))
             if bias in b:
                 repeated=save(prefix+bias,np.tile(b[bias],(m,1)))
                 y=save(prefix+name+"_bias",saturate(y.astype(int)+repeated))
             return y
         n=norm("ln1",x,"g1","b1")
-        q=proj("Q",n,"wq","bq",d,d)
-        k=proj("K",n,"wk","bk",d,d)
-        v=proj("V",n,"wv","bv",d,d)
+        q=proj("Q",n,"wq","bq",d,d,out_frac=pf)
+        k=proj("K",n,"wk","bk",d,d,out_frac=pf)
+        v=proj("V",n,"wv","bv",d,d,out_frac=pf)
         if heads==1:
-            logits=save(prefix+"logits",mm(q,k.T,1,4+(d.bit_length()-1)//2))
+            logits=save(prefix+"logits",mm(q,k.T,1,2*pf-4+(d.bit_length()-1)//2))
             p=save(prefix+"prob",softmax_golden(logits,True))
             context=save(prefix+"context",mm(p,v,129,14))
         else:
             # Independent NumPy vectorized head layout, no instruction inspection.
             qh,kh,vh=(a.reshape(m,heads,h).transpose(1,0,2) for a in (q,k,v))
-            logits=mm(qh,kh.transpose(0,2,1),1,4+(h.bit_length()-1)//2)
+            logits=mm(qh,kh.transpose(0,2,1),1,2*pf-4+(h.bit_length()-1)//2)
             probs=np.array([softmax_golden(row,True) for row in logits])
             contexts=mm(probs,vh,129,14)
             for j in range(heads):
@@ -79,12 +81,12 @@ def reference(spec):
                                ("prob",probs),("context",contexts)):
                     save(hp+name,t[j])
             context=save(prefix+"context",contexts.transpose(1,0,2).reshape(m,d))
-        out=proj("proj",context,"wo","bo",d,d)
+        out=proj("proj",context,"wo","bo",d,d,pf,rf)
         r=save(prefix+"residual1",saturate(x.astype(int)+out))
         n2=norm("ln2",r,"g2","b2")
-        exp=proj("expand",n2,"w1","bf1",d,f)
-        act=save(prefix+"gelu",gelu_golden(exp))
-        con=proj("contract",act,"w2","bf2",f,d)
+        exp=proj("expand",n2,"w1","bf1",d,f,out_frac=pf)
+        act=save(prefix+"gelu",gelu_golden(exp,frac_bits=pf))
+        con=proj("contract",act,"w2","bf2",f,d,pf,rf)
         x=save(prefix+"output",saturate(r.astype(int)+con))
     return golden,x
 
@@ -152,3 +154,10 @@ if __name__=="__main__":
         for w in b["weight_scales"]:
             b[w]=[max(-128,min(127,v*7)) for v in b[w]]
     generate(args.out/"scaled",scaled)
+    mixed=make_spec(3,2,8,2,2)
+    mixed["residual_frac"]=11
+    for b in mixed["blocks"]:
+        b["weight_scales"]={w:[3+i,10] for i,w in enumerate(("wq","wk","wv","wo","w1","w2"))}
+    generate(args.out/"mixed",mixed)
+    mixed["residual_frac"]=10
+    generate(args.out/"mixed10",mixed)

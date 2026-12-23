@@ -123,7 +123,8 @@ def layernorm_golden(
     gamma: np.ndarray,  # [N] INT8 (scale)
     beta: np.ndarray,   # [N] INT8 (shift)
     eps: float = 2**-16,
-    frac_bits: int = 4
+    frac_bits: int = 4,
+    input_frac_bits: int | None = None
 ) -> np.ndarray:
     """
     Golden layer normalization.
@@ -144,7 +145,7 @@ def layernorm_golden(
     
     # Convert to FP64 for stable mean/variance computation
     scale = 2**frac_bits
-    x_f = x.astype(np.float64) / scale
+    x_f = x.astype(np.float64) / (2**(frac_bits if input_frac_bits is None else input_frac_bits))
     
     # Compute mean and variance per row
     mean = np.mean(x_f, axis=-1, keepdims=True)

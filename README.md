@@ -65,15 +65,23 @@ python -m python.tools.pack_tiny_gpt2_checkpoint flax_model.msgpack checkpoint_r
 sim/verilator/build/test_npu_packed checkpoint_run
 ```
 
+Optional `--residual-frac 10` or `--residual-frac 11` activates the
+backward-compatible mixed precision path; Q4 remains the default.
+LN consumes the selected residual format and outputs Q4, projections and
+GELU use Q10, softmax logits stay Q4, and output/FFN contraction return
+to residual format. Wider residual range Q10 versus finer Q11 is a
+calibration decision; inputs must fit signed INT8.
+
 This packs actual embeddings plus position embeddings, both layers'
 matrix weights and affine parameters, uses symmetric per-matrix scales,
 and executes the two-block pre-final-LayerNorm hidden-state path.
 `checkpoint_report.json` reports matrix zero counts and FP64-vs-Q4
-errors. **Important limitation:** Q4 activations are too coarse for
-this checkpoint's small residuals; some prompts collapse completely and
-even nonzero projected values may produce no hidden-state update.
-Matching the independent quantized reference verifies hardware arithmetic,
-not FP32 fidelity or useful token generation. Final LayerNorm and LM-head
+errors. **Precision finding:** default Q4 activations are too coarse for
+this checkpoint's small residuals; some prompts collapse completely.
+Mixed precision retains nonzero residual updates and substantially reduces
+hidden-state error on the tested sequences. Matching the independent
+quantized reference verifies hardware arithmetic, not general FP32 fidelity
+or useful token generation. Final LayerNorm and LM-head
 decode are not included in this experiment.
 
 ## What is roadmap (not yet production-complete)

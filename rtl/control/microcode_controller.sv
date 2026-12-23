@@ -51,12 +51,14 @@ module microcode_controller #(
     
     // LayerNorm
     output logic                      layernorm_start,
+    output logic [1:0]                layernorm_format,
     input  logic                      layernorm_busy,
     output logic [15:0]               layernorm_dim, layernorm_rows,
     output logic [15:0]               layernorm_src, layernorm_dst, layernorm_gamma, layernorm_beta,
     
     // GELU
     output logic                      gelu_start,
+    output logic                      gelu_high_precision,
     input  logic                      gelu_busy,
     output logic [15:0]               gelu_count,
     output logic [15:0]               gelu_src, gelu_dst,
@@ -211,9 +213,9 @@ module microcode_controller #(
             gemm_src_a <= '0; gemm_src_b <= '0; gemm_dst <= '0;
             softmax_m <= '0; softmax_n <= '0; softmax_causal <= '0;
             softmax_src <= '0; softmax_dst <= '0;
-            layernorm_dim <= '0; layernorm_rows <= '0;
+            layernorm_dim <= '0; layernorm_rows <= '0; layernorm_format <= '0;
             layernorm_src <= '0; layernorm_dst <= '0; layernorm_gamma <= '0; layernorm_beta <= '0;
-            gelu_count <= '0;
+            gelu_count <= '0; gelu_high_precision <= 1'b0;
             gelu_src <= '0; gelu_dst <= '0;
             vec_op <= '0; vec_count <= '0; vec_imm <= '0;
             vec_src_a <= '0; vec_src_b <= '0; vec_dst <= '0;
@@ -299,6 +301,7 @@ module microcode_controller #(
                                 if (dispatch_ready) begin
                                     layernorm_start <= 1'b1;
                                     layernorm_dim <= current_instr.n;
+                                    layernorm_format <= current_instr.flags[1:0];
                                     layernorm_rows <= current_instr.m;
                                     layernorm_src <= current_instr.src0; layernorm_dst <= current_instr.dst;
                                     layernorm_gamma <= current_instr.src1; layernorm_beta <= current_instr.imm;
@@ -312,6 +315,7 @@ module microcode_controller #(
                                 if (dispatch_ready) begin
                                     gelu_start <= 1'b1;
                                     gelu_count <= current_instr.n;
+                                    gelu_high_precision <= current_instr.flags[0];
                                     gelu_src <= current_instr.src0;
                                     gelu_dst <= current_instr.dst;
                                     scoreboard_set[ENGINE_GELU] <= 1'b1;

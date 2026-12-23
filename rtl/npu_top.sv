@@ -83,7 +83,8 @@ module npu_top #(
     logic gemm_start, gemm_busy, gemm_done;
     logic softmax_start, softmax_busy, softmax_done;
     logic layernorm_start, layernorm_busy, layernorm_done;
-    logic gelu_start, gelu_busy, gelu_done;
+    logic gelu_start, gelu_busy, gelu_done, gelu_high_precision;
+    logic [1:0] layernorm_format;
     logic vec_start, vec_busy, vec_done;
     logic dma_start, dma_busy, dma_done;
     logic dma_error, dma_fault;
@@ -264,13 +265,13 @@ module npu_top #(
         .softmax_causal(softmax_causal),
         .softmax_src(softmax_src), .softmax_dst(softmax_dst),
         
-        .layernorm_start(layernorm_start),
+        .layernorm_start(layernorm_start), .layernorm_format(layernorm_format),
         .layernorm_busy(layernorm_busy),
         .layernorm_dim(layernorm_dim), .layernorm_rows(layernorm_rows),
         .layernorm_src(layernorm_src), .layernorm_dst(layernorm_dst),
         .layernorm_gamma(layernorm_gamma), .layernorm_beta(layernorm_beta),
         
-        .gelu_start(gelu_start),
+        .gelu_start(gelu_start), .gelu_high_precision(gelu_high_precision),
         .gelu_busy(gelu_busy),
         .gelu_count(gelu_count),
         .gelu_src(gelu_src), .gelu_dst(gelu_dst),
@@ -434,7 +435,7 @@ module npu_top #(
     );
 
     gelu_mem_engine #(.DATA_WIDTH(DATA_WIDTH)) gelu (
-        .clk(clk), .rst_n(rst_n), .start(gelu_start),
+        .clk(clk), .rst_n(rst_n), .start(gelu_start), .high_precision(gelu_high_precision),
         .busy(gelu_busy), .done(gelu_done), .num_elements(gelu_count),
         .src_addr(gelu_src), .dst_addr(gelu_dst),
         .rd_addr(gelu_rd_addr), .rd_data(gelu_rd_data), .rd_en(gelu_rd_en),
@@ -442,7 +443,7 @@ module npu_top #(
     );
 
     layernorm_mem_engine #(.DATA_WIDTH(DATA_WIDTH)) layernorm (
-        .clk(clk), .rst_n(rst_n), .start(layernorm_start),
+        .clk(clk), .rst_n(rst_n), .start(layernorm_start), .input_format(layernorm_format),
         .busy(layernorm_busy), .done(layernorm_done),
         .rows(layernorm_rows), .dim(layernorm_dim), .src_addr(layernorm_src),
         .dst_addr(layernorm_dst), .gamma_addr(layernorm_gamma), .beta_addr(layernorm_beta),

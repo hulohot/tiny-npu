@@ -81,8 +81,21 @@ this checkpoint's small residuals; some prompts collapse completely.
 Mixed precision retains nonzero residual updates and substantially reduces
 hidden-state error on the tested sequences. Matching the independent
 quantized reference verifies hardware arithmetic, not general FP32 fidelity
-or useful token generation. Final LayerNorm and LM-head
-decode are not included in this experiment.
+or useful token generation. Optional `--logits` includes final LayerNorm for the last token and a
+tiled vocabulary projection using the tied embedding matrix. The actual
+RTL emits all 50,257 raw little-endian INT32 logit codes into DDR;
+the test runner compares every code and writes `actual_logits.bin` only
+on a successful match. The manifest records the common logit scale, and
+the report compares quantized and FP64 reference argmax (ties use the
+first token). For example:
+
+```bash
+python -m python.tools.pack_tiny_gpt2_checkpoint flax_model.msgpack checkpoint_logits --tokens 0 1 2 --residual-frac 11 --logits
+sim/verilator/build/test_npu_packed checkpoint_logits
+```
+
+This validates next-token logits for the supplied context; it does not
+yet implement a host autoregressive generation loop.
 
 ## What is roadmap (not yet production-complete)
 

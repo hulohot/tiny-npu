@@ -614,6 +614,25 @@ width 2 and two width-1 heads. All head slices and concatenations are
 checked; this demonstrates reusable compiled multi-head/multi-layer
 execution, not yet exported trained weights.
 
+### Tiled vocabulary projection
+
+Optional `lm_head` includes final Q4 LayerNorm of the last input token
+and raw INT32 transposed GEMM, using one uniform INT8 weight scale across
+all vocabulary rows. Weight tiles are stored as [vocabulary, hidden]
+external bytes; each iteration DMA loads a tile, multiplies it by the
+normalized last-token row, and DMA stores the raw little-endian result.
+The guarded weight/logit SRAM buffers are reused and the final short
+tile leaves the untouched scratch suffix intact. Manifest records
+full DDR output size and logit scale (weight scale / 16);
+`output_sram` is the reused tile scratch, not a full-vocabulary array.
+
+The head fixture independently checks every logit and deterministic
+first-index argmax, including a partial tile. The local pinned tiny-gpt2
+run uses 8,192-row tiles across 50,257 tokens, fits into the same 16-byte
+instruction image, and reports agreement with the floating reference
+on the tested input. Neither the model file nor derived packed weights
+are required by, or committed for, normal CI.
+
 ## 8. Verification Plan
 
 ### 8.1 Verification Levels

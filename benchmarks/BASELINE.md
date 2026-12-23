@@ -28,8 +28,8 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 
 - `test_npu_transformer`: `e7c6c55df035b513f6b457ce21051ef9d5ade88dc34fabee7ab268c320d07e29`
 
-- `test_npu_packed`: `1ce888eadbd6ceef4b39673268ad5b6db5e22e2af06bbc5ca7ee02b22f5541b7`
+- `test_npu_packed`: `3e5cc0941435b584b411faecaccd943e5ef3b200201cb5387e72c215c56324fe`
 
-The packed regression now also executes mixed Q10/Q11 residual profiles. The packed regression hash changes because the additional fixtures are printed; all prior cases and other output hashes are unchanged. The actual checkpoint experiment runs separately and no checkpoint-derived files are in CI.
+The packed regression now also executes a synthetic tiled vocabulary projection and checks every raw logit plus argmax. The packed regression hash changes due to the added fixture output; all earlier cases and other hashes are unchanged. The actual checkpoint experiment runs separately and no checkpoint-derived files are in CI.
 
 If outputs change, update this file in the same PR and explain why.

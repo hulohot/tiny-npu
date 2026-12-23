@@ -88,6 +88,23 @@ def reference(spec):
         act=save(prefix+"gelu",gelu_golden(exp,frac_bits=pf))
         con=proj("contract",act,"w2","bf2",f,d,pf,rf)
         x=save(prefix+"output",saturate(r.astype(int)+con))
+    if "lm_head" in spec:
+        head=spec["lm_head"]
+        g=save("final.gamma",head["gamma"]); b=save("final.beta",head["beta"])
+        final=save("final.norm",layernorm_golden(x[-1:],g,b,input_frac_bits=rf))
+        mat=np.asarray(head["weights"],dtype=np.int8).reshape(head["vocab"],d)
+        output=(final.astype(np.int64)@mat.astype(np.int64).T).astype("<i4").ravel()
+        tile=min(head.get("tile_rows",8192),head["vocab"])
+        # Reused scratch retains the trailing previous tile on the final short tile.
+        w_scratch=np.full((tile,d),0xA5,dtype=np.uint8)
+        l_scratch=np.full(tile*4,0xA5,dtype=np.uint8)
+        for start in range(0,len(mat),tile):
+            n=min(tile,len(mat)-start)
+            w_scratch[:n]=mat[start:start+n].view(np.uint8)
+            l_scratch[:n*4]=output[start:start+n].view(np.uint8)
+        golden["final.weight_scratch"]=w_scratch
+        golden["final.logit_scratch"]=l_scratch
+        return golden,output
     return golden,x
 
 
@@ -107,6 +124,8 @@ def generate(path, spec):
     for addr,n in layout["loads"]:
         lines.append(f'R {addr} {n}')
     lines.append(f'O {out.tobytes().hex()}')
+    if "lm_head" in spec:
+        lines.append(f"L {int(np.argmax(out))}")
     (path/"checks.txt").write_text("\n".join(lines)+"\n")
 
 
@@ -131,6 +150,14 @@ def check_rejections():
             pass
         else:
             raise AssertionError("accepted invalid explicit weight scale")
+    for invalid in ({"vocab":0,"tile_rows":16},{"vocab":4,"tile_rows":20000},
+                    {"vocab":4,"tile_rows":2,"weight_scale":[1,4],"weights":[0]}):
+        try:
+            compile_blocks(**(make_spec(4,4,8,1)|{"lm_head":invalid}))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("accepted invalid LM-head shape")
     # Real small-magnitude weights must not disappear under uniform Q4.
     original=np.array([[-0.022,0.017],[0.005,0.031]],dtype=float)
     codes,(multiplier,shift)=quantize_matrix(original)
@@ -161,3 +188,10 @@ if __name__=="__main__":
     generate(args.out/"mixed",mixed)
     mixed["residual_frac"]=10
     generate(args.out/"mixed10",mixed)
+    with_head=make_spec(3,2,8,2,2)
+    with_head["residual_frac"]=11
+    for b in with_head["blocks"]:
+        b["weight_scales"]={w:[3+i,10] for i,w in enumerate(("wq","wk","wv","wo","w1","w2"))}
+    with_head["lm_head"]={"vocab":37,"tile_rows":16,"weights":pattern(37*2,9),
+                          "weight_scale":[7,10],"gamma":[16,19],"beta":[-1,2]}
+    generate(args.out/"head",with_head)

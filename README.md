@@ -15,7 +15,7 @@ Validated by CI/tests in `sim/verilator`:
   - `test_npu_smoke`
   - `test_integration`
   - `test_gpt2_block` (legacy program-launch smoke test, not numerical GPT-2 validation)
-  - `test_microcode_controller` (16-byte instruction fetch, END and program-length bounds)
+  - `test_microcode_controller` (delayed instruction fetch response, actual byte stride, engine-idle gating, END/length/fault drain)
   - `test_npu_vector` (real microcode → vector ALU → SRAM, checked ADD/MUL/COPY outputs)
   - `test_npu_dma` (AXI load → vector COPY → AXI store, backpressure and response errors)
   - `test_npu_gemm` (signed tiled matrix multiplication through real SRAM and array RTL)

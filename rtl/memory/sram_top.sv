@@ -63,7 +63,6 @@ module sram_top #(
 )(
     input  logic                      clk,
     input  logic                      rst_n,
-    
     // Engine interfaces (request-based)
     // Each engine can request read/write access
     
@@ -124,13 +123,14 @@ module sram_top #(
     // Microcode storage (read only by controller)
     input  logic [15:0]               ucode_rd_addr,
     output logic [127:0]              ucode_rd_data,  // 128-bit instructions
-    input  logic                      ucode_rd_en
+    input  logic                      ucode_rd_en,
+    output logic                      ucode_rd_valid
 );
 
     // Priority arbiter
     // SRAM0 (64KB) - Main workspace
     // Port A: Writes (DMA > GEMM > Softmax > LN > GELU > Vec) + Reads (DMA > GEMM > ...)
-    // Port B: UCODE Read (High priority dedicated or shared?)
+    // Port B: instruction fetch or LayerNorm/vector second operand.
     
     // SRAM0 Port A signals
     logic [15:0] sram0_addr_a;
@@ -139,40 +139,18 @@ module sram_top #(
     logic sram0_we_a;
     logic sram0_re_a;
     
-    // SRAM0 Port B signals (UCODE fetch needs 128 bits, so 16 reads? Or widened port?)
-    // The sram_bank is 8-bit. UCODE fetch is 128-bit.
-    // The controller expects 128-bit in one cycle? 
-    // `microcode_controller.sv` says: `input logic [127:0] sram_rd_data`.
-    // It assumes wide memory or multi-cycle fetch.
-    // Given the bank is 8-bit, we must do multi-cycle fetch in controller or have a cache/adapter.
-    // For simplicity, let's assume the controller handles multi-cycle or we have a wide ROM for ucode.
-    // But architecture says UCODE is in SRAM0 at 0xF600.
-    // So controller MUST fetch 16 bytes.
-    // `microcode_controller.sv` implementation:
-    //    FETCH: begin
-    //        sram_rd_addr <= ucode_base_addr + pc;
-    //        sram_rd_en <= 1'b1;
-    //    end
-    // It implies a single access fetches the instruction.
-    // If SRAM is 8-bit, this is impossible in one cycle without wide bus.
-    
-    // FIX: Change sram_bank to be 128-bit wide? No, data is 8-bit.
-    // FIX: Make SRAM0 a collection of 16 banks of 8-bit? Or just 1 bank of 128-bit?
-    // But data ops are 8-bit (scalar) or 128-bit (vector)?
-    // The systolic array loads vectors.
-    
-    // Let's assume for this project, UCODE fetch is magical (wide read) for now, 
-    // OR implement a wide read port.
-    // I'll implement a "wide read" helper that reads 16 bytes from `mem` in one cycle for simulation.
-    // In real hardware, we'd use a 128-bit wide SRAM or 16 banks.
-    
-    // Since this is `sram_top`, I can implement the wide read logic here using direct array access 
-    // if I move `mem` to `sram_top` or use `sram_bank` with 128-bit interface.
-    // Let's modify `sram_bank` to have a backdoor 128-bit read?
-    // Or just fetch 16 bytes from `mem` in `sram_bank` using an unaligned read?
-    
-    // Let's add a 128-bit read port to `sram_bank` for ucode.
-    
+    // Instruction requests are serialized by the controller until every
+    // compute engine is idle. Port B assembles one 128-bit instruction
+    // over sixteen synchronous byte reads; no hierarchical memory access.
+    typedef enum logic [1:0] {UC_IDLE, UC_READ, UC_CAPTURE} uc_state_t;
+    uc_state_t uc_state;
+    logic [15:0] uc_base;
+    logic [3:0] uc_index;
+    logic [15:0] uc_byte_addr;
+    logic uc_byte_en;
+    assign uc_byte_addr = uc_base + 16'(uc_index);
+    assign uc_byte_en = (uc_state == UC_READ);
+
     // Logic for SRAM0 Muxing
     always_comb begin
         sram0_addr_a = '0;
@@ -238,16 +216,11 @@ module sram_top #(
     // the one-cycle request is deasserted (the adapter consumes it next cycle).
     assign vec_rd_data = sram0_rdata_a;
     
-    // UCODE fetch uses the existing wide simulation read; SRAM port B serves vector B.
-    // We will cheat slightly and read 16 consecutive bytes in one cycle
-    // to satisfy the 128-bit instruction width requirement without changing controller.
-    logic [15:0] ucode_addr_b;
     logic [DATA_WIDTH-1:0] sram0_rdata_b;
     assign vec_rd_data_b = sram0_rdata_b;
     logic [DATA_WIDTH-1:0] sram1_rdata_a_unused;
     logic [DATA_WIDTH-1:0] sram1_rdata_b_unused;
-    assign ucode_addr_b = ucode_rd_addr;
-    
+
     // Instantiate SRAM0
     sram_bank #(
         .DATA_WIDTH(DATA_WIDTH),
@@ -262,32 +235,48 @@ module sram_top #(
         .we_a(sram0_we_a),
         .re_a(sram0_re_a),
         
-        .addr_b(layernorm_rd_en_b ? layernorm_rd_addr_b : vec_rd_addr_b),
+        .addr_b(uc_byte_en ? uc_byte_addr : (layernorm_rd_en_b ? layernorm_rd_addr_b : vec_rd_addr_b)),
         .rdata_b(sram0_rdata_b),
-        .re_b(layernorm_rd_en_b || vec_rd_en_b)
+        .re_b(uc_byte_en || layernorm_rd_en_b || vec_rd_en_b)
     );
     
-    // Wide read for UCODE
-    // Only valid if sram_bank exposes mem, or we do it inside sram_bank.
-    // Let's modify sram_bank to output 128-bit on port B if requested.
-    // Actually, `ucode_rd_data` is an output of `sram_top`.
-    // I will read 16 bytes from `sram0.mem` directly? 
-    // Hierarchical reference `sram0.mem` works in sim.
-    
-    always_comb begin
-        ucode_rd_data = '0;
-        if (ucode_rd_en) begin
-            for (int i = 0; i < 16; i++) begin
-                ucode_rd_data[8*i +: 8] = sram0.mem[(ucode_addr_b + 16'(i)) & 16'hFFFF];
-            end
+    // The memory samples the address at the READ edge. Capture the
+    // registered byte on the following edge; byte zero is the opcode.
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            uc_state <= UC_IDLE;
+            uc_base <= '0;
+            uc_index <= '0;
+            ucode_rd_data <= '0;
+            ucode_rd_valid <= 1'b0;
+        end else begin
+            ucode_rd_valid <= 1'b0;
+            case (uc_state)
+                UC_IDLE: if (ucode_rd_en) begin
+                    uc_base <= ucode_rd_addr;
+                    uc_index <= '0;
+                    uc_state <= UC_READ;
+                end
+                UC_READ: uc_state <= UC_CAPTURE;
+                UC_CAPTURE: begin
+                    ucode_rd_data[8*uc_index +: 8] <= 8'(sram0_rdata_b);
+                    if (uc_index == 4'd15) begin
+                        ucode_rd_valid <= 1'b1;
+                        uc_state <= UC_IDLE;
+                    end else begin
+                        uc_index <= uc_index + 1'b1;
+                        uc_state <= UC_READ;
+                    end
+                end
+                default: uc_state <= UC_IDLE;
+            endcase
         end
     end
-    
+
     // Keep currently-unused placeholder/control inputs explicit for lint hygiene
     logic unused_sram_inputs;
     assign unused_sram_inputs = &{
         1'b0,
-        rst_n,
         sram1_rdata_a_unused,
         sram1_rdata_b_unused
     };

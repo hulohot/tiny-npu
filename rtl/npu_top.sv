@@ -169,7 +169,7 @@ module npu_top #(
     // Microcode
     logic [15:0] ucode_rd_addr;
     logic [127:0] ucode_rd_data;
-    logic ucode_rd_en;
+    logic ucode_rd_en, ucode_rd_valid;
 
     // Explicit sinks for intentionally-unconsumed outputs
     logic barrier_wait_unused;
@@ -245,6 +245,7 @@ module npu_top #(
         .ucode_length(ucode_len_reg[15:0]),
         .sram_rd_addr(ucode_rd_addr),
         .sram_rd_data(ucode_rd_data),
+        .sram_rd_valid(ucode_rd_valid),
         .sram_rd_en(ucode_rd_en),
         
         .gemm_start(gemm_start),
@@ -345,7 +346,8 @@ module npu_top #(
         .dma_wr_en(dma_wr_en),
         .ucode_rd_addr(ucode_rd_addr),
         .ucode_rd_data(ucode_rd_data),
-        .ucode_rd_en(ucode_rd_en)
+        .ucode_rd_en(ucode_rd_en),
+        .ucode_rd_valid(ucode_rd_valid)
     );
     
     // ========================================================================

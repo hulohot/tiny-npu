@@ -112,7 +112,7 @@ Fixed 128-bit instruction width for simple decode logic:
 
 ### 3.2 Opcodes
 
-The following table describes the target ISA. The current GEMM, GELU, vector and DMA implementations use the controller/testbench mappings documented in Sections 5.1, 5.4, 5.5 and 5.6; the remaining engine datapaths are incomplete.
+The following table describes the target ISA. The current GEMM, LayerNorm, GELU, vector and DMA implementations use the controller/testbench mappings documented in Sections 5.1, 5.3, 5.4, 5.5 and 5.6; the remaining engine datapaths are incomplete.
 
 | Code | Mnemonic | Engine | Description | Fields Used |
 |------|----------|--------|-------------|-------------|
@@ -122,7 +122,7 @@ The following table describes the target ISA. The current GEMM, GELU, vector and
 | 0x03 | GEMM | GEMM | Matrix multiply | dst, src0, src1, M, N, K, imm=scale/shift |
 | 0x04 | VEC | Vector | Generic vector operation | flags=operation, dst, src0, src1, N |
 | 0x05 | SOFTMAX | Softmax | Row-wise softmax | dst, src0, M=rows, N=cols, flags=causal |
-| 0x06 | LAYERNORM | LayerNorm | Layer normalization | dst, src0, src1=beta, M, N |
+| 0x06 | LAYERNORM | LayerNorm | Q4 affine row normalization | dst, src0, src1=gamma, imm=beta, M=rows, N=dim |
 | 0x07 | GELU | GELU | Signed INT8 Q4 activation | dst, src0, N=count |
 | 0x08 | VEC_ADD | Vector | Element-wise add | dst, src0, src1, M, N |
 | 0x09 | VEC_MUL | Vector | Element-wise mul | dst, src0, src1, M, N |
@@ -281,7 +281,25 @@ Two-pass algorithm:
 - x_norm = (x - mean) × rsqrt(var + ε)
 - y = x_norm × gamma + beta
 
-Uses inverse square root LUT for rsqrt.
+**Implemented:** opcode 0x06 operates on M contiguous rows with hidden
+dimension N (1–64), source/destination byte addresses SRC0/DST, and
+per-column gamma and beta arrays at SRAM0 addresses SRC1 and IMM.
+All four tensors are signed INT8 with four fractional bits (code/16).
+Gamma and beta are shared across rows (gamma=16 encodes unity).
+Population variance uses exact accumulated integer sums; epsilon is
+2^-16 in real units. The hardware computes a floor-Q16 square root
+of N·sum(code²)−sum(code)²+N²/256 using a 32-cycle restoring integer
+algorithm. Affine output codes use nearest-even rounding of the
+fixed-point ratio and INT8 saturation. The finite root precision can
+affect last-bit rounding near a quantization boundary.
+
+The adapter reads from SRAM0 A/B, stores one row, then drains its
+results before the next row. Identical SRC0/DST is supported; otherwise
+use disjoint, nonwrapping ranges, including gamma/beta. M=0, N=0, and
+unsupported N>64 issue no SRAM accesses. Tests cover multiple rows,
+signed extrema, constant rows (output beta), sub-code variance,
+saturation, 64/1/0 dimensions, in-place, and guard bytes. This is a
+functional arithmetic baseline; division and timing are not optimized.
 
 ### 5.4 GELU Engine
 
@@ -388,7 +406,7 @@ Three-stage pipeline:
 ; Input activations in SRAM0 @ 0xC000
 
 ; LayerNorm
-LAYERNORM dst=0xC400 src0=0xC000 src1=SRAM1:0x0000 M=16 N=64
+LAYERNORM dst=0xC400 src0=0xC000 src1=gamma_addr imm=beta_addr M=16 N=64
 BARRIER
 
 ; Q projection: LN_out[16,64] × Wq[64,16] → Q[16,16]
@@ -540,7 +558,7 @@ GitHub Actions workflow:
 
 ### Phase 2: Nonlinear Engines (Week 3)
 - [ ] Softmax engine + testbench
-- [ ] LayerNorm engine + testbench
+- [x] LayerNorm engine + testbench
 - [x] GELU engine + testbench
 - [ ] Vector engine + testbench
 

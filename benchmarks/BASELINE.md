@@ -22,6 +22,8 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 
 - `test_npu_gelu`: `12e74ef74c2c3c7369fea5f608ac670993b9d6f826dd030f1cda81af456e467b`
 
-The GELU regression compares all INT8 codes against independent Q4 GELU calculations and checks GEMM → GELU → DMA. Existing output hashes are unchanged. These tests do not establish full transformer inference correctness.
+- `test_npu_layernorm`: `d9aad6eb029e6567a2a15f3b5c2698052a0a2d275d5340e956cbad541b09bb08`
+
+The LayerNorm regression compares multiple SRAM rows with an independent floating-point affine Q4 golden model. Existing output hashes are unchanged. These tests do not establish full transformer inference correctness.
 
 If outputs change, update this file in the same PR and explain why.

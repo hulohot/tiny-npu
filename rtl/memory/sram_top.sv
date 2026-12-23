@@ -192,6 +192,13 @@ module sram_top #(
         end else if (gemm_rd_en) begin
             sram0_addr_a = gemm_rd_addr;
             sram0_re_a = 1;
+        end else if (layernorm_wr_en) begin
+            sram0_addr_a = layernorm_wr_addr;
+            sram0_wdata_a = layernorm_wr_data;
+            sram0_we_a = 1;
+        end else if (layernorm_rd_en) begin
+            sram0_addr_a = layernorm_rd_addr;
+            sram0_re_a = 1;
         end else if (gelu_wr_en) begin
             sram0_addr_a = gelu_wr_addr;
             sram0_wdata_a = gelu_wr_data;
@@ -215,8 +222,8 @@ module sram_top #(
 
     // Unimplemented engine paths are tied off for deterministic top-level wiring
     assign softmax_rd_data = '0;
-    assign layernorm_rd_data = '0;
-    assign layernorm_rd_data_b = '0;
+    assign layernorm_rd_data = sram0_rdata_a;
+    assign layernorm_rd_data_b = sram0_rdata_b;
     assign gelu_rd_data = sram0_rdata_a;
     // Read data is registered in the SRAM, so keep it visible after
     // the one-cycle request is deasserted (the adapter consumes it next cycle).
@@ -246,9 +253,9 @@ module sram_top #(
         .we_a(sram0_we_a),
         .re_a(sram0_re_a),
         
-        .addr_b(vec_rd_addr_b),
+        .addr_b(layernorm_rd_en_b ? layernorm_rd_addr_b : vec_rd_addr_b),
         .rdata_b(sram0_rdata_b),
-        .re_b(vec_rd_en_b)
+        .re_b(layernorm_rd_en_b || vec_rd_en_b)
     );
     
     // Wide read for UCODE
@@ -274,13 +281,6 @@ module sram_top #(
         rst_n,
         softmax_rd_addr,
         softmax_rd_en,
-        layernorm_rd_addr,
-        layernorm_rd_en,
-        layernorm_wr_addr,
-        layernorm_wr_data,
-        layernorm_wr_en,
-        layernorm_rd_addr_b,
-        layernorm_rd_en_b,
         sram1_rdata_a_unused,
         sram1_rdata_b_unused
     };

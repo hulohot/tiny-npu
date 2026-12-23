@@ -28,6 +28,7 @@ runs=(
   test_npu_dma
   test_npu_gemm
   test_npu_gelu
+  test_npu_layernorm
 )
 
 summary_csv="${OUT_DIR}/deterministic_summary.csv"

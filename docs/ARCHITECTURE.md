@@ -112,7 +112,7 @@ Fixed 128-bit instruction width for simple decode logic:
 
 ### 3.2 Opcodes
 
-The following table describes the target ISA. The current vector implementation uses the controller/testbench opcode mapping documented in Section 5.5; the other engine datapaths remain incomplete.
+The following table describes the target ISA. The current vector and DMA implementations use the controller/testbench mappings documented in Sections 5.5 and 5.6; the remaining engine datapaths are incomplete.
 
 | Code | Mnemonic | Engine | Description | Fields Used |
 |------|----------|--------|-------------|-------------|
@@ -295,10 +295,30 @@ request/grant arbitration and dependency tracking are implemented.
 
 ### 5.6 DMA Engine
 
-AXI4 master for DDR transfers:
-- Configurable burst length
-- Address alignment handling
-- Completion signaling
+**Implemented and tested:** byte-addressed transfers between external AXI4
+memory and SRAM0. One narrow single-beat INCR transaction per byte
+(`AxLEN=0`, `AxSIZE=0`); the byte's lane is address[2:0], with one write
+strobe asserted. The registered address/data is held through backpressure,
+and each SRAM read is captured after its synchronous read latency.
+
+Microcode fields (32-bit absolute DDR address, 16-bit SRAM address):
+| Opcode | Direction | SRAM address | DDR address | Count |
+|---|---|---|---|---|
+| 0x01 | LOAD | dst | {imm, src0} | M bytes |
+| 0x02 | STORE | src0 | {imm, dst} | M bytes |
+
+Zero-length commands issue no memory traffic. Valid address ranges must
+not wrap or overwrite live microcode. A non-OKAY AXI response (or missing
+RLAST on a single-beat read) aborts the command and program. The control
+STATUS register (0x04) exposes sticky DMA fault at bit 2, done at bit 1,
+busy at bit 0. Starting a new program clears fault. Bytes already committed
+before an error are not rolled back. Burst coalescing and wider aligned
+transfers remain performance optimizations, not implemented here.
+
+The top-level DMA regression uses a byte-addressed AXI memory model with
+deterministic channel backpressure. It checks unaligned LOAD → vector COPY →
+STORE, cross-word and cross-64KiB address increments, zero count, guard
+bytes and fault abort on both read and write responses.
 
 ---
 

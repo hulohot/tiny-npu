@@ -15,9 +15,14 @@ template <typename Top>
 int run_npu_program_test(const char* name, const std::vector<Instruction>& program,
                          const std::vector<std::pair<uint16_t, uint8_t>>& initial = {},
                          std::function<bool(Top&)> check_results = {},
-                         unsigned max_cycles = 1000) {
+                         unsigned max_cycles = 1000,
+                         std::function<void(Top&, unsigned)> bus_cycle = {}) {
     namespace fs = std::filesystem;
     constexpr uint32_t base = 0xF600;
+    struct RestoreCwd {
+        fs::path old;
+        ~RestoreCwd() { fs::current_path(old); }
+    } restore{fs::current_path()};
     const auto workdir = fs::absolute(std::string(name) + "_mem");
     fs::create_directories(workdir);
     fs::current_path(workdir);
@@ -44,8 +49,11 @@ int run_npu_program_test(const char* name, const std::vector<Instruction>& progr
     top.s_axi_bready = top.s_axi_rready = 1;
     top.m_axi_arready = top.m_axi_rvalid = top.m_axi_rlast = 0;
     top.m_axi_awready = top.m_axi_wready = top.m_axi_bvalid = 0;
+    unsigned tick_count = 0;
     auto tick = [&] {
         top.clk = 0; top.eval();
+        if (bus_cycle) bus_cycle(top, tick_count);
+        ++tick_count;
         top.clk = 1; top.eval();
     };
     for (int i = 0; i < 5; ++i) tick();

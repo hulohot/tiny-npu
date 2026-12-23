@@ -86,6 +86,7 @@ module npu_top #(
     logic gelu_start, gelu_busy, gelu_done;
     logic vec_start, vec_busy, vec_done;
     logic dma_start, dma_busy, dma_done;
+    logic dma_error, dma_fault;
     
     // Engine configuration signals
     logic [15:0] gemm_dim_m, gemm_dim_k, gemm_dim_n;
@@ -105,6 +106,8 @@ module npu_top #(
     
     logic dma_direction;
     logic [31:0] dma_byte_count;
+    logic [31:0] dma_ddr_addr;
+    logic [15:0] dma_sram_addr;
     
     // SRAM interfaces
     // GEMM
@@ -215,7 +218,8 @@ module npu_top #(
         .ddr_base_wgt_reg(ddr_base_wgt_reg),
         .exec_mode_reg(exec_mode_reg),
         .busy(controller_busy),
-        .done(controller_done)
+        .done(controller_done),
+        .fault(dma_fault)
     );
     
     // Start pulse generation
@@ -225,6 +229,13 @@ module npu_top #(
         else start_r <= ctrl_reg[0];
     end
     assign start_pulse = ctrl_reg[0] && !start_r && !busy;
+
+    // Sticky program status, cleared by the next program launch.
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) dma_fault <= 1'b0;
+        else if (start_pulse) dma_fault <= 1'b0;
+        else if (dma_error) dma_fault <= 1'b1;
+    end
     
     assign busy = controller_busy;
     assign done = controller_done;
@@ -236,6 +247,7 @@ module npu_top #(
         .clk(clk),
         .rst_n(rst_n),
         .start(start_pulse),
+        .fault(dma_fault),
         .busy(controller_busy),
         .done(controller_done),
         .ucode_base_addr(ucode_base_reg[15:0]),
@@ -281,6 +293,8 @@ module npu_top #(
         .dma_busy(dma_busy),
         .dma_direction(dma_direction),
         .dma_byte_count(dma_byte_count),
+        .dma_ddr_addr(dma_ddr_addr),
+        .dma_sram_addr(dma_sram_addr),
         
         .barrier_wait(barrier_wait_unused),
         .all_engines_idle(!gemm_busy && !softmax_busy && !layernorm_busy && 
@@ -375,9 +389,10 @@ module npu_top #(
         .start(dma_start),
         .busy(dma_busy),
         .done(dma_done),
+        .error(dma_error),
         .direction(dma_direction),
-        .ddr_addr('0), // TODO: from instr
-        .sram_addr('0),
+        .ddr_addr(dma_ddr_addr),
+        .sram_addr(dma_sram_addr),
         .byte_count(dma_byte_count),
         .m_axi_araddr(m_axi_araddr),
         .m_axi_arlen(m_axi_arlen),
@@ -491,7 +506,8 @@ module npu_regs (
     output logic [31:0] ddr_base_wgt_reg,
     output logic [31:0] exec_mode_reg,
     input  logic        busy,
-    input  logic        done
+    input  logic        done,
+    input  logic        fault
 );
     // Simple register implementation
     logic [31:0] regs [0:15];
@@ -510,7 +526,7 @@ module npu_regs (
     assign ddr_base_wgt_reg = regs[5];
     assign exec_mode_reg = regs[14];
     
-    assign status_reg = {30'd0, done, busy};
+    assign status_reg = {29'd0, fault, done, busy};
     
     assign s_axi_awready = 1'b1;
     assign s_axi_wready = 1'b1;

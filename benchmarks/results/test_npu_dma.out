@@ -1,0 +1,6 @@
+PASS: unaligned DMA load -> vector COPY -> store, zero lengths and guards
+PASS: program finished execution in 266 cycles
+PASS: read response error aborts program without SRAM write
+PASS: program finished execution in 14 cycles
+PASS: write response error aborts remaining bytes and program
+PASS: program finished execution in 21 cycles

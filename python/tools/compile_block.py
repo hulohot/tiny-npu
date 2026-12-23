@@ -59,7 +59,7 @@ def _qbytes(values, count: int, name: str) -> bytes:
 
 
 def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
-                   blocks: list[dict], heads: int = 1, residual_frac: int = 4) -> PackedProgram:
+                   blocks: list[dict], heads: int = 1, residual_frac: int = 4, lm_head: dict | None = None) -> PackedProgram:
     """Compile one or more sequential pre-norm causal transformer blocks.
 
     Q4 matrix weights are row-major [input, output]; gamma/beta and optional
@@ -206,12 +206,56 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         contract = project("contract", gelu, "w2", "bf2", ffn, hidden,proj_frac,residual_frac)
         x = add(pre+"output", residual, contract, hidden,residual_frac)
 
-    ddr.append(GUARD)
-    external_out = DDR_BASE + len(ddr)
-    ddr.extend(bytes([GUARD]) * (tokens*hidden+1))
-    instructions.extend([Instruction(OP_STORE, dst=external_out & 65535, src0=x,
-                                     m=tokens*hidden, imm=external_out >> 16),
-                         Instruction(OP_END)])
+    output_count=tokens*hidden
+    head_layout=None
+    if lm_head is None:
+        ddr.append(GUARD)
+        external_out=DDR_BASE+len(ddr)
+        ddr.extend(bytes([GUARD])*(output_count+1))
+        instructions.append(Instruction(OP_STORE,dst=external_out&65535,src0=x,
+                                        m=output_count,imm=external_out>>16))
+    else:
+        rows=lm_head.get("vocab")
+        tile=lm_head.get("tile_rows",8192)
+        scale=lm_head.get("weight_scale")
+        if type(rows) is not int or rows<1 or type(tile) is not int or not 1<=tile<=16383:
+            raise ValueError("invalid vocabulary or tile size")
+        if not isinstance(scale,(list,tuple)) or len(scale)!=2 or any(type(v) is not int for v in scale) or not 1<=scale[0]<=255 or not 0<=scale[1]<=62:
+            raise ValueError("LM head weight_scale must be [positive uint8 multiplier, shift 0..62]")
+        weights=_qbytes(lm_head.get("weights"),rows*hidden,"lm_head.weights")
+        tile=min(tile,rows)
+        if tile*hidden>65535:
+            raise ValueError("LM head tile weight DMA count exceeds 16 bits")
+        g=allocate("final.gamma",(hidden,),lm_head.get("gamma"))
+        b=allocate("final.beta",(hidden,),lm_head.get("beta"))
+        if lm_head.get("gamma") is None or lm_head.get("beta") is None:
+            raise ValueError("final LayerNorm affine parameters required")
+        normed=allocate("final.norm",(1,hidden))
+        instructions.append(Instruction(OP_LN,ln_format,dst=normed,src0=x+(tokens-1)*hidden,src1=g,m=1,n=hidden,imm=b))
+        w=allocate("final.weight_scratch",(tile,hidden),weight_scale=scale)
+        logits=allocate("final.logit_scratch",(tile,4))
+        tensors["final.logit_scratch"]["dtype"]="int32_le"
+        tensors["final.logit_scratch"]["scale"]=f"{scale[0]}/2^{scale[1]+4}"
+        # Append a contiguous read-only vocabulary payload and separate guarded output.
+        weight_ddr=DDR_BASE+len(ddr)
+        ddr.extend(weights)
+        ddr.append(GUARD)
+        external_out=DDR_BASE+len(ddr)
+        output_count=rows*4
+        ddr.extend(bytes([GUARD])*(output_count+1))
+        for start in range(0,rows,tile):
+            n=min(tile,rows-start)
+            wa=weight_ddr+start*hidden
+            oa=external_out+start*4
+            instructions.append(Instruction(OP_LOAD,dst=w,src0=wa&65535,m=n*hidden,imm=wa>>16))
+            loads.append([wa,n*hidden])
+            # B is physically vocab×hidden; transpose, no requantization.
+            instructions.append(Instruction(OP_GEMM,1,logits,normed,w,1,n,hidden))
+            instructions.append(Instruction(OP_STORE,dst=oa&65535,src0=logits,m=n*4,imm=oa>>16))
+        head_layout={"vocab":rows,"tile_rows":tile,"weight_ddr":weight_ddr,"weight_scale":list(scale),
+                     "output_dtype":"int32_le","logit_scale":f"{scale[0]}/2^{scale[1]+4}"}
+        x=logits
+    instructions.append(Instruction(OP_END))
     program = b"".join(i.pack() for i in instructions)
     if UCODE_BASE + len(program) > len(sram):
         raise ValueError("instruction program exceeds reserved microcode space")
@@ -220,7 +264,8 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         "format": "tiny-npu-q4-block-v1", "tokens": tokens, "hidden": hidden, "ffn": ffn,
         "blocks": len(blocks), "heads": heads, "residual_frac": residual_frac, "projection_frac": proj_frac, "ucode_base": UCODE_BASE,
         "instruction_count": len(instructions), "ddr_base": DDR_BASE,
-        "output_ddr": external_out, "output_sram": x, "output_nbytes": tokens*hidden,
+        "output_ddr": external_out, "output_sram": x, "output_nbytes": output_count,
+        **({"lm_head":head_layout} if head_layout is not None else {}),
         "loads": loads, "tensors": tensors,
     })
 

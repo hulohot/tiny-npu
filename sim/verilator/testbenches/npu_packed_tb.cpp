@@ -34,10 +34,12 @@ static int run(const fs::path&path){
     uint32_t base,output;unsigned count,instructions;
     if(!(check>>base>>output>>count>>instructions)||instructions*16!=raw.size())return 1;
     std::vector<Tensor> expected;std::vector<uint32_t> reads;Bytes result;
+    int expected_argmax=-1;
     for(char type;check>>type;){
         if(type=='T'){Tensor t;std::string hex;check>>t.name>>t.addr>>hex;t.bytes=unhex(hex);expected.push_back(t);}
         else if(type=='R'){uint32_t addr;unsigned n;check>>addr>>n;for(unsigned i=0;i<n;++i)reads.push_back(addr+i);}
         else if(type=='O'){std::string hex;check>>hex;result=unhex(hex);}
+        else if(type=='L'){check>>expected_argmax;}
         else return 1;
     }
     if(expected.empty()||result.size()!=count||reads.empty())return 1;
@@ -57,14 +59,33 @@ static int run(const fs::path&path){
         bool ok=!errors&&!bus.failed&&bus.reads==reads&&bus.writes.size()==count;
         for(unsigned i=0;i<count;++i)ok &= bus.mem[output+i]==result[i] && i<bus.writes.size() && bus.writes[i]==output+i;
         ok &= bus.mem[output-1]==0xA5&&bus.mem[output+count]==0xA5;
+        if(expected_argmax>=0){
+            if(count%4 || count==0)return false;
+            Bytes actual(count);
+            int argmax=-1;int64_t best=INT64_MIN;
+            for(unsigned i=0;i<count;++i)actual[i]=bus.mem[output+i];
+            for(unsigned i=0;i<count/4;++i){
+                uint32_t bits=0;
+                for(unsigned k=0;k<4;++k)bits|=uint32_t(actual[i*4+k])<<(8*k);
+                int64_t score=bits&0x80000000u ? int64_t(bits)-0x100000000LL:bits;
+                if(score>best){best=score;argmax=int(i);}
+            }
+            ok &= argmax==expected_argmax;
+            if(ok){
+                std::ofstream dump(path/"actual_logits.bin",std::ios::binary);
+                dump.write(reinterpret_cast<const char*>(actual.data()),actual.size());
+                ok &= bool(dump);
+                std::cout<<"PASS: "<<count/4<<" raw vocabulary logits, argmax "<<argmax<<'\n';
+            }
+        }
         if(ok)std::cout<<"PASS: Python packed "<<path.filename().string()<<", "<<instructions<<" raw instructions, "<<expected.size()<<" tensors, DMA and guards\n";
         else std::cerr<<"FAIL: packed program "<<errors<<" SRAM mismatches or DMA errors\n";
         return ok;
-    },500000,[&](Vnpu_packed&top,unsigned cycle){bus.step(top,cycle);},raw);
+    },std::max(500000u,64u*(count+unsigned(reads.size()))),[&](Vnpu_packed&top,unsigned cycle){bus.step(top,cycle);},raw);
 }
 int main(int argc,char**argv){
     Verilated::commandArgs(argc,argv);
     if(argc==2) return run(fs::absolute(argv[1]));
-    fs::path root=PACKED_FIXTURE_DIR;
-    return run(root/"single")||run(root/"stack")||run(root/"multihead")||run(root/"tinyshape")||run(root/"scaled")||run(root/"mixed")||run(root/"mixed10");
+    fs::path root=fs::absolute(PACKED_FIXTURE_DIR);
+    return run(root/"single")||run(root/"stack")||run(root/"multihead")||run(root/"tinyshape")||run(root/"scaled")||run(root/"mixed")||run(root/"mixed10")||run(root/"head");
 }

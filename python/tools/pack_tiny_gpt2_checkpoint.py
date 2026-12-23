@@ -74,7 +74,7 @@ def float_blocks(x,blocks):
     return x
 
 
-def compile_checkpoint(checkpoint: Path, outdir: Path, token_ids: list[int], residual_frac: int=4):
+def compile_checkpoint(checkpoint: Path, outdir: Path, token_ids: list[int], residual_frac: int=4, logits: bool=False):
     if not 1<=len(token_ids)<=4 or any(type(t) is not int or not 0<=t<50257 for t in token_ids):
         raise ValueError("Use 1..4 valid token IDs for this two-block memory/program budget")
     t=read_checkpoint(checkpoint)
@@ -113,8 +113,16 @@ def compile_checkpoint(checkpoint: Path, outdir: Path, token_ids: list[int], res
                 block[name]=qcodes(quantize(x,frac))
         blocks.append(block)
     spec={"tokens":len(token_ids),"hidden":2,"ffn":8,"heads":2,"input_codes":qcodes(x_q),"blocks":blocks,"residual_frac":residual_frac}
+    if logits:
+        wte=t["wte"]["embedding"]
+        qhead,pair=quantize_matrix(wte)
+        spec["lm_head"]={"vocab":len(wte),"tile_rows":8192,"weights":qcodes(qhead),"weight_scale":pair,
+                         "gamma":qcodes(quantize_q4(t["ln_f"]["scale"])),"beta":qcodes(quantize_q4(t["ln_f"]["bias"]))}
     generate(outdir,spec)
     golden,output=reference(spec)
+    if logits:
+        logit_codes=output
+        output=golden[f"block{len(blocks)-1}.output"]
     floating=float_blocks(embedded,fp_blocks)
     dequant=output.astype(np.float64)/2**residual_frac
     report={"checkpoint_url":CHECKPOINT_URL,"sha256":CHECKPOINT_SHA256,"token_ids":token_ids,
@@ -128,6 +136,19 @@ def compile_checkpoint(checkpoint: Path, outdir: Path, token_ids: list[int], res
             "nonzero_projected_codes":{k:int(np.count_nonzero(v)) for k,v in golden.items()
                                         if k.endswith((".Q",".K",".V",".expand",".contract",".proj"))},
             "note":"Fixed-point activation precision and 2^-16 LN epsilon differ from float; numerical RTL driver checks independent quantized reference, not FP32 equivalence or token generation."}
+    if logits:
+        last=floating[-1:]
+        n=(last-last.mean(-1,keepdims=True))/np.sqrt(last.var(-1,keepdims=True)+1e-5)
+        n=n*t["ln_f"]["scale"]+t["ln_f"]["bias"]
+        fp_logits=(n@wte.T).ravel()
+        scale=math.ldexp(pair[0],-pair[1])/16
+        quant_logits=logit_codes.astype(np.float64)*scale
+        argmax=int(np.argmax(logit_codes)); fp_argmax=int(np.argmax(fp_logits))
+        report["logits"]={"vocab":len(wte),"quantized_reference_argmax":argmax,"fp64_argmax":fp_argmax,
+                          "quantized_ties":int(np.count_nonzero(logit_codes==logit_codes[argmax])),
+                          "fp64_argmax_in_quantized_tie":bool(logit_codes[fp_argmax]==logit_codes[argmax]),
+                          "mae":float(np.mean(np.abs(quant_logits-fp_logits))),
+                          "max_abs":float(np.max(np.abs(quant_logits-fp_logits)))}
     (outdir/"checkpoint_report.json").write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps({k:v for k,v in report.items() if k!="matrix_quantization"},indent=2))
     return report
@@ -139,8 +160,9 @@ def main():
     parser.add_argument("outdir",type=Path)
     parser.add_argument("--tokens",type=int,nargs="+",default=[15496,995,0])
     parser.add_argument("--residual-frac",type=int,choices=[4,10,11],default=4)
+    parser.add_argument("--logits",action="store_true",help="Include final LayerNorm and full-vocabulary raw INT32 projection")
     args=parser.parse_args()
-    compile_checkpoint(args.checkpoint,args.outdir,args.tokens,args.residual_frac)
+    compile_checkpoint(args.checkpoint,args.outdir,args.tokens,args.residual_frac,args.logits)
 
 if __name__=="__main__":
     main()

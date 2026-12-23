@@ -1,0 +1,139 @@
+"""Local-only tiny-gpt2 checkpoint experiment for the compiled RTL block path.
+
+Use the pinned Flax messagepack file (no pickle or external model code).
+No checkpoint weights are vendored; regular CI remains download-free.
+Outputs are pre-final-LayerNorm hidden states, NOT token predictions.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+
+from python.tests.generate_packed_fixture import generate, reference
+from python.tools.quantize_matrix import quantize_matrix
+
+CHECKPOINT_URL = "https://huggingface.co/sshleifer/tiny-gpt2/resolve/5f91d94/flax_model.msgpack"
+CHECKPOINT_SHA256 = "3cd4987249615ca870f2c18e657a62f0962aecad0eac790dd89362227310fd30"
+
+
+def read_checkpoint(path: Path):
+    """Read pinned numeric msgpack extension; never deserialize executable code."""
+    import msgpack
+    data=path.read_bytes()
+    if hashlib.sha256(data).hexdigest()!=CHECKPOINT_SHA256:
+        raise ValueError("Checkpoint SHA256 does not match pinned revision")
+
+    def ext(code, payload):
+        if code != 1:
+            raise ValueError(f"Unsupported msgpack extension {code}")
+        shape,dtype,raw=msgpack.unpackb(payload,raw=True)
+        if dtype!=b"float32" or len(shape)>4 or any(type(d) is not int or d<1 for d in shape):
+            raise ValueError("Unsupported checkpoint tensor")
+        if math.prod(shape)*4!=len(raw):
+            raise ValueError("Invalid tensor byte count")
+        return np.frombuffer(raw,dtype="<f4").reshape(shape).astype(np.float64)
+    root=msgpack.unpackb(data,raw=False,ext_hook=ext)
+    return root["transformer"]
+
+
+def quantize_q4(x):
+    return np.clip(np.rint(x*16),-128,127).astype(np.int8)
+
+
+
+
+def qcodes(x):
+    return x.astype(int).ravel().tolist()
+
+
+def float_blocks(x,blocks):
+    """Independent full precision reference for the two GPT-2 blocks."""
+    def ln(a,g,b):
+        return (a-a.mean(-1,keepdims=True))/np.sqrt(a.var(-1,keepdims=True)+1e-5)*g+b
+    def project(a,b,k,bias):
+        return a@b[k]+b[bias]
+    for b in blocks:
+        n=ln(x,b["g1"],b["b1"])
+        q,k,v=[project(n,b,w,bias).reshape(len(x),2,1).transpose(1,0,2)
+               for w,bias in (("wq","bq"),("wk","bk"),("wv","bv"))]
+        logits=q@k.transpose(0,2,1)
+        logits=np.where(np.triu(np.ones((len(x),len(x)),dtype=bool),k=1),-np.inf,logits)
+        e=np.exp(logits-logits.max(-1,keepdims=True))
+        p=e/e.sum(-1,keepdims=True)
+        context=(p@v).transpose(1,0,2).reshape(len(x),2)
+        x=x+project(context,b,"wo","bo")
+        n=ln(x,b["g2"],b["b2"])
+        f=project(n,b,"w1","bf1")
+        f=0.5*f*(1+np.tanh(np.sqrt(2/np.pi)*(f+0.044715*f**3)))
+        x=x+project(f,b,"w2","bf2")
+    return x
+
+
+def compile_checkpoint(checkpoint: Path, outdir: Path, token_ids: list[int]):
+    if not 1<=len(token_ids)<=4 or any(type(t) is not int or not 0<=t<50257 for t in token_ids):
+        raise ValueError("Use 1..4 valid token IDs for this two-block memory/program budget")
+    t=read_checkpoint(checkpoint)
+    embedded=t["wte"]["embedding"][token_ids]+t["wpe"]["embedding"][:len(token_ids)]
+    x_q=quantize_q4(embedded)
+    fp_blocks=[]; blocks=[]; stats=[]
+    for i in range(2):
+        layer=t["h"][str(i)]
+        qkv=layer["attn"]["c_attn"]["kernel"].T
+        qb=layer["attn"]["c_attn"]["bias"]
+        if qkv.shape!=(2,6) or qb.shape!=(6,):
+            raise ValueError("Unexpected tiny-gpt2 QKV shape")
+        q,k,v=np.split(qkv,3,axis=1)
+        bq,bk,bv=np.split(qb,3)
+        b={"wq":q,"wk":k,"wv":v,"bq":bq,"bk":bk,"bv":bv,
+           "g1":layer["ln_1"]["scale"],"b1":layer["ln_1"]["bias"],
+           "g2":layer["ln_2"]["scale"],"b2":layer["ln_2"]["bias"],
+           "wo":layer["attn"]["c_proj"]["kernel"].T,"bo":layer["attn"]["c_proj"]["bias"],
+           "w1":layer["mlp"]["c_fc"]["kernel"].T,"bf1":layer["mlp"]["c_fc"]["bias"],
+           "w2":layer["mlp"]["c_proj"]["kernel"].T,"bf2":layer["mlp"]["c_proj"]["bias"]}
+        fp_blocks.append(b)
+        block={"weight_scales":{}}
+        for name,x in b.items():
+            if name.startswith("w"):
+                q,pair=quantize_matrix(x)
+                block[name]=qcodes(q);block["weight_scales"][name]=pair
+                stats.append({"matrix":f"block{i}.{name}","zero_q4":int(np.count_nonzero(quantize_q4(x)==0)),
+                              "zero_scaled":int(np.count_nonzero(q==0)),"elements":int(q.size),
+                              "weight_scale":math.ldexp(pair[0],-pair[1])})
+            else:
+                block[name]=qcodes(quantize_q4(x))
+        blocks.append(block)
+    spec={"tokens":len(token_ids),"hidden":2,"ffn":8,"heads":2,"input_codes":qcodes(x_q),"blocks":blocks}
+    generate(outdir,spec)
+    golden,output=reference(spec)
+    floating=float_blocks(embedded,fp_blocks)
+    dequant=output.astype(np.float64)/16
+    report={"checkpoint_url":CHECKPOINT_URL,"sha256":CHECKPOINT_SHA256,"token_ids":token_ids,
+            "matrix_quantization":stats,"input_mae":float(np.mean(np.abs(embedded-x_q.astype(float)/16))),
+            "pre_final_ln_hidden_mae":float(np.mean(np.abs(floating-dequant))),
+            "pre_final_ln_hidden_max_abs_error":float(np.max(np.abs(floating-dequant))),
+            "quantized_hidden_nonzero_codes":int(np.count_nonzero(output)),
+            "quantized_hidden_changed_codes":int(np.count_nonzero(output!=x_q)),
+            "float_hidden_changed_mae":float(np.mean(np.abs(floating-embedded))),
+            "nonzero_projected_codes":{k:int(np.count_nonzero(v)) for k,v in golden.items()
+                                        if k.endswith((".Q",".K",".V",".expand",".contract",".proj"))},
+            "note":"Q4 activation precision and 2^-16 LN epsilon differ from float; numerical RTL driver checks independent quantized reference, not FP32 equivalence or token generation."}
+    (outdir/"checkpoint_report.json").write_text(json.dumps(report,indent=2)+"\n")
+    print(json.dumps({k:v for k,v in report.items() if k!="matrix_quantization"},indent=2))
+    return report
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("checkpoint",type=Path)
+    parser.add_argument("outdir",type=Path)
+    parser.add_argument("--tokens",type=int,nargs="+",default=[15496,995,0])
+    args=parser.parse_args()
+    compile_checkpoint(args.checkpoint,args.outdir,args.tokens)
+
+if __name__=="__main__":
+    main()

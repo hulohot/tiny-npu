@@ -573,8 +573,21 @@ one or more dependent blocks, including optional projection
 biases expanded across token rows through vector ADD; it rejects
 unsupported dimensions, signed-code ranges, SRAM overflow and program
 overflow. Head widths 1/4/16/64 permit exact shift for 1/sqrt(head_width); hidden width ≤64. The optional heads parameter must divide hidden. Full Q/K/V projections execute first; multi-head execution gathers per-token contiguous head slices with vector COPY, computes independent causal attention for each head, and scatters head contexts into the contiguous concatenation before output projection.
-The legacy Python demo quantizer uses per-tensor scales and is not
-directly compatible with this Q4 image.
+The optional per-matrix `weight_scales` specification encodes a positive
+uint8 multiplier and shift 0–62; when input/output activations both
+use Q4, GEMM requantization is precisely the weight scale. This lets
+matrix weights use finer INT8 code scales while preserving Q4 activation
+semantics, including default Q4 weight scaling. The legacy demo pack is
+still not an executable program image.
+
+The optional local pinned tiny-gpt2 checkpoint experiment compiles actual
+two-layer, two-head weights and token/position embeddings. It compares
+all packed tensor outputs against the independent quantized reference
+and reports float-vs-quantized hidden errors. The fixed Q4 activation
+granularity can eliminate tiny residual updates entirely; therefore
+exact RTL match does not establish model quality or token fidelity.
+See README for the local reproduction procedure (checkpoint data is
+not redistributable by this workflow and not part of CI).
 
 The NPU_Packed test generates fixtures at build time with the real
 compiler and an independent NumPy golden. The C++ RTL driver reads

@@ -39,11 +39,11 @@ The spec contains `tokens`, `hidden`, `ffn`, flat row-major
 `input_codes`, and a list of `blocks`. Each block contains signed
 INT8 Q4 codes for `g1,b1,g2,b2,wq,wk,wv,wo,w1,w2` (optional
 projection biases `bq,bk,bv,bo,bf1,bf2`). Supported shapes are 1–16
-tokens, single head of width 1/4/16/64, and positive FFN width subject
+tokens, hidden width ≤64 divisible by optional `heads` (default 1),
+head width 1/4/16/64, and positive FFN width subject
 to SRAM and instruction limits. Output includes raw little-endian
 `program.bin`, boot `sram.bin`, external `ddr.bin`, and
-`layout.json` with the memory map. A two-block golden fixture
-validates chained execution and biases without model downloads.
+`layout.json` with the memory map. Golden fixtures validate chained blocks, biases, two independent heads and a two-layer hidden-width-2/head-width-1 shape without model downloads.
 Install NumPy for the CMake-generated independent numerical fixture.
 This path intentionally does not consume the legacy per-tensor-scaled
 software-demo weights blob or claim trained GPT-2 execution.

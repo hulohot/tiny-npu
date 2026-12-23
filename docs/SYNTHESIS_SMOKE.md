@@ -105,3 +105,28 @@ The same independent cycle-level golden regression passes both the old
 and new array at sizes 16 and 3: signed random activations/weights, modular
 partial sums, bubbles, simultaneous weight load and compute, re-launch,
 mid-compute reset, and output order.
+
+## Static GEMM tile row banks
+
+The wrapper now also uses static packed row banks for padded activation
+tiles and a fixed local partial-sum register per output element. The
+activation feed selects a column within a row; result storage selects a
+column within each row and then a row. This preserves the existing FSM,
+SRAM byte addresses, clear/overwrite-before-use behavior and signed
+modulo accumulation across K tiles.
+
+| Coarse RTL cells | After array banking | After wrapper banking |
+|---|---:|---:|
+| Array | 1,997 | 1,997 |
+| GEMM wrapper (excluding array) | 14,107 | 1,739 |
+| Full reachable top | 17,598 | 5,230 |
+
+The pinned smoke still reports zero structural problems and preserves
+the synchronous 64 KiB SRAM. The wrapper has 87.7% fewer coarse cells;
+the full reachable top now has 94.4% fewer coarse cells than the initial
+92,619 baseline. These are coarse operators, **not** proportional
+physical area or gate reductions. The expanded golden GEMM program
+includes 33×35×17 irregular M/K/N tiles, full-range signed INT8 inputs,
+INT32 wraparound with existing C, and K=0 with both raw and requantized
+accumulation. The before/after program passed all numerical checks with the same
+47,463 top-level execution cycles.

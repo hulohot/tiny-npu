@@ -25,7 +25,11 @@ int main(int argc, char** argv) {
         {2,0,3,0x7300,0x7400,0x7500,false,false,false,1,0},
         {0,3,2,0x7600,0x7700,0x7800,false,true,false,1,0},
         {2,3,0,0x7900,0x7A00,0x7B00,false,true,false,1,0},
-        {1,1,1,0x7C00,0x7D00,0x7E00,false,true,false,255,63}
+        {1,1,1,0x7C00,0x7D00,0x7E00,false,true,false,255,63},
+        // 3 M tiles, 3 K tiles, 2 N tiles and full-range signed input.
+        {33,35,17,0x8000,0x9000,0xA000,true,false,true,1,0},
+        {4,0,5,0xB000,0xB100,0xB200,false,false,true,1,0},
+        {3,0,7,0xB300,0xB400,0xB500,true,true,true,11,3}
     };
     constexpr uint8_t sentinel = 0xA5;
     std::vector<std::pair<uint16_t,uint8_t>> initial, expected;
@@ -37,11 +41,11 @@ int main(int argc, char** argv) {
         const auto& t=cases[ci];
         std::vector<int> a(t.m*t.k), b(t.k*t.n);
         for (unsigned i=0; i<a.size(); ++i) {
-            a[i]=ci==3 ? -128 : int((i*13+ci*7)%31)-15;
+            a[i]=ci==3 ? -128 : (ci==8 ? int((i*131+ci*73)%256)-128 : int((i*13+ci*7)%31)-15);
             preserve(t.a+i,uint8_t(a[i]));
         }
         for (unsigned k=0;k<t.k;++k) for(unsigned j=0;j<t.n;++j) {
-            int v=ci==3 ? (j==0 ? -128 : 127) : int((k*7+j*11+ci*5)%27)-13;
+            int v=ci==3 ? (j==0 ? -128 : 127) : (ci==8 ? int((k*137+j*71+ci*13)%256)-128 : int((k*7+j*11+ci*5)%27)-13);
             b[k*t.n+j]=v;
             preserve(t.b+(t.transpose ? j*t.k+k : k*t.n+j),uint8_t(v));
         }
@@ -50,11 +54,16 @@ int main(int argc, char** argv) {
         for (unsigned i=0;i<t.m;++i) for(unsigned j=0;j<t.n;++j) {
             unsigned off=(i*t.n+j)*stride;
             int32_t prev=t.accumulate ? int((i*3+j*5)%15)-7 : 0;
-            int32_t sum=prev;
-            for(unsigned k=0;k<t.k;++k) sum+=a[i*t.k+k]*b[k*t.n+j];
-            uint32_t prev_bits=uint32_t(prev), result=uint32_t(sum);
+            uint32_t prev_bits=uint32_t(prev);
+            if(ci==8) prev_bits=((i+j)&1) ? 0x7fffffffu : 0x80000000u;
+            // Hardware accumulation wraps modulo 2^32. Avoid C++
+            // signed overflow, including when the existing C is extreme.
+            uint32_t sum=prev_bits;
+            for(unsigned k=0;k<t.k;++k) sum+=uint32_t(a[i*t.k+k]*b[k*t.n+j]);
+            uint32_t result=sum;
             if(t.requant) {
-                int64_t scaled=int64_t(sum)*t.scale;
+                int64_t signed_sum=(sum&0x80000000u) ? int64_t(sum)-0x100000000LL : int64_t(sum);
+                int64_t scaled=signed_sum*t.scale;
                 if(t.shift>=63) scaled=0;
                 else if(t.shift) {
                     scaled+=int64_t(1)<<(t.shift-1);
@@ -81,7 +90,7 @@ int main(int argc, char** argv) {
                 if(++errors<=8) std::cerr<<"FAIL: SRAM["<<std::hex<<addr<<"] expected "<<unsigned(value)<<" got "<<unsigned(mem[addr])<<'\n';
             }
             if(errors) std::cerr<<std::dec<<errors<<" GEMM SRAM byte mismatches\n";
-            else std::cout<<"PASS: signed GEMM, 17x19x18 tiled, transpose, INT32/INT8, accumulate, zeros and guards\n";
+            else std::cout<<"PASS: signed GEMM, irregular multi-tiles, transpose, INT32/INT8, wraparound, K=0, accumulate and guards\n";
             return errors==0;
-        }, 100000);
+        }, 200000);
 }

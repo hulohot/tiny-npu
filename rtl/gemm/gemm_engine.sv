@@ -70,8 +70,12 @@ module gemm_engine #(
     logic signed [ACC_WIDTH-1:0] previous, output_sum;
 
     logic [DATA_WIDTH-1:0] weight_row_buffer [0:ARRAY_SIZE-1];
-    logic [DATA_WIDTH-1:0] a_tile [0:ARRAY_SIZE-1][0:ARRAY_SIZE-1];
-    logic signed [ACC_WIDTH-1:0] accum_buffer [0:ARRAY_SIZE-1][0:ARRAY_SIZE-1];
+    // Static activation and accumulation row banks. Local column
+    // selects avoid flattening dynamic indices across the entire tile.
+    logic [ARRAY_SIZE*DATA_WIDTH-1:0] a_row [0:ARRAY_SIZE-1];
+    logic [ARRAY_SIZE*ACC_WIDTH-1:0] accum_row [0:ARRAY_SIZE-1];
+    logic [ARRAY_SIZE*ACC_WIDTH-1:0] accum_column;
+    logic signed [ACC_WIDTH-1:0] selected_accum;
 
     logic [16:0] global_m, global_n, global_k_row, global_k_col;
     logic valid_b, valid_a, last_c_col, last_c_row;
@@ -116,7 +120,8 @@ module gemm_engine #(
             else requantize = scaled[7:0];
         end
     endfunction
-    assign output_sum = accum_buffer[row_idx][col_idx] +
+    assign selected_accum = $signed(accum_column[row_idx*ACC_WIDTH +: ACC_WIDTH]);
+    assign output_sum = selected_accum +
                         (add_previous ? previous : ACC_WIDTH'(0));
     assign store_bits = quantize ? {24'd0,requantize(output_sum,q_scale,q_shift)} :
                                    32'(output_sum);
@@ -158,13 +163,52 @@ module gemm_engine #(
     assign array_act_valid = (state == ARRAY_FEED);
 
     for (genvar r=0; r<ARRAY_SIZE; r++) begin : gen_array_interface
+        logic [IDX_W-1:0] feed_index;
         assign array_weight_in[r] = weight_row_buffer[r];
         assign array_partial_in[r] = '0;
+        assign feed_index = IDX_W'(feed_cycle) - IDX_W'(r);
         always_comb begin
             array_act_in[r] = '0;
-            if (int'(feed_cycle) >= r && int'(feed_cycle)-r < ARRAY_SIZE)
-                array_act_in[r] = a_tile[r][int'(feed_cycle)-r];
+            if (int'(feed_cycle) >= r && int'(feed_cycle) < r + ARRAY_SIZE)
+                array_act_in[r] = a_row[r][feed_index*DATA_WIDTH +: DATA_WIDTH];
         end
+
+        // Every A tile entry is overwritten, including padding, before
+        // ARRAY_FEED. Like the original tile buffers, these registers
+        // are not reset; reset suppresses writes.
+        always_ff @(posedge clk or negedge rst_n) begin
+            if (!rst_n) begin
+                // Contents intentionally retained; A_CAPTURE overwrites.
+            end else if (state == A_CAPTURE && row_idx == IDX_W'(r)) begin
+                for (int c=0;c<ARRAY_SIZE;c++) begin
+                    if (col_idx == IDX_W'(c))
+                        a_row[r][c*DATA_WIDTH +: DATA_WIDTH] <= valid_a ? sram_rd_data : '0;
+                end
+            end
+        end
+
+        for (genvar c=0;c<ARRAY_SIZE;c++) begin : gen_partial
+            logic signed [ACC_WIDTH-1:0] partial_sum;
+            assign accum_row[r][c*ACC_WIDTH +: ACC_WIDTH] = partial_sum;
+            // TILE_INIT clears the entire output tile, before any K
+            // tile contributes. Each collected column adds exactly
+            // one signed array result, retaining modulo ACC_WIDTH.
+            always_ff @(posedge clk or negedge rst_n) begin
+                if (!rst_n) begin
+                    // Contents intentionally retained; TILE_INIT clears.
+                end else begin
+                    if (state == TILE_INIT) partial_sum <= '0;
+                    else if (state == ARRAY_COLLECT && array_result_valid &&
+                             col_idx == IDX_W'(c))
+                        partial_sum <= partial_sum + $signed(array_result[r]);
+                end
+            end
+        end
+
+        // Select column within each row, then one output row. Neither
+        // selection crosses a flattened 2D buffer.
+        assign accum_column[r*ACC_WIDTH +: ACC_WIDTH] =
+            accum_row[r][col_idx*ACC_WIDTH +: ACC_WIDTH];
     end
     systolic_array #(.DATA_WIDTH(DATA_WIDTH), .ACC_WIDTH(ACC_WIDTH),
                      .ARRAY_SIZE(ARRAY_SIZE)) array (
@@ -197,9 +241,6 @@ module gemm_engine #(
                     state <= (dim_m == 0 || dim_n == 0) ? DONE_STATE : TILE_INIT;
                 end
                 TILE_INIT: begin
-                    for (int r=0;r<ARRAY_SIZE;r++)
-                        for (int c=0;c<ARRAY_SIZE;c++)
-                            accum_buffer[r][c] <= '0;
                     row_idx <= '0; col_idx <= '0; byte_idx <= '0;
                     previous <= '0; k_base <= '0;
                     // K=0 produces zero (or existing C when accumulating).
@@ -227,7 +268,6 @@ module gemm_engine #(
                 end
                 A_REQ: state <= A_CAPTURE;
                 A_CAPTURE: begin
-                    a_tile[row_idx][col_idx] <= valid_a ? sram_rd_data : '0;
                     if (col_idx == LAST) begin
                         col_idx <= '0;
                         if (row_idx == LAST) begin
@@ -253,9 +293,6 @@ module gemm_engine #(
                     end else feed_cycle <= feed_cycle + 1'b1;
                 end
                 ARRAY_COLLECT: if (array_result_valid) begin
-                    for (int r=0;r<ARRAY_SIZE;r++)
-                        accum_buffer[r][col_idx] <=
-                            accum_buffer[r][col_idx] + $signed(array_result[r]);
                     if (col_idx == LAST) begin
                         row_idx <= '0; col_idx <= '0;
                         if (more_k_tiles) begin

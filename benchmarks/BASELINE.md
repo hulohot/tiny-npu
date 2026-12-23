@@ -11,7 +11,8 @@ make benchmark-deterministic
 Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 
 - `test_mac_unit`: `1d5c5c4870c7acae25bc9a05c514895ae03193c695a27fb92d1c98482433f9aa`
-- `test_systolic_array`: `e8f6d7a4f59f2d9884dc998a90f68662810fb39dbd6279bfab926cb6e8ede509`
+- `test_systolic_array`: `ebbea4f9b10b03354ac38ad673bab162d4a38dd4be12659e58b1bb5d33a9fe87`
+- `test_systolic_small_param`: `1233b404d51bf57cf4c93b3f53777c8182838bb2f23bd04fffc61a743fa98586`
 - `test_npu_smoke`: `24df99b0b4144a22819a8878de9e2fa553c114387122b152129c2fdcb6767b6a`
 - `test_integration`: `aa0ae7d64c858a8149b00fbc738a6fc40a22424d7488fa92e17df47f7ea628c8`
 - `test_gpt2_block`: `dea8e5f8c9f47f7764ffe1baba3226e5510b31de7ae497b1f49e274f74ef0d4b`
@@ -35,5 +36,7 @@ The instruction fetch now serializes sixteen synchronous SRAM bytes and waits fo
 - `test_npu_axil`: `b6354b19f4b1bf1573eac33f71de430d80da7f9e44340b8da5f6874646d2eddb`
 
 AXI-Lite host transactions now consume address/data and response handshakes, shifting the deterministic DMA stall phase and measured top-level cycle counts. The new AXI-Lite regression joins the stable baseline; golden numerical checks remain unchanged.
+
+The column-bank array refactor adds signed randomized, cycle-level and 3×3 parameterized array regressions. Only the expanded array test output hash and new small-parameter test entry change; every pre-existing top-level and numerical regression hash is unchanged.
 
 If outputs change, update this file in the same PR and explain why.

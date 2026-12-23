@@ -7,6 +7,7 @@
 #include <cstring>
 #include <verilated.h>
 #include "Vsystolic_array.h"
+#include "common/array_index_test.h"
 
 static void tick(Vsystolic_array* array) {
     array->clk = 0; array->eval();
@@ -263,6 +264,7 @@ int main(int argc, char** argv) {
     try {
         test_systolic_small();
         test_systolic_16x16x16();
+        run_array_index_checks<Vsystolic_array,16>();
         
         std::cout << "\n========================================" << std::endl;
         std::cout << "    ALL TESTS PASSED!" << std::endl;

@@ -49,11 +49,13 @@ module systolic_array #(
 
     state_t state;
 
-    // Weight matrix B[k][j]
-    logic signed [DATA_WIDTH-1:0] weights [0:ARRAY_SIZE-1][0:ARRAY_SIZE-1];
+    localparam int IDX_WIDTH = $clog2(ARRAY_SIZE);
 
-    // Accumulated output matrix C[i][j]
-    logic signed [ACC_WIDTH-1:0] accum [0:ARRAY_SIZE-1][0:ARRAY_SIZE-1];
+    // Column banks of B[k][j]. Each column has a packed vector of
+    // ARRAY_SIZE signed DATA_WIDTH entries. Static bank boundaries keep
+    // each MAC's variable selection local to one column, rather than
+    // flattening a dynamic two-dimensional index across all weights.
+    logic [ARRAY_SIZE*DATA_WIDTH-1:0] weight_col [0:ARRAY_SIZE-1];
 
     // Compute timeline counter
     logic [$clog2(ARRAY_SIZE*2+4)-1:0] cycle_count;
@@ -66,80 +68,73 @@ module systolic_array #(
     // Result valid during dedicated OUTPUT phase.
     assign result_valid = (state == OUTPUT);
 
-    // Output mux: current column out_col for all rows.
     generate
-        for (genvar r = 0; r < ARRAY_SIZE; r++) begin : gen_result_mux
-            always_comb begin
-                result_out[r] = accum[r][out_col];
+        for (genvar c = 0; c < ARRAY_SIZE; c++) begin : gen_weight_col
+            // Explicit row decode with static write slices. The old
+            // value is consumed on a simultaneous load/compute edge.
+            always_ff @(posedge clk or negedge rst_n) begin
+                if (!rst_n) weight_col[c] <= '0;
+                else if (load_weights) begin
+                    for (int k = 0; k < ARRAY_SIZE; k++) begin
+                        if (weight_row == IDX_WIDTH'(k))
+                            weight_col[c][k*DATA_WIDTH +: DATA_WIDTH] <= weight_in[c];
+                    end
+                end
             end
+        end
+
+        for (genvar r = 0; r < ARRAY_SIZE; r++) begin : gen_row
+            logic [IDX_WIDTH-1:0] k_index;
+            logic row_active;
+            logic [ARRAY_SIZE*ACC_WIDTH-1:0] result_row;
+
+            // During the skewed timeline, A[r][k] arrives at r+k.
+            // A bubble skips that cycle as before; it does not pause
+            // the timeline. The narrowed index is used only when valid.
+            assign row_active = (int'(cycle_count) >= r) &&
+                                (int'(cycle_count) < r + ARRAY_SIZE);
+            assign k_index = IDX_WIDTH'(cycle_count) - IDX_WIDTH'(r);
+
+            for (genvar c = 0; c < ARRAY_SIZE; c++) begin : gen_col
+                logic signed [DATA_WIDTH-1:0] selected_weight;
+                logic signed [ACC_WIDTH-1:0] accum;
+                assign selected_weight = $signed(weight_col[c][k_index*DATA_WIDTH +: DATA_WIDTH]);
+                assign result_row[c*ACC_WIDTH +: ACC_WIDTH] = accum;
+
+                always_ff @(posedge clk or negedge rst_n) begin
+                    if (!rst_n) accum <= '0;
+                    else if (state == IDLE) begin
+                        // Start takes precedence over a simultaneous clear.
+                        if (start_compute) accum <= $signed(partial_sum_in[r]);
+                        else if (clear_acc) accum <= '0;
+                    end else if (state == COMPUTE && activation_valid && row_active) begin
+                        accum <= accum + $signed(activation_in[r]) * selected_weight;
+                    end
+                end
+            end
+
+            // Column-ordered output, with a mux limited to this row.
+            assign result_out[r] = result_row[out_col*ACC_WIDTH +: ACC_WIDTH];
         end
     endgenerate
 
-    integer i, j;
-    // The array and SRAM adapter share a conventional rising-edge clock.
+    // The control timeline and interface are unchanged.
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             state <= IDLE;
             cycle_count <= '0;
             out_col <= '0;
-
-            for (i = 0; i < ARRAY_SIZE; i++) begin
-                for (j = 0; j < ARRAY_SIZE; j++) begin
-                    weights[i][j] <= '0;
-                    accum[i][j] <= '0;
-                end
-            end
         end else begin
-            // Weight load path is always available while idle/before compute.
-            if (load_weights) begin
-                for (j = 0; j < ARRAY_SIZE; j++) begin
-                    weights[weight_row][j] <= weight_in[j];
-                end
-            end
-
             case (state)
                 IDLE: begin
                     cycle_count <= '0;
                     out_col <= '0;
 
-                    if (clear_acc) begin
-                        for (i = 0; i < ARRAY_SIZE; i++) begin
-                            for (j = 0; j < ARRAY_SIZE; j++) begin
-                                accum[i][j] <= '0;
-                            end
-                        end
-                    end
-
-                    if (start_compute) begin
-                        // Initialize per-row partial sums for tiled accumulation.
-                        // Broadcast partial_sum_in[row] across all columns.
-                        for (i = 0; i < ARRAY_SIZE; i++) begin
-                            for (j = 0; j < ARRAY_SIZE; j++) begin
-                                accum[i][j] <= $signed(partial_sum_in[i]);
-                            end
-                        end
-                        state <= COMPUTE;
-                    end
+                    if (start_compute) state <= COMPUTE;
                 end
 
                 COMPUTE: begin
-                    // Accumulate A*B contribution for current compute cycle.
-                    // For skewed stream, A[i][k] appears on activation_in[i] at k = cycle_count - i.
-                    if (activation_valid) begin
-                        for (i = 0; i < ARRAY_SIZE; i++) begin
-                            if ((int'(cycle_count)-i >= 0) &&
-                                (int'(cycle_count)-i < ARRAY_SIZE)) begin
-                                for (j = 0; j < ARRAY_SIZE; j++) begin
-                                    accum[i][j] <= accum[i][j] +
-                                                   $signed(activation_in[i]) * $signed(weights[int'(cycle_count)-i][j]);
-                                end
-                            end
-                        end
-                    end
-
                     cycle_count <= cycle_count + 1'b1;
-
-                    // After all skewed inputs have traversed, switch to output phase.
                     if (cycle_count >= (ARRAY_SIZE*2 - 1)) begin
                         state <= OUTPUT;
                         cycle_count <= '0;

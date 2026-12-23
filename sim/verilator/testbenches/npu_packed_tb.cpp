@@ -5,6 +5,7 @@
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
+#include <sstream>
 #include <string>
 #include <vector>
 #include <verilated.h>
@@ -28,11 +29,19 @@ static Bytes unhex(const std::string&s){
 struct Tensor{std::string name;unsigned addr;Bytes bytes;};
 static int run(const fs::path&path){
     auto raw=read_bytes(path/"program.bin"),sram=read_bytes(path/"sram.bin"),ddr=read_bytes(path/"ddr.bin");
-    if(sram.size()!=65536 || raw.empty() || raw.size()%16 || raw.size()>65536-0xF600 ||
-       !std::equal(raw.begin(),raw.end(),sram.begin()+0xF600))return 1;
     std::ifstream check(path/"checks.txt");
-    uint32_t base,output;unsigned count,instructions;
-    if(!(check>>base>>output>>count>>instructions)||instructions*16!=raw.size())return 1;
+    std::string header;std::getline(check,header);std::istringstream fields(header);
+    uint32_t base,output,ucode_base=0xF600;unsigned count,instructions;
+    if(!(fields>>base>>output>>count>>instructions)||instructions*16!=raw.size())return 1;
+    std::string optional;
+    if(fields>>optional){
+        size_t consumed=0;
+        ucode_base=std::stoul(optional,&consumed,10);
+        if(consumed!=optional.size() || (fields>>optional))return 1;
+    }
+    if(ucode_base<0x1000||ucode_base>0xFFF0||ucode_base%16||
+       sram.size()!=65536 || raw.empty() || raw.size()%16 || raw.size()>65536-ucode_base ||
+       !std::equal(raw.begin(),raw.end(),sram.begin()+ucode_base))return 1;
     std::vector<Tensor> expected;std::vector<uint32_t> reads;Bytes result;
     int expected_argmax=-1;
     for(char type;check>>type;){
@@ -46,7 +55,7 @@ static int run(const fs::path&path){
     AxiMemory bus;
     for(unsigned i=0;i<ddr.size();++i)bus.mem[base+i]=ddr[i];
     std::vector<std::pair<uint16_t,uint8_t>> initial;
-    for(unsigned i=0;i<0xF600;++i)if(sram[i])initial.emplace_back(i,sram[i]);
+    for(unsigned i=0;i<ucode_base;++i)if(sram[i])initial.emplace_back(i,sram[i]);
     return run_npu_program_test<Vnpu_packed>(path.filename().string().c_str(),{},initial,[&](Vnpu_packed&top){
         const auto&mem=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
         unsigned errors=0;
@@ -81,11 +90,11 @@ static int run(const fs::path&path){
         if(ok)std::cout<<"PASS: Python packed "<<path.filename().string()<<", "<<instructions<<" raw instructions, "<<expected.size()<<" tensors, DMA and guards\n";
         else std::cerr<<"FAIL: packed program "<<errors<<" SRAM mismatches or DMA errors\n";
         return ok;
-    },std::max(500000u,64u*(count+unsigned(reads.size()))),[&](Vnpu_packed&top,unsigned cycle){bus.step(top,cycle);},raw);
+    },std::max(500000u,64u*(count+unsigned(reads.size()))),[&](Vnpu_packed&top,unsigned cycle){bus.step(top,cycle);},raw,ucode_base);
 }
 int main(int argc,char**argv){
     Verilated::commandArgs(argc,argv);
     if(argc==2) return run(fs::absolute(argv[1]));
     fs::path root=fs::absolute(PACKED_FIXTURE_DIR);
-    return run(root/"single")||run(root/"stack")||run(root/"multihead")||run(root/"tinyshape")||run(root/"scaled")||run(root/"mixed")||run(root/"mixed10")||run(root/"head");
+    return run(root/"single")||run(root/"stack")||run(root/"multihead")||run(root/"tinyshape")||run(root/"scaled")||run(root/"mixed")||run(root/"mixed10")||run(root/"head")||run(root/"relocated");
 }

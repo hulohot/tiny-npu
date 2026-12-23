@@ -94,8 +94,32 @@ python -m python.tools.pack_tiny_gpt2_checkpoint flax_model.msgpack checkpoint_l
 sim/verilator/build/test_npu_packed checkpoint_logits
 ```
 
-This validates next-token logits for the supplied context; it does not
-yet implement a host autoregressive generation loop.
+### Generate consecutive tokens on the RTL simulator
+
+```bash
+python -m python.tools.rtl_greedy_generate flax_model.msgpack sim/verilator/build/test_npu_packed generation_run --tokens 15496 995 0 --steps 3
+```
+
+This host loop uses the simulator's verified output bytes to select each
+next token (first-index tie break), appends that ID, recompiles the entire
+context and reruns RTL. It stops at EOS, requested count, or the 16-token
+context limit rather than silently truncating. The output directory must
+be new; per-step program images, RTL logs and verified actual logits are
+saved locally along with `generation.json`. Each step compares against
+the independent quantized and float references conditioned on the **same
+RTL-selected prefix**. It is not a KV cache, on-chip argmax, or an
+optimized token-generation engine.
+
+The compiler accepts an optional aligned `ucode_base` to make room for
+longer programs (generation defaults to 0xE000); it verifies data/program
+non-overlap and capacity. Existing 0xF600 programs are unchanged.
+
+Verified local example: token IDs [15496, 995, 0] (`Hello world!`)
+produce three tokens [16046, 16046, 16046] on RTL (` stairs stairs stairs`).
+All 50,257 raw logits match the independent quantized reference at each
+step and each selected token matches the FP64 reference on that prefix.
+The tiny checkpoint is a functional test, not evidence of useful language
+quality or production performance.
 
 ## What is roadmap (not yet production-complete)
 

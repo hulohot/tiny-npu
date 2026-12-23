@@ -74,9 +74,9 @@ def float_blocks(x,blocks):
     return x
 
 
-def compile_checkpoint(checkpoint: Path, outdir: Path, token_ids: list[int], residual_frac: int=4, logits: bool=False):
-    if not 1<=len(token_ids)<=4 or any(type(t) is not int or not 0<=t<50257 for t in token_ids):
-        raise ValueError("Use 1..4 valid token IDs for this two-block memory/program budget")
+def compile_checkpoint(checkpoint: Path, outdir: Path, token_ids: list[int], residual_frac: int=4, logits: bool=False, ucode_base: int=0xF600):
+    if not 1<=len(token_ids)<=16 or any(type(t) is not int or not 0<=t<50257 for t in token_ids):
+        raise ValueError("Use 1..16 valid token IDs within the hardware context limit")
     t=read_checkpoint(checkpoint)
     embedded=t["wte"]["embedding"][token_ids]+t["wpe"]["embedding"][:len(token_ids)]
     if residual_frac not in (4,10,11): raise ValueError("residual_frac must be 4, 10 or 11")
@@ -112,7 +112,7 @@ def compile_checkpoint(checkpoint: Path, outdir: Path, token_ids: list[int], res
                 frac=proj_frac if name in ("bq","bk","bv","bf1") else residual_frac if name in ("bo","bf2") else 4
                 block[name]=qcodes(quantize(x,frac))
         blocks.append(block)
-    spec={"tokens":len(token_ids),"hidden":2,"ffn":8,"heads":2,"input_codes":qcodes(x_q),"blocks":blocks,"residual_frac":residual_frac}
+    spec={"tokens":len(token_ids),"hidden":2,"ffn":8,"heads":2,"input_codes":qcodes(x_q),"blocks":blocks,"residual_frac":residual_frac,"ucode_base":ucode_base}
     if logits:
         wte=t["wte"]["embedding"]
         qhead,pair=quantize_matrix(wte)
@@ -161,8 +161,9 @@ def main():
     parser.add_argument("--tokens",type=int,nargs="+",default=[15496,995,0])
     parser.add_argument("--residual-frac",type=int,choices=[4,10,11],default=4)
     parser.add_argument("--logits",action="store_true",help="Include final LayerNorm and full-vocabulary raw INT32 projection")
+    parser.add_argument("--ucode-base",type=lambda x:int(x,0),default=0xF600)
     args=parser.parse_args()
-    compile_checkpoint(args.checkpoint,args.outdir,args.tokens,args.residual_frac,args.logits)
+    compile_checkpoint(args.checkpoint,args.outdir,args.tokens,args.residual_frac,args.logits,args.ucode_base)
 
 if __name__=="__main__":
     main()

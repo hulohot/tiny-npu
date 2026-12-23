@@ -28,8 +28,8 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 
 - `test_npu_transformer`: `e7c6c55df035b513f6b457ce21051ef9d5ade88dc34fabee7ab268c320d07e29`
 
-- `test_npu_packed`: `3e5cc0941435b584b411faecaccd943e5ef3b200201cb5387e72c215c56324fe`
+- `test_npu_packed`: `9860e7cc16f198446244b2e48802afd1f5483cce7a91d63a1153ac7d13c2e5f8`
 
-The packed regression now also executes a synthetic tiled vocabulary projection and checks every raw logit plus argmax. The packed regression hash changes due to the added fixture output; all earlier cases and other hashes are unchanged. The actual checkpoint experiment runs separately and no checkpoint-derived files are in CI.
+The packed regression also executes the head program with a relocated instruction base. Its hash changes due to the added fixture output; all earlier cases and other hashes are unchanged. Host greedy-loop tests are included in CTest separately. The actual checkpoint experiment runs separately and no checkpoint-derived files are in CI.
 
 If outputs change, update this file in the same PR and explain why.

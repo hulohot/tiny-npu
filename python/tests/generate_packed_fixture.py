@@ -117,6 +117,8 @@ def generate(path, spec):
     if set(golden)!=set(layout["tensors"]):
         raise AssertionError("compiler and golden tensor sets differ")
     lines=[f'{layout["ddr_base"]} {layout["output_ddr"]} {layout["output_nbytes"]} {layout["instruction_count"]}']
+    if layout["ucode_base"]!=0xF600:
+        lines[0]+=f' {layout["ucode_base"]}'
     for name,t in layout["tensors"].items():
         raw=golden[name].tobytes()
         assert len(raw)==t["nbytes"]
@@ -195,3 +197,5 @@ if __name__=="__main__":
     with_head["lm_head"]={"vocab":37,"tile_rows":16,"weights":pattern(37*2,9),
                           "weight_scale":[7,10],"gamma":[16,19],"beta":[-1,2]}
     generate(args.out/"head",with_head)
+    with_head["ucode_base"]=0xE000
+    generate(args.out/"relocated",with_head)

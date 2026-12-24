@@ -138,6 +138,10 @@ synth-smoke:
 	@bash scripts/check_synthesis_smoke.sh
 
 # Check FSM case/default coverage
+.PHONY: fpga-ecp5
+fpga-ecp5:
+	@bash scripts/fpga_map_ecp5.sh
+
 .PHONY: check-fsm-case
 check-fsm-case:
 	@bash scripts/check_fsm_case_coverage.sh
@@ -185,6 +189,7 @@ help:
 	@echo "    make format         - Format SystemVerilog code"
 	@echo "    make lint           - Lint RTL with Verilator"
 	@echo "    make synth-smoke    - Check full RTL lowering without technology mapping"
+	@echo "    make fpga-ecp5      - Map and route a representative ECP5 hardware proxy"
 	@echo "    make check-fsm-case - Fail on CASEINCOMPLETE/CASEOVERLAP warnings"
 	@echo "    make lint-summary   - Produce warning-class summary CSV"
 	@echo "    make help           - Show this help"

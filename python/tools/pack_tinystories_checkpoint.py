@@ -24,6 +24,7 @@ HASHES={
 }
 D,H,F,L,V=64,16,256,8,50257
 CONTEXT_LIMIT=8
+CACHE_CONTEXT_LIMIT=16
 
 def checked_file(directory: Path,name: str) -> Path:
     p=directory/name
@@ -99,8 +100,10 @@ def fp_reference(embedded,blocks,heads,wte,g,b):
         states.append(x.copy())
     return states,(ln(x[-1:],g,b)@wte.T).ravel()
 
-def make_packed_spec(model,tokens,greedy=True,strided_heads=True):
-    limit=CONTEXT_LIMIT if strided_heads else 2
+def make_packed_spec(model,tokens,greedy=True,strided_heads=True,cached_context=False):
+    if cached_context and not strided_heads:
+        raise ValueError("Cached context requires strided head copies")
+    limit=(CACHE_CONTEXT_LIMIT if cached_context else CONTEXT_LIMIT) if strided_heads else 2
     if not 1<=len(tokens)<=limit or any(type(t) is not int or not 0<=t<V for t in tokens):
         raise ValueError(f"Use 1..{limit} valid token IDs for the current instruction capacity")
     wte,wpe,blocks,g,b=model

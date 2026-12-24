@@ -364,6 +364,8 @@ add_test(NAME NPU_Softmax COMMAND test_npu_softmax)
 add_test(NAME NPU_Transformer COMMAND test_npu_transformer)
 
 add_test(NAME NPU_Packed COMMAND test_npu_packed)
+add_test(NAME NPU_KV_Cache COMMAND ${Python3_EXECUTABLE} -m python.tests.test_kv_cache_rtl $<TARGET_FILE:test_npu_packed>)
+set_tests_properties(NPU_KV_Cache PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 
 add_test(NAME Host_Greedy COMMAND ${Python3_EXECUTABLE} -m unittest python.tests.test_rtl_greedy)
 set_tests_properties(Host_Greedy PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../..")

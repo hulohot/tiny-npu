@@ -1,7 +1,7 @@
 """Greedy host autoregression with a verified on-chip token, research-only.
 
-The actual four RTL output bytes feed the next prefix. This recomputes
-the entire prefix; it does not cache K/V or use the reference to select.
+The actual four RTL output bytes feed the next prefix. Optional K/V
+caching reuses actual DDR projection bytes for incremental decoding.
 """
 from __future__ import annotations
 import argparse
@@ -13,9 +13,10 @@ import time
 
 from python.tests.generate_packed_fixture import generate as write_fixture
 from python.tools.pack_tinystories_checkpoint import (
-    CONTEXT_LIMIT, V, checked_file, load_model, make_packed_spec,
+    CONTEXT_LIMIT, CACHE_CONTEXT_LIMIT, V, checked_file, load_model, make_packed_spec,
 )
 from python.tools.rtl_greedy_generate import greedy_loop, select_hardware_token
+from python.tools.kv_cache import fresh_cache, prepare_cached_fixture, read_verified_cache
 
 def run_verified_step(simulator, directory, report):
     output=directory/"actual_token.bin"
@@ -46,24 +47,39 @@ def run_verified_step(simulator, directory, report):
     print(f"RTL token {actual}, FP64 {diagnostic['fp64_argmax']}, cycles {diagnostic['cycles']}",flush=True)
     return raw,diagnostic
 
-def generate(checkpoint_dir, simulator, outdir, prompt, steps, token_ids=None):
+def generate(checkpoint_dir, simulator, outdir, prompt, steps, token_ids=None, kv_cache=False):
     from tokenizers import Tokenizer
     checkpoint_dir=Path(checkpoint_dir).resolve(strict=True)
     simulator=Path(simulator).resolve(strict=True)
     outdir=Path(outdir).resolve()
     tokenizer=Tokenizer.from_file(str(checked_file(checkpoint_dir,"tokenizer.json")))
     ids=token_ids if token_ids is not None else tokenizer.encode(prompt).ids
+    limit=CACHE_CONTEXT_LIMIT if kv_cache else CONTEXT_LIMIT
     if not 1<=len(ids)<=CONTEXT_LIMIT:
-        raise ValueError(f"Prompt must have 1..{CONTEXT_LIMIT} tokens")
+        raise ValueError(f"Initial prompt must have 1..{CONTEXT_LIMIT} tokens (prefill workspace limit)")
     model=load_model(checkpoint_dir)
     outdir.mkdir(parents=True,exist_ok=False)
+    cache=fresh_cache(len(model[2])) if kv_cache else None
     def execute(prefix,i):
+        nonlocal cache
         directory=outdir/f"step_{i:03d}"
-        spec,report=make_packed_spec(model,list(prefix),greedy=True,strided_heads=True)
-        write_fixture(directory,spec)
+        spec,report=make_packed_spec(model,list(prefix),greedy=True,strided_heads=True,cached_context=kv_cache)
+        if kv_cache:
+            spec["ucode_base"]=0xa000
+            layout=prepare_cached_fixture(directory,spec,cache)
+        else:
+            write_fixture(directory,spec)
         (directory/"checkpoint_report.json").write_text(json.dumps(report,indent=2)+"\n")
-        return run_verified_step(simulator,directory,report)
-    result=greedy_loop(ids,steps,V,50256,execute,context_limit=CONTEXT_LIMIT,hardware=True)
+        raw,diagnostic=run_verified_step(simulator,directory,report)
+        if kv_cache:
+            if f"PASS: {2*len(cache)} independent DDR K/V cache tensors and guards" not in (directory/"rtl.log").read_text():
+                raise RuntimeError("Missing RTL K/V cache verification")
+            cache=read_verified_cache(directory,layout)
+            diagnostic.update(cache_tokens=layout["cache_tokens"],computed_tokens=layout["tokens"],
+                              cache_bytes=sum(x["nbytes"] for x in layout["cache_outputs"]))
+        return raw,diagnostic
+    result=greedy_loop(ids,steps,V,50256,execute,context_limit=limit,hardware=True)
+    result["kv_cache"]=kv_cache
     result["decoded_text"]=tokenizer.decode(result["tokens"])
     (outdir/"generation.json").write_text(json.dumps(result,indent=2)+"\n")
     print("Generated:",repr(result["decoded_text"]),"IDs:",result["generated_tokens"],"stop:",result["stop_reason"],flush=True)
@@ -77,8 +93,9 @@ def main():
     p.add_argument("--prompt",default="Once upon")
     p.add_argument("--tokens",type=int,nargs="+")
     p.add_argument("--steps",type=int,default=3)
+    p.add_argument("--kv-cache",action="store_true",help="Reuse verified RTL K/V bytes across launches")
     a=p.parse_args()
-    generate(a.checkpoint_dir,a.simulator,a.outdir,a.prompt,a.steps,a.tokens)
+    generate(a.checkpoint_dir,a.simulator,a.outdir,a.prompt,a.steps,a.tokens,a.kv_cache)
 
 if __name__=="__main__":
     main()

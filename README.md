@@ -133,6 +133,41 @@ step and each selected token matches the FP64 reference on that prefix.
 The tiny checkpoint is a functional test, not evidence of useful language
 quality or production performance.
 
+### Research experiment: pretrained TinyStories GPT-2 (3M)
+
+The optional local-only packer supports the pinned
+[calum/tinystories-gpt2-3M](https://huggingface.co/calum/tinystories-gpt2-3M)
+research-use checkpoint (8 layers, hidden 64, FFN 256, 16 attention heads,
+50,257 vocabulary entries). Follow the model card's noncommercial
+research-use terms. Model weights and generated memory images are not
+part of this repository or CI.
+
+Download the three pinned files locally. Use a recent trusted CPU
+PyTorch (2.6 or later) and `tokenizers==0.21.4`, in addition to NumPy:
+
+```bash
+mkdir -p tinystories-local
+base=https://huggingface.co/calum/tinystories-gpt2-3M/resolve/83fd442d0a11fc48b5260867454af209f80465c1
+for file in pytorch_model.bin config.json tokenizer.json; do
+    curl -fL "$base/$file" -o "tinystories-local/$file"
+done
+python -m python.tools.pack_tinystories_checkpoint tinystories-local tinystories-run --prompt "Once upon"
+sim/verilator/build/test_npu_packed tinystories-run
+```
+
+The packer checks SHA-256 for all three files and loads tensors using
+PyTorch's weights-only mode; no external model code is executed.
+It uses the existing Q4 ISA, compact SRAM allocation, per-layer
+DDR reference snapshots and on-chip greedy selection. The simulator
+must compare every audited layer residual and the selected token to the
+independent fixed-point reference. The report additionally compares with
+a floating-point NumPy model; matching argmax is not FP32 equivalence.
+`--tokens 7454 2402` gives the same two-token prompt; `--full-logits`
+packs raw vocabulary scores instead. For this larger model, the
+instruction image currently limits the packer to one or two prompt tokens.
+This is a first-next-token experiment, not a longer autoregressive decode
+or a demonstration of production language quality.
+
 ## What is roadmap (not yet production-complete)
 
 - Full end-to-end LLM inference fidelity/performance
@@ -247,7 +282,7 @@ This reports unique first-token count and variation ratio across a prompt set.
 
 ### Current limitations
 
-- RTL path is **not yet wired** for full GPT-2 token generation.
+- The legacy projection-only demo described here is separate from the numerical RTL paths above.
 - `simulated` remains first-token projection-only INT8 emulation, not full block-by-block RTL execution.
 - Multi-token autoregressive decode and KV-cache handling are not yet implemented in hardware flow.
 

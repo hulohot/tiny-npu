@@ -484,3 +484,43 @@ The full-logit variant above is compile-only at this larger shape.
 These are synthetic-weight results, not yet trained-model validation.
 Three or more tokens with this 16-head, 8-layer shape require further
 instruction capacity work in addition to workspace compaction.
+
+## Pretrained TinyStories GPT-2 (research-only)
+
+The pinned [calum/tinystories-gpt2-3M checkpoint](https://huggingface.co/calum/tinystories-gpt2-3M)
+revision `83fd442d0a11fc48b5260867454af209f80465c1` (8 layers, hidden
+64, FFN 256, 16 attention heads, 50,257 vocabulary rows) was packed with
+the real model weights and actual token IDs [7454, 2402] ("Once upon").
+The local research-use importer verifies hashes, uses a weights-only
+CPU PyTorch load, and uses the existing compact Q4 fixed-point path.
+No checkpoint or generated weights are committed or required for CI.
+
+On actual Verilator 5.032 RTL, all eight independent layer residual
+snapshots and final live tensors match the quantized numerical reference.
+Greedy token 257 (" a") matches both the independent quantized and FP64
+model argmax. The output is an approximate numerical model, not FP32
+equivalence: the FP64 and quantized top-five indices are
+[257, 2402, 281, 612, 867] and [257, 2402, 612, 281, 262],
+respectively; logit MAE 5.519, maximum absolute logit error 7.496, and
+final layer residual MAE 0.09578. No parameter/input codes clipped and
+no residual outputs saturated on this particular prefix.
+
+| Metric | Measured |
+|---|---:|
+| Executed instructions | 1,884 |
+| Peak data workspace address (exclusive) | 33,429 bytes |
+| Instruction image | 30,144 bytes |
+| RTL cycles | 9,900,972 |
+| GEMM cycles | 5,104,574 |
+| DMA load cycles | 4,648,237 |
+| DDR bytes read | 3,621,184 |
+| DDR bytes written | 1,028 (8 debug snapshots + 4-byte token) |
+
+This is a two-token-context next-token result on a trained model, not
+long-context generation or a production-quality benchmark. Larger
+full-logit mode is available for packing but has not been validated in
+RTL at this shape. The tiny test checkpoint retains its
+previous 513,180-cycle greedy result and all 50,257 raw logits
+bit-identical. The main bottlenecks for the larger checkpoint are GEMM
+and DDR load, not token-output transfer. Further context extension
+requires instruction-capacity work.

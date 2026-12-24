@@ -103,6 +103,34 @@ class GreedyTest(unittest.TestCase):
         self.assertEqual(a.ddr,b.ddr)
         self.assertEqual(len(a.program),len(b.program))
         self.assertLess(b.manifest["workspace_peak_end"],a.manifest["workspace_peak_end"])
+    def test_research_checkpoint_orientation(self):
+        import numpy as np
+        from python.tools.pack_tinystories_checkpoint import unpack_block, fp_reference, validate_config
+        # Non-symmetric projections catch accidental Conv1D transpose.
+        d=4;f=8;p="transformer.h.0."
+        state={p+"attn.c_attn.weight":np.arange(d*3*d).reshape(d,3*d)/100,
+               p+"attn.c_attn.bias":np.arange(3*d)/20,
+               p+"attn.c_proj.weight":np.arange(d*d).reshape(d,d)/50,
+               p+"attn.c_proj.bias":np.arange(d)/10,
+               p+"mlp.c_fc.weight":np.arange(d*f).reshape(d,f)/75,
+               p+"mlp.c_fc.bias":np.arange(f)/10,
+               p+"mlp.c_proj.weight":np.arange(f*d).reshape(f,d)/80,
+               p+"mlp.c_proj.bias":np.arange(d)/10}
+        for i in (1,2):
+            state[p+f"ln_{i}.weight"]=np.ones(d)
+            state[p+f"ln_{i}.bias"]=np.zeros(d)
+        b=unpack_block(state,0,d,f)
+        np.testing.assert_array_equal(b["wk"],state[p+"attn.c_attn.weight"][:,d:2*d])
+        np.testing.assert_array_equal(b["w2"],state[p+"mlp.c_proj.weight"])
+        x=np.array([[.1,-.4,.3,.7],[.8,.2,-.3,.1]])
+        wte=np.arange(20).reshape(5,4)/10
+        states,out=fp_reference(x,[b],1,wte,np.ones(d),np.zeros(d))
+        # Causal first-token state is independent of the second token.
+        solo,_=fp_reference(x[:1],[b],1,wte,np.ones(d),np.zeros(d))
+        np.testing.assert_allclose(states[0][0],solo[0][0],rtol=1e-12,atol=1e-12)
+        self.assertEqual(out.shape,(5,))
+        with self.assertRaises(ValueError):validate_config({})
+        with self.assertRaises(ValueError):unpack_block(state,0,d,2)
     def test_invalid_base(self):
         s=make_spec(4,4,8,1)
         for base in (0,0xE001,65536):

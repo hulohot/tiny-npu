@@ -113,7 +113,7 @@ int main(int argc, char** argv) {
         std::vector<uint16_t> expected_sram_reads,sram_reads;
         std::vector<unsigned> sram_read_cycles;
         std::vector<std::pair<uint32_t,unsigned>> read_beats,write_beats;
-        std::vector<std::tuple<uint32_t,unsigned,unsigned>> read_transactions;
+        std::vector<std::tuple<uint32_t,unsigned,unsigned>> read_transactions,write_transactions;
         unsigned ci=0;
         for(unsigned count:{0u,1u,7u,8u,9u,15u,16u,17u,31u,32u,37u,127u,128u,129u,256u,273u}) {
             uint32_t src=0x4321FFF8u+offset+ci*0x10000u;
@@ -135,8 +135,9 @@ int main(int argc, char** argv) {
                 expected_sram_reads.push_back(local+i);
             }
             auto rb=beats_for(src,count),wb=beats_for(dst,count);
-            auto tx=bursts_for(src,count);
+            auto tx=bursts_for(src,count),wt=bursts_for(dst,count);
             read_transactions.insert(read_transactions.end(),tx.begin(),tx.end());
+            write_transactions.insert(write_transactions.end(),wt.begin(),wt.end());
             read_beats.insert(read_beats.end(),rb.begin(),rb.end());
             write_beats.insert(write_beats.end(),wb.begin(),wb.end());
             ops.push_back(load(src,local,count));
@@ -152,6 +153,8 @@ int main(int argc, char** argv) {
                     wide.reads==reads && wide.writes==writes &&
                     wide.read_beats==read_beats && wide.write_beats==write_beats &&
                     wide.read_transactions==read_transactions && !wide.read_addr && wide.read_backpressure>0 &&
+                    wide.write_transactions==write_transactions && !wide.write_addr && !wide.b_pending &&
+                    wide.write_responses==write_transactions.size() && wide.write_backpressure>0 &&
                     sram_reads==expected_sram_reads && sram_read_cycles.size()==expected_sram_reads.size();
                 // A full-width beat must read its eight SRAM bytes on
                 // consecutive edges; each byte is requested exactly once.
@@ -181,11 +184,11 @@ int main(int argc, char** argv) {
             });
         if(result) return result;
     }
-    std::cout<<"PASS: all DDR offsets, exact byte heads/tails and bounded aligned read bursts, SRAM guards, consecutive SRAM reads and boundary crossings\n";
+    std::cout<<"PASS: all DDR offsets, exact byte heads/tails and bounded aligned read/write bursts, SRAM guards, consecutive SRAM reads and boundary crossings\n";
 
     // Wide response faults: a failed read beat must write no bytes from
-    // that beat; a failed write beat may already be committed externally.
-    // The first successful beat remains intact, following work is aborted.
+    // that beat; a write B error may already have committed its entire
+    // burst. Subsequent transactions and microcode must not execute.
     for(bool writing:{false,true}) {
         constexpr uint32_t addr=0x12350000;
         constexpr unsigned count=152;
@@ -201,14 +204,14 @@ int main(int argc, char** argv) {
             {writing?store(in,addr,count):load(addr,in,count),{OP_VEC_COPY,0,out,in,0,0,1},{OP_END}},init,
             [&](Vnpu_dma& top) {
                 const auto& sram=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
-                const std::vector<std::pair<uint32_t,unsigned>> expected_beats={{addr,8},{addr+8,8}};
+                const std::vector<std::tuple<uint32_t,unsigned,unsigned>> expected_tx={{addr,16,8}};
                 bool ok=!fault.failed && (status(top)&4) && sram[out]==sentinel &&
                     sram[in-1]==sentinel && sram[in+count]==sentinel;
                 if(writing) {
-                    ok &= fault.write_beats==expected_beats && fault.writes.size()==16;
-                    for(unsigned i=0;i<count;++i) ok &= fault.mem[addr+i]==(i<16?uint8_t(i+1):sentinel);
+                    ok &= fault.write_transactions==expected_tx && fault.write_beats.size()==16 &&
+                        fault.writes.size()==128 && !fault.write_addr && !fault.b_pending && fault.write_responses==1;
+                    for(unsigned i=0;i<count;++i) ok &= fault.mem[addr+i]==(i<128?uint8_t(i+1):sentinel);
                 } else {
-                    const std::vector<std::tuple<uint32_t,unsigned,unsigned>> expected_tx={{addr,16,8}};
                     ok &= fault.read_transactions==expected_tx && fault.read_beats.size()==16 &&
                         fault.reads.size()==128 && !fault.read_addr;
                     for(unsigned i=0;i<count;++i) ok &= sram[in+i]==(i<8?uint8_t(i+1):sentinel);
@@ -218,7 +221,7 @@ int main(int argc, char** argv) {
             },3000,[&](Vnpu_dma&top,unsigned cycle){fault.step(top,cycle);});
         if(result) return result;
     }
-    std::cout<<"PASS: wide read/write response faults preserve earlier data and abort later operations\n";
+    std::cout<<"PASS: wide response faults drain reads or complete the errored write burst, abort later operations\n";
 
     // Malformed last markers: early RLAST ends the response, while a
     // missing expected RLAST must discard the invalid beat and drain

@@ -313,3 +313,64 @@ address overhead, not the eight edges needed to commit each aligned beat.
 Write bursts may reduce output transaction overhead, especially for the
 toy model's full vocabulary; wider SRAM/dataflow is a more substantial
 architectural choice for larger transformer blocks.
+
+## Aligned AXI write bursts
+
+Stores now use the same bounded burst plan as loads: up to sixteen aligned
+64-bit beats, exact length, no 4KiB crossing. The first gathered SRAM
+beat establishes AW; subsequent beats reuse that transaction and WLAST
+is asserted only on the final beat. One B response is consumed before
+advancing to a new burst. An errored response may have committed the
+entire burst externally; subsequent bursts and microcode are aborted.
+Byte tails and synchronous SRAM gathering remain unchanged.
+
+The regression checks independently generated AW/AR burst schedules and
+W/R beat sequences for all offsets and lengths beyond sixteen beats,
+4KiB boundaries, exact strobes, backpressure, SRAM access ordering,
+whole-burst write errors, and status clearance/relaunch. Packed profiling
+reconciles W counts with AWLEN, WLAST with AW, and B with AW.
+
+| Fixture | Prior | Write bursts |
+|---|---:|---:|
+| Single synthetic block | 3,496 | 3,496 |
+| Two synthetic blocks | 7,744 | 7,744 |
+| Multihead | 7,368 | 7,360 |
+| Tiny shape | 9,496 | 9,496 |
+| Synthetic vocabulary head | 11,160 | 11,096 |
+| Real toy checkpoint, full vocabulary | 1,167,212 | 1,024,584 |
+
+Full-vocabulary bytes and data beat counts are unchanged: 100,744 read,
+201,028 written; 12,768 R beats, 25,174 W beats. Write address/response
+handshakes drop from 25,174 to 1,629. DMA store cycles decrease
+503,109 -> 360,481 (-28.3%); overall cycles decrease 12.2% from the prior
+milestone and 85.0% from the original 6,818,288 cycles (6.65x throughput at
+equal clock, excluding host overhead). All 50,257 logits are bit-identical,
+98 tensor checks pass, and original/converted RTL profiles match.
+Nine synthetic and five wider synthetic transformer fixtures pass;
+coarse synthesis operators increase 5,900 -> 5,904 with synchronous SRAM
+retained and no structural errors.
+
+| Tokens / hidden / FFN / heads | Prior cycles | Write burst cycles |
+|---|---:|---:|
+| 1 / 16 / 64 / 1 | 10,796 | 10,796 |
+| 16 / 16 / 64 / 1 | 26,772 | 26,596 |
+| 8 / 32 / 128 / 2 | 69,276 | 69,108 |
+| 16 / 64 / 64 / 1 | 127,656 | 126,940 |
+| 16 / 64 / 128 / 1 | 161,732 | 161,032 |
+
+### Next architecture decision
+
+The wider 16-token, hidden-64, FFN-128 synthetic block now spends
+91,313 of 161,032 cycles (56.7%) in GEMM. Of that GEMM time, 73,984
+cycles (81.0%) are operand request/capture states, compared with 6,528
+array feed/collect cycles. The dense matrix multiplications perform
+557,056 useful multiply-accumulate operations; the observed GEMM rate
+is about 6.1 useful MACs/cycle across loading, compute and writeback,
+not the 256-MAC/cycle nominal array width. This suggests the next big
+throughput gain requires wider/banked SRAM and operand dataflow rather
+than further address-channel tuning. That change should consider the
+selected hardware target, SRAM macros/BRAM resources and banking conflicts.
+A different useful inference milestone would be on-chip greedy argmax
+instead of transferring all raw logits (while keeping optional full-logit
+readback for debug). The toy checkpoint has hidden size 2 and therefore
+does not establish full-sized GPT-2 performance or a measured clock rate.

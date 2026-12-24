@@ -26,6 +26,8 @@ int main(int argc, char** argv) {
     Instruction{OP_END}.pack(image.data()+0x1200); // 16 NOPs then END
     Instruction{OP_DMA_LOAD,0,0x300,0x400,0,24}.pack(image.data()+0x1300);
     Instruction{OP_END}.pack(image.data()+0x1310);
+    Instruction{OP_DMA_STORE,0,0x500,0x300,0,24}.pack(image.data()+0x1400);
+    Instruction{OP_END}.pack(image.data()+0x1410);
     {
         std::ofstream a("sram0_init.hex"),b("sram1_init.hex");
         for(auto v:image) a<<std::hex<<std::setw(2)<<std::setfill('0')<<unsigned(v)<<'\n';
@@ -138,6 +140,18 @@ int main(int argc, char** argv) {
     require((read(4)&4)==0,"burst fault did not clear");
     for(unsigned i=0;t.busy&&i<2000;++i)tick();
     require(!t.busy&&completions==5&&mem.reads.size()==50&&!mem.read_addr&&read(4)==0&&!mem.failed,"burst relaunch failed");
+    // A write response error is reported only after all beats have
+    // transferred. A fresh launch must clear the sticky fault.
+    write(0,0,1);write(8,0x1400);write(12,2);
+    mem.write_error_addr=0x508;write(0,1,1);
+    for(unsigned i=0;t.busy&&i<2000;++i)tick();
+    require(!t.busy&&completions==6&&mem.writes.size()==24&&!mem.write_addr&&!mem.b_pending&&(read(4)&4),"write burst fault");
+    write(0,0,1);mem.write_error_addr.reset();write(0,1,1);
+    require((read(4)&4)==0,"write burst fault did not clear");
+    for(unsigned i=0;t.busy&&i<2000;++i)tick();
+    require(!t.busy&&completions==7&&mem.writes.size()==48&&mem.write_responses==2&&
+            !mem.write_addr&&!mem.b_pending&&read(4)==0&&!mem.failed,"write burst relaunch failed");
+    for(unsigned i=0;i<24;++i) require(mem.mem[0x500+i]==uint8_t(i+1),"write burst data mismatch");
     t.final();
     std::cout<<"PASS: AXI-Lite AW/W ordering, response stalls, byte strobes, busy protection and fault/relaunch\n";
     return 0;

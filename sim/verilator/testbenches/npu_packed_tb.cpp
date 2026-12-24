@@ -13,6 +13,7 @@
 #include "Vnpu_packed___024root.h"
 #include "common/npu_program_test.h"
 #include "common/axi_memory.h"
+#include "common/packed_profile.h"
 namespace fs=std::filesystem;
 using Bytes=std::vector<uint8_t>;
 static Bytes read_bytes(const fs::path& p){
@@ -56,7 +57,9 @@ static int run(const fs::path&path){
     for(unsigned i=0;i<ddr.size();++i)bus.mem[base+i]=ddr[i];
     std::vector<std::pair<uint16_t,uint8_t>> initial;
     for(unsigned i=0;i<ucode_base;++i)if(sram[i])initial.emplace_back(i,sram[i]);
-    return run_npu_program_test<Vnpu_packed>(path.filename().string().c_str(),{},initial,[&](Vnpu_packed&top){
+    PackedProfile profile;
+    unsigned measured=0;
+    int status=run_npu_program_test<Vnpu_packed>(path.filename().string().c_str(),{},initial,[&](Vnpu_packed&top){
         const auto&mem=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
         unsigned errors=0;
         for(const auto&t:expected){
@@ -90,7 +93,15 @@ static int run(const fs::path&path){
         if(ok)std::cout<<"PASS: Python packed "<<path.filename().string()<<", "<<instructions<<" raw instructions, "<<expected.size()<<" tensors, DMA and guards\n";
         else std::cerr<<"FAIL: packed program "<<errors<<" SRAM mismatches or DMA errors\n";
         return ok;
-    },std::max(500000u,64u*(count+unsigned(reads.size()))),[&](Vnpu_packed&top,unsigned cycle){bus.step(top,cycle);},raw,ucode_base);
+    },std::max(500000u,64u*(count+unsigned(reads.size()))),[&](Vnpu_packed&top,unsigned cycle){bus.step(top,cycle);},raw,ucode_base,
+        [&](Vnpu_packed&top){profile.observe(top);},&measured);
+    if(status) return status;
+    profile.print();
+    if(!profile.validate(raw,measured,reads.size(),result.size())){
+        std::cerr<<"FAIL: profile does not reconcile with program cycles, instructions, or DMA bytes\n";
+        return 1;
+    }
+    return 0;
 }
 int main(int argc,char**argv){
     Verilated::commandArgs(argc,argv);

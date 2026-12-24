@@ -1,0 +1,112 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <iostream>
+#include <vector>
+
+// Simulation-only profiling: no new RTL counters or synthesized logic.
+// Engines are serialized today, so each measured edge belongs to one
+// active engine, instruction fetch, or remaining control overhead.
+// Count launch pulses separately from busy cycles.
+struct PackedProfile {
+    enum Engine { GEMM, SOFTMAX, LAYERNORM, GELU, VECTOR, DMA_LOAD, DMA_STORE, NUM_ENGINES };
+    static constexpr const char* names[] = {
+        "gemm", "softmax", "layernorm", "gelu", "vector", "dma_load", "dma_store"
+    };
+    std::array<uint64_t, NUM_ENGINES> busy{}, starts{};
+    uint64_t total=0, fetch=0, fetch_requests=0, control=0, overlap=0;
+    uint64_t read_bytes=0, write_bytes=0, ar=0, aw=0, r=0, w=0, b=0;
+    // Cycles blocked at each channel (includes memory response latency).
+    std::array<uint64_t, 5> waits{};
+    // GEMM state histogram identifies SRAM/tile overhead vs array work.
+    std::array<uint64_t,16> gemm_states{};
+
+    template <typename Top>
+    void observe(Top& top) {
+        const auto& root=*top.rootp;
+        const unsigned dma=root.npu_top__DOT__dma_direction ? DMA_STORE : DMA_LOAD;
+        const std::array<bool,NUM_ENGINES> active={
+            root.npu_top__DOT__gemm__DOT__state!=0,
+            root.npu_top__DOT__softmax__DOT__state!=0,
+            root.npu_top__DOT__layernorm__DOT__state!=0,
+            root.npu_top__DOT__gelu__DOT__state!=0,
+            root.npu_top__DOT__vec__DOT__state!=0,
+            dma==DMA_LOAD && root.npu_top__DOT__dma__DOT__state!=0,
+            dma==DMA_STORE && root.npu_top__DOT__dma__DOT__state!=0
+        };
+        starts[GEMM]+=root.npu_top__DOT__gemm_start;
+        starts[SOFTMAX]+=root.npu_top__DOT__softmax_start;
+        starts[LAYERNORM]+=root.npu_top__DOT__layernorm_start;
+        starts[GELU]+=root.npu_top__DOT__gelu_start;
+        starts[VECTOR]+=root.npu_top__DOT__vec_start;
+        starts[dma]+=root.npu_top__DOT__dma_start;
+        unsigned n=0;
+        for(unsigned i=0;i<NUM_ENGINES;++i) {
+            busy[i]+=active[i];
+            n+=active[i];
+        }
+        if(active[GEMM]) ++gemm_states.at(root.npu_top__DOT__gemm__DOT__state);
+        const bool fetching=root.npu_top__DOT__ucode_rd_en ||
+            root.npu_top__DOT__sram__DOT__uc_state!=0 || root.npu_top__DOT__ucode_rd_valid;
+        fetch+=fetching;
+        fetch_requests+=root.npu_top__DOT__ucode_rd_en;
+        n+=fetching;
+        overlap+=n>1;
+        control+=n==0;
+        ++total;
+        if(top.m_axi_arvalid && top.m_axi_arready) {
+            ++ar;
+            read_bytes+=(uint64_t(top.m_axi_arlen)+1)<<top.m_axi_arsize;
+        }
+        if(top.m_axi_awvalid && top.m_axi_awready) ++aw;
+        if(top.m_axi_rvalid && top.m_axi_rready) ++r;
+        if(top.m_axi_wvalid && top.m_axi_wready) {
+            ++w;
+            for(unsigned lane=0;lane<8;++lane) write_bytes+=(top.m_axi_wstrb>>lane)&1;
+        }
+        if(top.m_axi_bvalid && top.m_axi_bready) ++b;
+        waits[0]+=top.m_axi_arvalid&&!top.m_axi_arready;
+        waits[1]+=top.m_axi_rready&&!top.m_axi_rvalid;
+        waits[2]+=top.m_axi_awvalid&&!top.m_axi_awready;
+        waits[3]+=top.m_axi_wvalid&&!top.m_axi_wready;
+        waits[4]+=top.m_axi_bready&&!top.m_axi_bvalid;
+    }
+
+    bool validate(const std::vector<uint8_t>& program, unsigned measured,
+                  size_t expected_reads, size_t expected_writes) const {
+        std::array<uint64_t,NUM_ENGINES> expected{};
+        for(size_t i=0;i<program.size();i+=16) {
+            switch(program[i]) {
+                case 0x01: ++expected[DMA_LOAD]; break;
+                case 0x02: ++expected[DMA_STORE]; break;
+                case 0x03: ++expected[GEMM]; break;
+                case 0x04: case 0x08: case 0x09: case 0x0a: ++expected[VECTOR]; break;
+                case 0x05: ++expected[SOFTMAX]; break;
+                case 0x06: ++expected[LAYERNORM]; break;
+                case 0x07: ++expected[GELU]; break;
+                default: break;
+            }
+        }
+        uint64_t sum=fetch+control;
+        for(auto cycles:busy) sum+=cycles;
+        return total==measured && sum==total && !overlap &&
+            fetch_requests==program.size()/16 && starts==expected &&
+            read_bytes==expected_reads && write_bytes==expected_writes &&
+            ar==r && aw==b;
+    }
+
+    void print() const {
+        std::cout<<"PROFILE total="<<total<<" fetch="<<fetch<<" control="<<control
+                 <<" fetch_requests="<<fetch_requests<<" overlap="<<overlap<<'\n';
+        for(unsigned i=0;i<NUM_ENGINES;++i)
+            std::cout<<"PROFILE "<<names[i]<<" cycles="<<busy[i]<<" launches="<<starts[i]<<'\n';
+        std::cout<<"PROFILE AXI read_bytes="<<read_bytes<<" write_bytes="<<write_bytes
+                 <<" AR="<<ar<<" R="<<r<<" AW="<<aw<<" W="<<w<<" B="<<b
+                 <<" waits_AR="<<waits[0]<<" waits_R="<<waits[1]
+                 <<" waits_AW="<<waits[2]<<" waits_W="<<waits[3]<<" waits_B="<<waits[4]<<'\n';
+        std::cout<<"PROFILE GEMM state_cycles";
+        for(unsigned i=1;i<gemm_states.size();++i) std::cout<<' '<<i<<'='<<gemm_states[i];
+        std::cout<<'\n';
+    }
+};

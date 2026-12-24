@@ -1,0 +1,133 @@
+# Tiny NPU engineering progress: 79.4% fewer cycles per token
+
+A numerical RTL accelerator now runs trained transformer inference with
+independent fixed-point validation, on-chip greedy selection, a host-managed
+K/V cache, double-buffered DDR/GEMM execution and streaming load commits.
+The benchmark below is
+a hardware cycle measurement, not a claim about mapped clock frequency,
+physical power/area, or general language quality.
+
+## 1. Trained next-token decoding: comparable throughput
+
+**Workload:** pinned research-only TinyStories GPT-2 3M (8 layers, hidden
+64, FFN 256, 16 attention heads, 50,257 vocabulary entries), Q4 fixed-point,
+one new token at a 15-position input context, on-chip greedy selection,
+actual previous RTL K/V bytes and independent layer/cache audits. The
+same RTL-selected prefix, weights, data formats and outputs are used
+throughout. Measured in Verilator 5.032 using the deterministic AXI model.
+
+| Milestone | Simulated cycles/token | Reduction vs cache baseline |
+|---|---:|---:|
+| [#76](https://github.com/hulohot/tiny-npu/pull/76) Cached decode baseline | 9,908,916 | — |
+| [#77](https://github.com/hulohot/tiny-npu/pull/77) SRAM 64-bit masked DMA writes | 7,174,976 | 27.6% |
+| [#78](https://github.com/hulohot/tiny-npu/pull/78) Word-wide GEMM, transposed column loads | 3,806,260 | 61.6% |
+| [#79](https://github.com/hulohot/tiny-npu/pull/79) Double-buffered vocabulary prefetch | 2,321,076 | 76.6% |
+| Elastic LOAD commits + aligned DDR payloads | **2,041,916** | **79.4%** |
+
+**4.85× equal-clock throughput for the same trained token-generation workload.**
+
+At #79, 1,490,465 cycles overlap GEMM with DDR loading, with no unexpected
+concurrent engine activity. A same-256-row-tile serial run takes 3,819,188
+cycles, compared with 2,321,076 when prefetch is enabled. The table uses
+the prior production 512-row serialized result at #78; the smaller tile
+partition in #79 permits two buffers in the unchanged 64 KiB SRAM. The
+final step sustains one aligned 64-bit
+receive/commit per data edge under an ideal source and available SRAM;
+the measured trained run retains the ordinary deterministic AXI stalls.
+
+All measured variants match the actual selected token and full K/V
+contents byte for byte, with eight audited layer tensors and sixteen
+K/V cache tensors per decode. See [throughput measurements](THROUGHPUT.md)
+for cycle and traffic partitions, context-9 comparisons, and synthesis
+smoke results. CI uses independent synthetic golden checks and does not
+download model weights.
+
+## 2. Earlier tiny GPT-2 full-vocabulary throughput
+
+This is a **different workload**: the public, much smaller
+`sshleifer/tiny-gpt2` two-layer hidden-width-2 checkpoint, prompt
+IDs [15496, 995, 0], Q11 residual, full 50,257-logit output. Each row
+below retains exactly the same raw logits (SHA-256 documented in
+[THROUGHPUT.md](THROUGHPUT.md)). Do not multiply this speedup with the
+trained 3M-model speedup.
+
+| Milestone | Cycles | Reduction vs original |
+|---|---:|---:|
+| [#63](https://github.com/hulohot/tiny-npu/pull/63) Cycle-accounted profiler | 6,818,288 | — |
+| [#64](https://github.com/hulohot/tiny-npu/pull/64) Skip padded GEMM operands | 3,794,508 | 44.3% |
+| [#65](https://github.com/hulohot/tiny-npu/pull/65) Aligned 64-bit AXI DMA beats | 1,487,600 | 78.2% |
+| [#66](https://github.com/hulohot/tiny-npu/pull/66) Pipeline DMA store byte gathering | 1,286,644 | 81.1% |
+| [#67](https://github.com/hulohot/tiny-npu/pull/67) Pipeline GEMM operand byte reads | 1,189,168 | 82.6% |
+| [#68](https://github.com/hulohot/tiny-npu/pull/68) Bounded AXI read bursts | 1,167,212 | 82.9% |
+| [#69](https://github.com/hulohot/tiny-npu/pull/69) Bounded AXI write bursts | 1,024,584 | 85.0% |
+
+**6.65× equal-clock throughput** for identical full-logit output at #69.
+[#70](https://github.com/hulohot/tiny-npu/pull/70) added a different
+output mode: 513,180 cycles and a four-byte on-chip selected token rather
+than 201,028 full-logit output bytes, with the same argmax (16046).
+That is an additional ~2× improvement for greedy selection, not an
+identical-output comparison.
+
+## 3. Architecture and verification milestones
+
+| PR(s) | What became possible |
+|---|---|
+| [#43](https://github.com/hulohot/tiny-npu/pull/43), [#44](https://github.com/hulohot/tiny-npu/pull/44) | Stable CI installer; real 128-bit microcode fetch stride, program length bounds and regression failures propagate. |
+| [#45](https://github.com/hulohot/tiny-npu/pull/45), [#46](https://github.com/hulohot/tiny-npu/pull/46) | SRAM-connected vector ADD/MUL/COPY and byte-accurate AXI DMA with stalls, unaligned transfers, guards and response-fault handling. |
+| [#47](https://github.com/hulohot/tiny-npu/pull/47)–[#50](https://github.com/hulohot/tiny-npu/pull/50) | Signed tiled INT8 GEMM / INT32 accumulation and requantization; fixed-point GELU, affine LayerNorm, causal and unmasked softmax. |
+| [#51](https://github.com/hulohot/tiny-npu/pull/51)–[#54](https://github.com/hulohot/tiny-npu/pull/54) | Independent numerical transformer block, compiler and raw weight packing, multihead attention, real toy checkpoint. |
+| [#55](https://github.com/hulohot/tiny-npu/pull/55)–[#57](https://github.com/hulohot/tiny-npu/pull/57) | Mixed Q10/Q11 residual precision, full vocabulary numerical validation and actual RTL-token host autoregression. |
+| [#58](https://github.com/hulohot/tiny-npu/pull/58), [#59](https://github.com/hulohot/tiny-npu/pull/59) | Real synchronous SRAM instruction storage and AXI-Lite control/status protocol. |
+| [#60](https://github.com/hulohot/tiny-npu/pull/60)–[#62](https://github.com/hulohot/tiny-npu/pull/62) | Target-independent synthesis and static array/wrapper banks; coarse cell count 92,619 → 17,598 → 5,230 (not mapped area). |
+| [#63](https://github.com/hulohot/tiny-npu/pull/63)–[#70](https://github.com/hulohot/tiny-npu/pull/70) | Profile-led throughput and on-chip argmax; see exact toy benchmark above. |
+| [#71](https://github.com/hulohot/tiny-npu/pull/71), [#72](https://github.com/hulohot/tiny-npu/pull/72) | Reused layer and matrix/head scratch; 12-layer synthetic stack fits, then full 50,257-row vocabulary with 8-layer 64-wide model shape. |
+| [#73](https://github.com/hulohot/tiny-npu/pull/73) | Actual pretrained TinyStories GPT-2 3M model imported with pinned hashes and weights-only loading; all eight layer outputs and token checked. |
+| [#74](https://github.com/hulohot/tiny-npu/pull/74), [#75](https://github.com/hulohot/tiny-npu/pull/75) | COPY2D batched head copies reduce the two-token trained instruction count 1,884 → 1,372; verified eight-token prompt and actual autoregressive text. |
+| [#76](https://github.com/hulohot/tiny-npu/pull/76) | Functional K/V cache reuses actual RTL-produced bytes and computes one new token after prefill. Eight generated tokens verified, total sequence 16; synthetic attention separately reaches input context 16. |
+| [#77](https://github.com/hulohot/tiny-npu/pull/77)–[#79](https://github.com/hulohot/tiny-npu/pull/79) | 64-bit byte-enabled SRAM, contiguous word-wide GEMM reads, hazard-checked overlap with double-buffered vocabulary weight loads, capacity unchanged. |
+| Streaming DDR + alignment | One-beat elastic receive/commit buffer, exact masks and fault drain, padding-free bus accesses to aligned weight tiles, unchanged numerical results. |
+
+At #76, the trained model generated "Once upon a time, there was a little
+girl named Mia. She had a" using its own emitted tokens and cached state.
+All eight selections, 64 layer snapshots, and 128 cache tensors matched
+the fixed-point reference exactly. Independent FP64 selected the same
+token on five of eight steps; bit-exact fixed-point verification does
+not imply floating-point equivalence.
+
+## 4. Reproduce and interpret
+
+Normal CI and reproducible local regressions:
+
+```bash
+cmake -S sim/verilator -B sim/verilator/build
+cmake --build sim/verilator/build -j8
+ctest --test-dir sim/verilator/build --output-on-failure
+make benchmark-deterministic
+```
+
+With the pinned local checkpoint described in the [README](../README.md),
+run the trained path (new output directory per launch):
+
+```bash
+python -m python.tools.rtl_tinystories_generate tinystories-local \
+  sim/verilator/build/test_npu_packed benchmark-story \
+  --prompt "Once upon a time, there was a" --steps 8 \
+  --kv-cache --prefetch-vocab
+```
+
+Inspect `generation.json` and each step's `rtl.log` for actual token,
+pre/post cache length, cycles, engine occupancy, overlap, and
+transaction counts. The last input is a 15-position context; final text
+length is 16. Reference output is used only for checking, not selection.
+Model and derived weight images stay local. For historical reproduction,
+check out the associated milestone and use its original flags.
+
+## Remaining work
+
+- Physical SRAM macro/FPGA BRAM mapping, target clock constraints, place
+  and route, Fmax, resource/area/power, and board-level validation.
+- Longer contexts, cache residency across launches, append-only DDR cache
+  updates, and a more general hardware scheduling/runtime.
+- Larger model shapes, precision calibration, quality evaluation, and
+  reductions in model weight traffic. The current trained model is a
+  research checkpoint, not a production-scale LLM.

@@ -17,6 +17,7 @@ def test(simulator):
         full=make_spec(16,hidden,ffn,layers,heads)
         full.update(reuse_workspace=True,compact_workspace=True,strided_heads=True,
                     audit_layers=True,ucode_base=0xa000,residual_frac=rf)
+        if hidden==64:full["align_ddr"]=True
         if rf!=4:
             for b in full["blocks"]:
                 b["weight_scales"]={w:[1,8] for w in ("wq","wk","wv","wo","w1","w2")}

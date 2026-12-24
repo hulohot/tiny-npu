@@ -182,6 +182,32 @@ class GreedyTest(unittest.TestCase):
         with self.assertRaises(ValueError):compile_blocks(**spec)
         head.update(greedy=True,prefetch=1)
         with self.assertRaises(ValueError):compile_blocks(**spec)
+    def test_aligned_ddr_payloads(self):
+        import struct
+        from python.tests.generate_packed_fixture import pattern
+        spec=make_spec(2,3,7,2,3)
+        spec.update(reuse_workspace=True,compact_workspace=True,strided_heads=True,ucode_base=0xe000)
+        spec["lm_head"]=dict(vocab=13,tile_rows=5,weights=pattern(39,7),
+                             weight_scale=[7,10],gamma=[16]*3,beta=[0]*3,greedy=True,prefetch=True)
+        old=compile_blocks(**spec)
+        new=compile_blocks(**spec,align_ddr=True)
+        self.assertGreater(new.manifest["alignment_padding_bytes"],0)
+        self.assertEqual(len(new.ddr)-len(old.ddr),new.manifest["alignment_padding_bytes"])
+        self.assertEqual(len(old.program),len(new.program))
+        self.assertEqual(len(old.manifest["loads"]),len(new.manifest["loads"]))
+        base=old.manifest["ddr_base"]
+        # Every actual load payload is unchanged, with its DDR lane
+        # matching SRAM. Tile padding is not in any requested interval.
+        old_loads=old.manifest["loads"]
+        new_loads=new.manifest["loads"]
+        instructions=[x for x in struct.iter_unpack("<BB7H",new.program) if x[0]==1]
+        for (before,n),(after,m),ins in zip(old_loads,new_loads,instructions,strict=True):
+            self.assertEqual(n,m)
+            self.assertEqual(after%8,ins[2]%8)
+            self.assertEqual((ins[8]<<16)|ins[3],after)
+            self.assertEqual(old.ddr[before-base:before-base+n],new.ddr[after-base:after-base+m])
+        self.assertEqual(len(new.manifest["lm_head"]["weight_tile_ddr"]),3)
+        with self.assertRaises(ValueError):compile_blocks(**spec,align_ddr=1)
     def test_trained_generation_validation(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory

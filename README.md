@@ -1,14 +1,34 @@
-# Tiny NPU
+# Tiny NPU: 79.4% fewer cycles per token
 
 A learning-focused SystemVerilog NPU prototype with Verilator-based regression tests.
 
 [![GitHub Codespaces](https://img.shields.io/badge/GitHub%20Codespaces-Ready-blue?logo=github)](https://codespaces.new/hulohot/tiny-npu)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+**9,908,916 → 2,041,916 simulated cycles/token (4.85× throughput at equal clock).**
+The same trained TinyStories GPT-2 3M cached decode at 15 input positions
+now preserves the exact token, all eight layer snapshots and all sixteen
+K/V tensors with just 64 KiB SRAM. Measurements use Verilator 5.032 and
+the same deterministic AXI model; they do not assert a physical Fmax.
+
+| Trained decode optimization | Cycles/token |
+|---|---:|
+| Initial K/V-cached RTL generation | 9,908,916 |
+| 64-bit masked SRAM writes | 7,174,976 |
+| Word-wide GEMM and transposed column loads | 3,806,260 |
+| Double-buffered DDR/GEMM overlap | 2,321,076 |
+| Pipelined DDR load beats + aligned weights | **2,041,916** |
+
+The [engineering progress report](docs/PROGRESS.md) documents the
+full architecture roadmap, every major improvement, linked PRs,
+verification, and separate historical toy-checkpoint benchmark.
+See [throughput and profiling](docs/THROUGHPUT.md) for same-workload
+measurements and reproduction details.
+
 ## What is implemented today
 
 Validated by CI/tests in `sim/verilator`:
-- RTL modules for MAC, systolic array, controller/memory/engines scaffolding
+- Numerical RTL MAC/array, microcode controller, SRAM/AXI DMA, signed GEMM, activation and vector engines
 - Verilator regression binaries:
   - `test_mac_unit`
   - `test_systolic_array`
@@ -23,7 +43,8 @@ Validated by CI/tests in `sim/verilator`:
   - `test_npu_layernorm` (multi-row signed Q4 affine LayerNorm through SRAM0)
   - `test_npu_softmax` (causal/unmasked fixed-point softmax and GEMM → softmax → GEMM)
   - `test_npu_transformer` (complete synthetic single-head causal pre-norm block with DMA and independent numerical checks)
-  - `test_npu_packed` (Python-generated raw microcode and DDR image, one/two blocks with optional projection biases)
+  - `test_npu_packed` (raw compiled multi-layer programs, independent tensor checks, on-chip token selection)
+  - `NPU_KV_Cache` (chained RTL-generated cache, exact output checks through 16 positions)
 - Deterministic output harness (`make benchmark-deterministic`)
 
 The transformer-block regression executes all arithmetic on RTL: DMA load, LayerNorm, Q/K/V, causal attention, output projection, residual, second LayerNorm, FFN/GELU/FFN, residual, DMA store. The independent golden checks all tensors and demonstrates future-token perturbation leaves earlier outputs unchanged. This is a synthetic fixed-point block, not trained GPT-2 inference.
@@ -196,9 +217,11 @@ production-quality throughput remain future work.
 Add `--prefetch-vocab` to the trained greedy generation command to use
 two disjoint SRAM vocabulary buffers and overlap the next DDR load with
 the current GEMM. The trained model uses 256-row tiles to keep both
-buffers and the larger microcode program within 64 KiB. The flag is
-optional; ordinary programs retain serial dispatch. Hardware checks
-word-level address hazards and falls back to serial execution when a
+buffers and the larger microcode program within 64 KiB. The flag enables
+aligned DDR payload packing by default; use
+`--no-align-ddr` for comparison, or `--align-ddr` without prefetch.
+Prefetch is optional; ordinary programs retain serial dispatch. Hardware
+checks word-level address hazards and falls back to serial execution when a
 prefetch is unsafe. The driver requires measured overlap and the same
 fixed-point verification before accepting a generated token.
 

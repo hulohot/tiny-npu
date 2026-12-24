@@ -62,7 +62,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
                    blocks: list[dict], heads: int = 1, residual_frac: int = 4, lm_head: dict | None = None, ucode_base: int = UCODE_BASE,
                    reuse_workspace: bool = False, audit_layers: bool = False,
                    compact_workspace: bool = False, strided_heads: bool = False,
-                   kv_cache: list[dict] | None = None) -> PackedProgram:
+                   kv_cache: list[dict] | None = None, align_ddr: bool = False) -> PackedProgram:
     """Compile one or more sequential pre-norm causal transformer blocks.
 
     Q4 matrix weights are row-major [input, output]; gamma/beta and optional
@@ -77,6 +77,8 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
     """
     if type(reuse_workspace) is not bool or type(audit_layers) is not bool or (audit_layers and not reuse_workspace):
         raise ValueError("audit_layers requires reuse_workspace; both must be booleans")
+    if type(align_ddr) is not bool:
+        raise ValueError("align_ddr must be boolean")
     if type(strided_heads) is not bool:
         raise ValueError("strided_heads must be boolean")
     if type(compact_workspace) is not bool or (compact_workspace and not reuse_workspace):
@@ -124,6 +126,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
     ddr = bytearray([GUARD])
     tensors = {}
     loads = []
+    alignment_padding = 0
     next_addr = 0x100
     peak_end = next_addr
     scope = "input"
@@ -143,6 +146,18 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         peak_end=max(peak_end,addr+count+1)
         sram[addr-1:addr+count+1]=bytes([GUARD])*(count+2)
         return addr
+
+    def append_load_payload(payload, dest):
+        nonlocal alignment_padding
+        if align_ddr:
+            # Match DDR and SRAM byte lanes; wide beats can then commit
+            # in one SRAM word. Padding is outside every DMA interval.
+            pad=(dest-DDR_BASE-len(ddr))&7
+            ddr.extend(bytes([GUARD])*pad)
+            alignment_padding+=pad
+        ext=DDR_BASE+len(ddr)
+        ddr.extend(payload)
+        return ext
 
     def allocate(name, shape, values=None, probability=False, weight_scale=None, frac=4, matrix_slot=None):
         count = math.prod(shape)
@@ -165,8 +180,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         tensors[name] = record
         if values is not None:
             payload = _qbytes(values, count, name)
-            ext = DDR_BASE + len(ddr)
-            ddr.extend(payload)
+            ext = append_load_payload(payload,addr)
             record["ddr"] = ext
             instructions.append(Instruction(OP_LOAD, dst=addr, src0=ext & 65535,
                                             m=count, imm=ext >> 16))
@@ -254,9 +268,8 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
                 combined = current
                 if past:
                     combined = allocate(pre+"cache_"+key, (context_tokens,hidden),frac=proj_frac)
-                    ext = DDR_BASE+len(ddr)
                     payload = _qbytes(kv_cache[index][key],past*hidden,pre+"cache_"+key)
-                    ddr.extend(payload)
+                    ext = append_load_payload(payload,combined)
                     tensors[pre+"cache_"+key]["past_ddr"]=ext
                     tensors[pre+"cache_"+key]["past_nbytes"]=len(payload)
                     instructions.append(Instruction(OP_LOAD,dst=combined,src0=ext&65535,m=len(payload),imm=ext>>16))
@@ -379,16 +392,26 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         logits=allocate(name,(4,) if greedy else (tile,4))
         tensors[name]["dtype"]="uint32_le" if greedy else "int32_le"
         tensors[name]["scale"]="1" if greedy else f"{scale[0]}/2^{scale[1]+4}"
-        # Append a contiguous read-only vocabulary payload and separate guarded output.
-        weight_ddr=DDR_BASE+len(ddr)
-        ddr.extend(weights)
+        # The default preserves the original contiguous vocabulary layout.
+        # Aligned mode independently pads each tile (even irregular row
+        # widths/partial tiles), keeping each payload byte-identical.
+        tile_addrs={}
+        if align_ddr:
+            for start in range(0,rows,tile):
+                slot=slots[(start//tile)%len(slots)]
+                end=min(rows,start+tile)
+                tile_addrs[start]=append_load_payload(weights[start*hidden:end*hidden],slot)
+            weight_ddr=tile_addrs[0]
+        else:
+            weight_ddr=DDR_BASE+len(ddr)
+            ddr.extend(weights)
         ddr.append(GUARD)
         external_out=DDR_BASE+len(ddr)
         output_count=4 if greedy else rows*4
         ddr.extend(bytes([GUARD])*(output_count+1))
         def load_vocab(start, slot, early=False):
             n=min(tile,rows-start)
-            wa=weight_ddr+start*hidden
+            wa=tile_addrs[start] if align_ddr else weight_ddr+start*hidden
             instructions.append(Instruction(OP_LOAD,int(early),dst=slot,src0=wa&65535,m=n*hidden,imm=wa>>16))
             loads.append([wa,n*hidden])
 
@@ -414,6 +437,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         head_layout={"vocab":rows,"tile_rows":tile,"weight_ddr":weight_ddr,"weight_scale":list(scale),
                      "output_dtype":"uint32_le" if greedy else "int32_le","greedy":greedy,"logit_scale":f"{scale[0]}/2^{scale[1]+4}"}
         if prefetch:head_layout["prefetch"]=True
+        if align_ddr:head_layout["weight_tile_ddr"]=[[start,addr] for start,addr in tile_addrs.items()]
         x=logits
     if reuse_workspace:
         final_block=f"block{len(blocks)-1}"
@@ -448,6 +472,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         **({"compact_workspace":True,"matrix_slot_bytes":matrix_capacity}
            if compact_workspace else {}),
         **({"strided_heads":True} if strided_heads else {}),
+        **({"align_ddr":True,"alignment_padding_bytes":alignment_padding} if align_ddr else {}),
         **({"cache_tokens":context_tokens,"past_tokens":past,"cache_outputs":cache_outputs,
             "external_checks":external_checks} if kv_cache is not None else {}),
     })

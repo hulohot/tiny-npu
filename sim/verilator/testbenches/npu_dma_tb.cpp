@@ -150,6 +150,81 @@ static int overlap_cases() {
     return 0;
 }
 
+// A full-speed slave delivers one beat per edge. Verify exact acceptance
+// and commit timing, including 4KiB burst boundary, odd tail, word split
+// and the dependent COPY after the final buffered beat.
+static int streaming_load_cases() {
+    constexpr uint32_t ext=0x1234ff80;
+    constexpr unsigned bytes=273;
+    constexpr uint16_t copy=0x5000;
+    for(unsigned offset:{0u,3u}) {
+        const uint16_t dst=0x3500+offset;
+        AxiMemory bus;bus.stream_reads=true;
+        std::vector<std::pair<uint16_t,uint8_t>> init={{copy,0xa5},{uint16_t(dst-1),0xa5},{uint16_t(dst+bytes),0xa5}};
+        for(unsigned i=0;i<bytes;++i){
+            bus.mem[ext+i]=uint8_t(i*37+11);
+            init.emplace_back(dst+i,0xa5);
+        }
+        std::vector<unsigned> accepted,committed;
+        int rc=run_npu_program_test<Vnpu_dma>(("stream_"+std::to_string(offset)).c_str(),
+            {{OP_DMA_LOAD,0,dst,uint16_t(ext),0,bytes,0,0,uint16_t(ext>>16)},
+             {OP_VEC_COPY,0,copy,uint16_t(dst+bytes-1),0,0,1},{OP_END}},init,
+            [&](Vnpu_dma&top){
+                const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
+                bool ok=!bus.failed && !(status(top)&4) && bus.reads.size()==bytes &&
+                        mem[dst-1]==0xa5&&mem[dst+bytes]==0xa5&&mem[copy]==bus.mem[ext+bytes-1] &&
+                        accepted.size()==bus.read_beats.size() &&
+                        bool(bus.read_backpressure)==bool(offset);
+                // Every accepted beat commits exactly one edge later,
+                // plus a second edge for an independently unaligned word.
+                size_t beat=0,word=0;
+                for(auto [addr,count,size]:bus.read_transactions){
+                    (void)addr;
+                    for(unsigned i=0;i<count && beat<accepted.size();++i,++beat){
+                        unsigned words=(size==8&&offset)?2:1;
+                        if(i)ok &= accepted[beat]==accepted[beat-1]+words;
+                        for(unsigned j=0;j<words;++j,++word)
+                            ok &= word<committed.size()&&committed[word]==accepted[beat]+1+j;
+                    }
+                }
+                ok &= beat==accepted.size()&&word==committed.size();
+                for(unsigned i=0;i<bytes;++i)ok &= i<bus.reads.size()&&mem[dst+i]==bus.mem[ext+i]&&bus.reads[i]==ext+i;
+                if(!ok)std::cerr<<"FAIL: continuous R stream offset "<<offset<<" accepted "<<accepted.size()<<" committed "<<committed.size()<<'\n';
+                return ok;
+            },4000,[&](Vnpu_dma&top,unsigned cycle){
+                bus.step(top,cycle);
+                if(top.m_axi_rvalid&&top.m_axi_rready)accepted.push_back(cycle);
+                if(top.rootp->npu_top__DOT__dma_wr_en)committed.push_back(cycle);
+            });
+        if(rc)return rc;
+    }
+    std::cout<<"PASS: one R beat per cycle aligned, two masked commits unaligned, continuous receive/commit, final flush before dependent COPY\n";
+    // An invalid beat can be accepted on the precise edge the older
+    // beat commits. Both intermediate error/drain and errored RLAST
+    // must preserve committed bytes without buffering the bad beat.
+    for(unsigned offset:{0u,3u})for(unsigned bad:{8u,120u}){
+        const uint16_t dst=0x3500+offset;
+        AxiMemory bus;bus.stream_reads=true;bus.read_error_addr=ext+bad;
+        std::vector<std::pair<uint16_t,uint8_t>> init={{copy,0xa5},{uint16_t(dst-1),0xa5},{uint16_t(dst+128),0xa5}};
+        for(unsigned i=0;i<128;++i){
+            bus.mem[ext+i]=uint8_t(i*17+3);init.emplace_back(dst+i,0xa5);
+        }
+        const int rc=run_npu_program_test<Vnpu_dma>(("stream_fault_"+std::to_string(offset)+"_"+std::to_string(bad)).c_str(),
+            {{OP_DMA_LOAD,0,dst,uint16_t(ext),0,128,0,0,uint16_t(ext>>16)},
+             {OP_VEC_COPY,0,copy,dst,0,0,1},{OP_END}},init,
+            [&](Vnpu_dma&top){
+                const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
+                bool ok=!bus.failed&&(status(top)&4)&&bus.reads.size()==128&&
+                        mem[copy]==0xa5&&mem[dst-1]==0xa5&&mem[dst+128]==0xa5;
+                for(unsigned i=0;i<128;++i)ok &= mem[dst+i]==(i<bad?bus.mem[ext+i]:0xa5);
+                return ok;
+            },3000,[&](Vnpu_dma&top,unsigned cycle){bus.step(top,cycle);});
+        if(rc)return rc;
+    }
+    std::cout<<"PASS: streaming response error and invalid RLAST beat preserve earlier aligned/split commits\n";
+    return 0;
+}
+
 int main(int argc, char** argv) {
     Verilated::commandArgs(argc, argv);
     constexpr uint16_t in = 0x100, out = 0x200, guard = 0x300;
@@ -224,6 +299,7 @@ int main(int argc, char** argv) {
     };
     for(unsigned offset=0;offset<8;++offset) {
         AxiMemory wide;
+        wide.stream_reads=true;
         std::vector<Instruction> ops;
         std::vector<std::pair<uint16_t,uint8_t>> init, golden;
         std::vector<uint32_t> reads,writes;
@@ -330,6 +406,7 @@ int main(int argc, char** argv) {
         constexpr uint32_t addr=0x12350000;
         constexpr unsigned count=152;
         AxiMemory fault;
+        fault.stream_reads=true;
         std::vector<std::pair<uint16_t,uint8_t>> init={{in-1,sentinel},{in+count,sentinel},{out,sentinel}};
         for(unsigned i=0;i<count;++i) {
             init.emplace_back(in+i,writing ? uint8_t(i+1) : sentinel);
@@ -366,6 +443,7 @@ int main(int argc, char** argv) {
     for(bool early:{false,true}) {
         constexpr uint32_t addr=0x12360000;
         AxiMemory bad;
+        bad.stream_reads=true;
         if(early) bad.early_last_addr=addr+8;
         else bad.late_last_addr=addr+16;
         std::vector<std::pair<uint16_t,uint8_t>> init={{in-1,sentinel},{in+24,sentinel},{out,sentinel}};
@@ -439,5 +517,6 @@ int main(int argc, char** argv) {
             return ok;
         },3000,[&](Vnpu_dma&top,unsigned cycle){program_load.step(top,cycle);});
     if(result)return result;
+    if(int rc=streaming_load_cases())return rc;
     return overlap_cases();
 }

@@ -20,6 +20,7 @@ struct AxiMemory {
     std::optional<uint32_t> read_error_addr, write_error_addr;
     bool b_error=false;
     bool r_valid = false, b_pending = false, b_valid = false;
+    bool stream_reads = false; // Directed peak-bandwidth test; normal stalls unchanged.
     bool read_error = false, write_error = false, failed = false;
     using AddrBeat = std::tuple<uint32_t, unsigned, unsigned, unsigned>;
     using DataBeat = std::tuple<uint64_t, unsigned, unsigned>;
@@ -37,7 +38,7 @@ struct AxiMemory {
         top.m_axi_arready = !read_addr && cycle % 4 == 1;
         top.m_axi_awready = !write_addr && !b_pending && cycle % 5 == 2;
         top.m_axi_wready = write_addr && cycle % 7 == 3;
-        if (read_addr && cycle % 3 == 2) r_valid = true;
+        if (read_addr && (stream_reads || cycle % 3 == 2)) r_valid = true;
         if (b_pending && cycle % 4 == 3) b_valid = true;
         top.m_axi_rvalid = r_valid;
         top.m_axi_rlast = r_valid && ((early_last_addr && read_addr==early_last_addr) ||

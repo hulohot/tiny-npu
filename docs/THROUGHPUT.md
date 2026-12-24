@@ -704,3 +704,64 @@ prompt "Once upon": actual RTL selected tokens 257 and 640 (" a", " time")
 with 2,288,080 prefill and 2,254,380 incremental cycles, each with about
 1.49 million GEMM/DMA-overlap cycles. The second launch uses the first
 launch's actual exported cache and token.
+
+## Trained cached decoding: elastic DDR LOADs and aligned payloads
+
+A single registered load beat buffer now accepts the next valid R beat
+on the previous beat's final SRAM commit edge, updates next-beat address
+counters at R acceptance, and flushes the final word before completion.
+The next bounded AR may launch after the previous RLAST while the old
+beat is still pending. Bad response/last beats are not buffered, and
+all earlier accepted writes remain committed. An independently unaligned
+SRAM beat consumes two masked writes; GEMM write contention holds the
+entire beat until grant. STORE remains on the existing byte-gather path.
+
+The compiler optionally pads before each LOAD payload to match DDR and
+SRAM address lanes, including each independently addressed vocabulary
+tile. No pad byte is transferred. Default trained prefetch mode enables
+alignment, while `--no-align-ddr` reproduces the old layout.
+
+Same trained model, positions, previous RTL cache and 256-row prefetch
+tile partition, with the same deterministic AXI response/stall model:
+
+| Input context | Prior DMA, unaligned | Prior DMA, aligned | Stream DMA, unaligned | Stream DMA, aligned |
+|---:|---:|---:|---:|---:|
+| 9 | 2,287,812 | 2,022,308 | 2,012,796 | **2,009,380** |
+| 15 | 2,321,076 | 2,055,120 | 2,045,292 | **2,041,916** |
+
+All variants preserve each logical load payload byte-for-byte (only
+addresses/padding differ), the token, eight audited layer outputs,
+sixteen K/V tensors and guards. The 15-position variant keeps
+1,616 instructions, 1,722,332 GEMM cycles, 3,630,848 requested DDR
+read bytes and 15,876 write bytes. Aligning adds only 148 bytes to the
+DDR image, reducing AR transactions from 31,117 to 28,648 and accepted
+R beats from 456,012 to 453,856. Streaming and alignment together reduce
+DMA load cycles from 1,931,897 to 1,363,535 (29.4%). Their benefits
+overlap: they cannot both be added independently because GEMM becomes
+the dominant cost and the memory model limits R response frequency.
+The aligned streaming path overlaps GEMM/DMA for 1,201,298 cycles with
+12,740 GEMM/fetch overlap cycles and zero unexpected concurrent domains.
+R wait counters can rise because READY is asserted more often while
+awaiting the same deterministic source; these are not accepted beats
+or lost work.
+
+The combined trained decode progression is now
+9,908,916 → 2,041,916 cycles/token (**79.4% fewer cycles, 4.85x equal-clock
+throughput**). The most recent step alone reduces cycles by 12.0%
+relative to double buffering. Eight-position prefill is 2,332,920 cycles
+with exact prior layer/cache/token checks. The full-speed directed slave
+test proves one accepted aligned R beat per edge within a burst, or two
+SRAM commit edges per unaligned wide beat, and correct final flush and
+error/drain. This peak-stream test does not replace the measured
+trained workload's deterministically stalled AXI model.
+
+Target-independent synthesis smoke retains 8192×64 synchronous 2R/1W
+masked SRAM (64 KiB) and 7,424 reachable coarse cells compared with
+7,402 before the change. No mapped clock frequency, area, or power claim.
+
+The actual trained entry point with default aligned prefetch also generates
+"Once upon a time" from "Once upon", with the same hardware token IDs
+257 and 640 and identical exported cache bytes as the earlier prefetch
+run. Its two launches take 2,010,640 and 1,976,748 cycles.
+The separately sv2v-converted RTL produces the identical context-9
+aligned cycle profile, token and cache bytes.

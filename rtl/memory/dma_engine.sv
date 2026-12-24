@@ -69,8 +69,10 @@ module dma_engine #(
 
     // Aligned interior spans use a full AXI beat. Unaligned heads and
     // short tails use narrow byte beats, without accessing adjacent data.
-    // Buffer the beat for one or two masked 64-bit SRAM writes. Store
-    // requests still gather bytes through the synchronous SRAM.
+    // Elastic one-beat load buffer: accept the next R beat on the
+    // same edge the prior beat's final masked SRAM write commits.
+    // Aligned interiors sustain one accepted beat/edge when both
+    // sides are ready. Unaligned SRAM beats use two masked writes.
     typedef enum logic [3:0] {
         IDLE, RD_ADDR, RD_DATA, RD_WRITE_SRAM,
         WR_READ_SRAM, WR_CAPTURE_SRAM, WR_ADDR, WR_DATA, WR_RESP,
@@ -81,12 +83,14 @@ module dma_engine #(
     logic [31:0] bytes_remaining;
     logic [SRAM_ADDR_WIDTH-1:0] current_sram_addr;
     logic [ADDR_WIDTH-1:0] current_ddr_addr;
-    logic write_direction;
     logic [63:0] beat_buffer;
     logic [2:0] byte_index;
-    logic second_word;
-    logic [2:0] sram_lane;
-    assign sram_lane = current_sram_addr[2:0];
+    logic read_pending, read_wide, second_word, read_commit_last;
+    logic [SRAM_ADDR_WIDTH-1:0] read_sram_addr;
+    logic [2:0] read_ddr_lane, read_sram_lane;
+    assign read_sram_lane = read_sram_addr[2:0];
+    assign read_commit_last = read_pending && sram_write_ready &&
+                              (!read_wide || read_sram_lane==0 || second_word);
     logic wide_beat, last_byte;
     logic [3:0] beat_bytes;
     logic fault;
@@ -114,7 +118,10 @@ module dma_engine #(
     assign m_axi_arsize = wide_beat ? 3'd3 : 3'd0;
     assign m_axi_arburst = 2'b01;
     assign m_axi_arvalid = (state == RD_ADDR);
-    assign m_axi_rready = (state == RD_DATA) || (state == RD_DRAIN);
+    // The buffer is free now or will be free on this very edge.
+    // READY depends on registered state and SRAM grant, not RVALID.
+    assign m_axi_rready = (state == RD_DATA && (!read_pending || read_commit_last)) ||
+                         (state == RD_DRAIN);
 
     assign m_axi_awaddr = current_ddr_addr;
     assign m_axi_awlen = 8'(requested_beats) - 8'd1;
@@ -135,24 +142,24 @@ module dma_engine #(
                         SRAM_ADDR_WIDTH'(state == WR_CAPTURE_SRAM && !last_byte);
         sram_wdata = '0;
         sram_wstrb = '0;
-        if (state == RD_WRITE_SRAM) begin
-            // Split unaligned SRAM addresses at the word boundary, even
-            // when the AXI beat is aligned. No extra byte is modified.
-            sram_addr_out = (current_sram_addr & ~SRAM_ADDR_WIDTH'(7)) +
+        if (read_pending) begin
+            // Keep data, mask and the buffered address stable until
+            // accepted. Next-beat address counters may already advance.
+            sram_addr_out = (read_sram_addr & ~SRAM_ADDR_WIDTH'(7)) +
                             (second_word ? SRAM_ADDR_WIDTH'(8) : SRAM_ADDR_WIDTH'(0));
-            if (!wide_beat) begin
-                sram_wdata = 64'(beat_buffer[8*lane+:8]) << (8*sram_lane);
-                sram_wstrb = 8'b1 << sram_lane;
+            if (!read_wide) begin
+                sram_wdata = 64'(beat_buffer[8*read_ddr_lane+:8]) << (8*read_sram_lane);
+                sram_wstrb = 8'b1 << read_sram_lane;
             end else if (!second_word) begin
-                sram_wdata = beat_buffer << (8*sram_lane);
-                sram_wstrb = 8'hff << sram_lane;
+                sram_wdata = beat_buffer << (8*read_sram_lane);
+                sram_wstrb = 8'hff << read_sram_lane;
             end else begin
-                sram_wdata = beat_buffer >> (8*(8-int'(sram_lane)));
-                sram_wstrb = 8'hff >> (8-int'(sram_lane));
+                sram_wdata = beat_buffer >> (8*(8-int'(read_sram_lane)));
+                sram_wstrb = 8'hff >> (8-int'(read_sram_lane));
             end
         end
     end
-    assign sram_we = (state == RD_WRITE_SRAM);
+    assign sram_we = read_pending;
     assign sram_re = (state == WR_READ_SRAM) ||
                      (state == WR_CAPTURE_SRAM && !last_byte);
     assign busy = (state != IDLE);
@@ -165,21 +172,30 @@ module dma_engine #(
             bytes_remaining <= '0;
             current_sram_addr <= '0;
             current_ddr_addr <= '0;
-            write_direction <= 1'b0;
             beat_buffer <= '0;
             byte_index <= '0;
             second_word <= 1'b0;
+            read_pending <= 1'b0; read_wide <= 1'b0;
+            read_sram_addr <= '0; read_ddr_lane <= '0;
             burst_remaining <= '0;
             fault <= 1'b0;
         end else begin
+            // A GEMM write can stall either masked word. Retain a
+            // pending beat until the last word actually commits.
+            if (read_pending && sram_write_ready) begin
+                if (read_commit_last) begin
+                    read_pending <= 1'b0;
+                    second_word <= 1'b0;
+                end else second_word <= 1'b1;
+            end
             case (state)
                 IDLE: if (start) begin
                     bytes_remaining <= byte_count;
                     current_sram_addr <= sram_addr;
                     current_ddr_addr <= ddr_addr;
-                    write_direction <= direction;
                     byte_index <= '0;
                     second_word <= 1'b0;
+                    read_pending <= 1'b0;
                     burst_remaining <= '0;
                     beat_buffer <= '0;
                     fault <= 1'b0;
@@ -190,29 +206,37 @@ module dma_engine #(
                     burst_remaining <= requested_beats;
                     state <= RD_DATA;
                 end
-                RD_DATA: if (m_axi_rvalid) begin
+                RD_DATA: if (m_axi_rvalid && m_axi_rready) begin
                     if (m_axi_rresp != 2'b00 || (m_axi_rlast != (burst_remaining == 5'd1))) begin
-                        // Do not commit this beat. Drain an outstanding
-                        // response until its observed RLAST before exposing
-                        // fault/done; early RLAST already closed the burst.
+                        // RREADY ensures any older accepted beat commits
+                        // on this edge (or none is pending). Never buffer
+                        // the failing beat. Drain through observed RLAST.
                         fault <= 1'b1;
                         state <= m_axi_rlast ? DONE_STATE : RD_DRAIN;
                     end else begin
                         beat_buffer <= m_axi_rdata;
+                        read_sram_addr <= current_sram_addr;
+                        read_ddr_lane <= current_ddr_addr[2:0];
+                        read_wide <= wide_beat;
+                        read_pending <= 1'b1;
+                        second_word <= 1'b0;
                         burst_remaining <= burst_remaining - 5'd1;
-                        state <= RD_WRITE_SRAM;
+                        bytes_remaining <= bytes_remaining - 32'(beat_bytes);
+                        current_sram_addr <= current_sram_addr + SRAM_ADDR_WIDTH'(beat_bytes);
+                        current_ddr_addr <= current_ddr_addr + ADDR_WIDTH'(beat_bytes);
+                        // Do not accept R for a second burst before RLAST.
+                        // The next AR may launch while the last good beat
+                        // is still pending; the single buffer gates RREADY.
+                        if (bytes_remaining == 32'(beat_bytes)) state <= RD_WRITE_SRAM;
+                        else if (burst_remaining == 5'd1) state <= RD_ADDR;
                     end
                 end
                 // Discard remaining response beats without SRAM writes.
                 // As with other AXI waits, slave progress is required.
                 RD_DRAIN: if (m_axi_rvalid && m_axi_rlast) state <= DONE_STATE;
-                RD_WRITE_SRAM: if (sram_write_ready) begin
-                    // A GEMM result write may temporarily own port A.
-                    // Hold the entire buffered beat, lane and address
-                    // until the masked write actually commits.
-                    if (!wide_beat || sram_lane == 0 || second_word) state <= ADVANCE;
-                    else second_word <= 1'b1;
-                end
+                // The command is complete only after the final valid beat
+                // has committed every masked word, not merely RLAST.
+                RD_WRITE_SRAM: if (!read_pending || read_commit_last) state <= DONE_STATE;
                 // First request primes the synchronous read pipeline; each
                 // following edge captures one byte and may issue another.
                 WR_READ_SRAM: state <= WR_CAPTURE_SRAM;
@@ -247,8 +271,7 @@ module dma_engine #(
                     second_word <= 1'b0;
                     beat_buffer <= '0;
                     if (bytes_remaining == 32'(beat_bytes)) state <= DONE_STATE;
-                    else if (write_direction) state <= WR_READ_SRAM;
-                    else state <= burst_remaining != 0 ? RD_DATA : RD_ADDR;
+                    else state <= WR_READ_SRAM;
                 end
                 DONE_STATE: state <= IDLE;
                 default: state <= IDLE;

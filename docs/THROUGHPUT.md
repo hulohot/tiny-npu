@@ -164,3 +164,33 @@ with no structural problems and coarse operators 5,832 -> 5,861 (+0.5%).
 These are not physical area, power or timing results. Next consider
 pipelining the synchronous byte SRAM reads on stores and operand loads,
 then AXI multi-beat bursts if profiled traffic justifies the added complexity.
+
+## Pipeline DMA store SRAM reads
+
+The initial synchronous SRAM read primes the beat buffer. On each capture
+edge, the DMA issues the next read concurrently, except on the final byte;
+an eight-byte beat now needs nine edges instead of sixteen to gather data.
+The AXI protocol, single-beat transfer sizes and byte ordering are unchanged.
+The DMA regression monitors the actual SRAM read enable and address, checks
+the exact read address sequence, and requires consecutive reads within every
+full beat for all eight DDR offsets and mixed lengths.
+
+| Fixture | Wide DMA | Pipelined gather |
+|---|---:|---:|
+| Single synthetic block | 3,732 | 3,728 |
+| Two synthetic blocks | 8,116 | 8,116 |
+| Multihead | 8,108 | 8,096 |
+| Tiny shape | 9,608 | 9,608 |
+| Synthetic vocabulary head | 11,468 | 11,348 |
+| Real toy checkpoint, full vocabulary | 1,487,600 | 1,286,644 |
+
+The real workload drops another 13.5% (81.1% fewer than original,
+5.30x throughput at equal clock). GEMM stays at 624,051 cycles; DMA store
+decreases from 704,071 to 503,107, with DMA load 152,096 (eight cycles
+different due to the deterministic DDR stall phase). DDR transaction
+and byte totals unchanged. All 50,257 logits remain bit-identical and all
+98 intermediate tensors pass; original and converted RTL agree on cycles.
+The nine synthetic converted fixtures pass. Coarse operators increase
+5,861 -> 5,867 with synchronous SRAM retained and no structural issues.
+GEMM now accounts for 48.5% of total cycles; next profile and pipeline
+operand reads before choosing more complex AXI burst or dataflow changes.

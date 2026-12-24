@@ -99,6 +99,8 @@ int main(int argc, char** argv) {
         std::vector<Instruction> ops;
         std::vector<std::pair<uint16_t,uint8_t>> init, golden;
         std::vector<uint32_t> reads,writes;
+        std::vector<uint16_t> expected_sram_reads,sram_reads;
+        std::vector<unsigned> sram_read_cycles;
         std::vector<std::pair<uint32_t,unsigned>> read_beats,write_beats;
         unsigned ci=0;
         for(unsigned count:{0u,1u,7u,8u,9u,15u,16u,17u,31u,32u,37u}) {
@@ -118,6 +120,7 @@ int main(int argc, char** argv) {
                 wide.mem[src+i]=byte;
                 wide.mem[dst+i]=sentinel;
                 reads.push_back(src+i); writes.push_back(dst+i);
+                expected_sram_reads.push_back(local+i);
             }
             auto rb=beats_for(src,count),wb=beats_for(dst,count);
             read_beats.insert(read_beats.end(),rb.begin(),rb.end());
@@ -133,7 +136,17 @@ int main(int argc, char** argv) {
                 const auto& sram=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
                 bool ok=!wide.failed && (status(top)&4)==0 &&
                     wide.reads==reads && wide.writes==writes &&
-                    wide.read_beats==read_beats && wide.write_beats==write_beats;
+                    wide.read_beats==read_beats && wide.write_beats==write_beats &&
+                    sram_reads==expected_sram_reads && sram_read_cycles.size()==expected_sram_reads.size();
+                // A full-width beat must read its eight SRAM bytes on
+                // consecutive edges; each byte is requested exactly once.
+                size_t sample=0;
+                for(auto [addr,size]:write_beats) {
+                    (void)addr;
+                    for(unsigned j=1;j<size && sample+j<sram_read_cycles.size();++j)
+                        ok &= sram_read_cycles[sample+j]==sram_read_cycles[sample]+j;
+                    sample+=size;
+                }
                 for(auto [addr,value]:golden) ok &= sram[addr]==value;
                 for(size_t i=0;i<reads.size();++i) ok &= wide.mem[writes[i]]==wide.mem[reads[i]];
                 unsigned index=0;
@@ -144,10 +157,16 @@ int main(int argc, char** argv) {
                 }
                 if(!ok) std::cerr<<"FAIL: mixed-width DMA offset "<<offset<<'\n';
                 return ok;
-            },30000,[&](Vnpu_dma& top,unsigned cycle){wide.step(top,cycle);});
+            },30000,[&](Vnpu_dma& top,unsigned cycle){
+                wide.step(top,cycle);
+                if(top.rootp->npu_top__DOT__dma_rd_en) {
+                    sram_reads.push_back(top.rootp->npu_top__DOT__dma_rd_addr);
+                    sram_read_cycles.push_back(cycle);
+                }
+            });
         if(result) return result;
     }
-    std::cout<<"PASS: all DDR offsets, exact byte heads/tails and aligned full beats, SRAM guards and boundary crossings\n";
+    std::cout<<"PASS: all DDR offsets, exact byte heads/tails and aligned full beats, SRAM guards, consecutive SRAM reads and boundary crossings\n";
 
     // Wide response faults: a failed read beat must write no bytes from
     // that beat; a failed write beat may already be committed externally.

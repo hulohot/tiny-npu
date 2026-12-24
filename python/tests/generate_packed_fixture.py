@@ -125,7 +125,15 @@ def generate(path, spec):
     for name,t in layout["tensors"].items():
         raw=golden[name].tobytes()
         assert len(raw)==t["nbytes"]
-        lines.append(f'T {name} {t["sram"]} {raw.hex()}')
+        if not layout.get("reuse_workspace") or t["retained"]:
+            tag="T" if t.get("guarded",True) else "S"
+            lines.append(f'{tag} {name} {t["sram"]} {raw.hex()}')
+    for addr in layout.get("workspace_guards",[]):
+        lines.append(f"G {addr}")
+    for audit in layout.get("audit_layers",[]):
+        raw=golden[audit["tensor"]].tobytes()
+        assert len(raw)==audit["nbytes"]
+        lines.append(f'D {audit["tensor"]} {audit["ddr"]} {raw.hex()}')
     for addr,n in layout["loads"]:
         lines.append(f'R {addr} {n}')
     greedy=spec.get("lm_head",{}).get("greedy",False)
@@ -220,3 +228,28 @@ if __name__=="__main__":
     generate(args.out/"greedy_last",with_head)
     head.update(vocab=1,tile_rows=1,weights=[-128,-128])
     generate(args.out/"greedy_single",with_head)
+    # 64x128 layers formerly exceed the 64KiB SRAM address space after
+    # two blocks. Vary optional biases to exercise differing scope layouts.
+    deep=make_spec(8,64,128,8)
+    deep["ucode_base"]=0xe000
+    for i,b in enumerate(deep["blocks"]):
+        if i%2==0:
+            del b["bo"];del b["bf1"]
+    try:
+        compile_blocks(**deep)
+    except ValueError as exc:
+        assert "SRAM allocation exceeds" in str(exc)
+    else:
+        raise AssertionError("retained workspace unexpectedly fit")
+    deep.update(reuse_workspace=True,audit_layers=True)
+    generate(args.out/"reuse_deep",deep)
+    # Different head workspace overlaps previous layer scratch and
+    # independently checks both full logits and hardware argmax.
+    reuse_head=make_spec(3,8,12,3,2)
+    reuse_head.update(reuse_workspace=True,audit_layers=True,ucode_base=0xe000)
+    reuse_head["lm_head"]={"vocab":37,"tile_rows":19,"weights":pattern(37*8,7),
+                          "weight_scale":[7,10],"gamma":[16]*8,"beta":[0]*8}
+    generate(args.out/"reuse_logits",reuse_head)
+    reuse_head["lm_head"]["greedy"]=True
+    reuse_head["audit_layers"]=False
+    generate(args.out/"reuse_greedy",reuse_head)

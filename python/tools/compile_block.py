@@ -59,13 +59,19 @@ def _qbytes(values, count: int, name: str) -> bytes:
 
 
 def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
-                   blocks: list[dict], heads: int = 1, residual_frac: int = 4, lm_head: dict | None = None, ucode_base: int = UCODE_BASE) -> PackedProgram:
+                   blocks: list[dict], heads: int = 1, residual_frac: int = 4, lm_head: dict | None = None, ucode_base: int = UCODE_BASE,
+                   reuse_workspace: bool = False, audit_layers: bool = False) -> PackedProgram:
     """Compile one or more sequential pre-norm causal transformer blocks.
 
     Q4 matrix weights are row-major [input, output]; gamma/beta and optional
     projection biases are Q4. Head width must be 1,4,16,64 (exact shift for
-    1/sqrt(head_width)). All scratch tensors disjoint with sentinel guard bytes.
+    1/sqrt(head_width)). Default mode retains all tensors in distinct guarded
+    SRAM ranges. In reuse mode scratch is disjoint only within each scope;
+    the last residual is persistent, and audit_layers optionally snapshots
+    each layer output before its scratch is recycled.
     """
+    if type(reuse_workspace) is not bool or type(audit_layers) is not bool or (audit_layers and not reuse_workspace):
+        raise ValueError("audit_layers requires reuse_workspace; both must be booleans")
     if any(type(x) is not int for x in (tokens, hidden, ffn, heads)):
         raise ValueError("dimensions must be integers")
     if not 1 <= tokens <= 16 or not 1 <= hidden <= 64 or not 1 <= ffn <= 65535:
@@ -89,21 +95,28 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
     tensors = {}
     loads = []
     next_addr = 0x100
+    peak_end = next_addr
+    scope = "input"
+    audits = []
     logit_shift = 2*proj_frac-4 + (head_width.bit_length() - 1) // 2
 
     def allocate(name, shape, values=None, probability=False, weight_scale=None, frac=4):
-        nonlocal next_addr
+        nonlocal next_addr, peak_end
         count = math.prod(shape)
         addr = next_addr
         if not 0 < count <= 65535 or addr + count >= ucode_base:
             raise ValueError(f"{name}: SRAM allocation exceeds workspace")
         next_addr = (addr + count + 2 + 15) & ~15
+        peak_end = max(peak_end, addr + count + 1)
         sram[addr - 1:addr + count + 1] = bytes([GUARD]) * (count + 2)
         record = {"sram": addr, "shape": list(shape), "nbytes": count,
                   "scale": "1/127" if probability else f"1/{2**frac}"}
         if weight_scale is not None:
             record["scale"] = f"{weight_scale[0]}/2^{weight_scale[1]}"
             record["requant"] = list(weight_scale)
+        if reuse_workspace:
+            record["scope"] = scope
+            record["retained"] = False
         tensors[name] = record
         if values is not None:
             payload = _qbytes(values, count, name)
@@ -121,14 +134,27 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
                                         m, n, k, (multiplier << 8) | shift))
         return out
 
-    def add(name, a, b, width, frac=4):
-        out = allocate(name, (tokens, width),frac=frac)
+    def add(name, a, b, width, frac=4, dst=None):
+        if dst is None:
+            out = allocate(name, (tokens, width),frac=frac)
+        else:
+            # The persistent residual is dead after residual1; both ADD
+            # sources reside in distinct scratch ranges, so overwrite it.
+            out = dst
+            tensors[name] = {"sram": dst, "shape": [tokens,width],
+                             "nbytes": tokens*width, "scale": f"1/{2**frac}",
+                             "scope": scope, "retained": False, "persistent": True}
         instructions.append(Instruction(OP_ADD, dst=out, src0=a, src1=b, n=tokens*width))
         return out
 
     x = allocate("input", (tokens, hidden), input_codes,frac=residual_frac)
+    state_addr = x
+    scratch_base = next_addr
     for index, block in enumerate(blocks):
         pre = f"block{index}."
+        if reuse_workspace:
+            next_addr = scratch_base
+            scope = pre[:-1]
         scales = block.get("weight_scales", {})
         if not isinstance(scales, dict) or set(scales) - {"wq","wk","wv","wo","w1","w2"}:
             raise ValueError(f"{pre}weight_scales: unknown matrix")
@@ -206,7 +232,17 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         gelu = allocate(pre+"gelu", (tokens, ffn),frac=proj_frac)
         instructions.append(Instruction(OP_GELU, int(proj_frac==10), dst=gelu, src0=expand, n=tokens*ffn))
         contract = project("contract", gelu, "w2", "bf2", ffn, hidden,proj_frac,residual_frac)
-        x = add(pre+"output", residual, contract, hidden,residual_frac)
+        x = add(pre+"output", residual, contract, hidden,residual_frac,
+                dst=state_addr if reuse_workspace else None)
+        if audit_layers:
+            # Optional exact layer snapshots, isolated from model weights
+            # and final output by DDR guards. No audit traffic in normal mode.
+            n=tokens*hidden
+            ddr.append(GUARD)
+            ext=DDR_BASE+len(ddr)
+            ddr.extend(bytes([GUARD])*(n+1))
+            instructions.append(Instruction(OP_STORE,dst=ext&65535,src0=x,m=n,imm=ext>>16))
+            audits.append({"tensor":pre+"output","ddr":ext,"nbytes":n})
 
     output_count=tokens*hidden
     head_layout=None
@@ -217,6 +253,9 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         instructions.append(Instruction(OP_STORE,dst=external_out&65535,src0=x,
                                         m=output_count,imm=external_out>>16))
     else:
+        if reuse_workspace:
+            next_addr = scratch_base
+            scope = "final"
         rows=lm_head.get("vocab")
         tile=lm_head.get("tile_rows",8192)
         scale=lm_head.get("weight_scale")
@@ -267,6 +306,20 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         head_layout={"vocab":rows,"tile_rows":tile,"weight_ddr":weight_ddr,"weight_scale":list(scale),
                      "output_dtype":"uint32_le" if greedy else "int32_le","greedy":greedy,"logit_scale":f"{scale[0]}/2^{scale[1]+4}"}
         x=logits
+    if reuse_workspace:
+        final_block=f"block{len(blocks)-1}"
+        # Only final scope and final persistent residual are live at END.
+        # Earlier scope addresses remain historical layout metadata.
+        for name, record in tensors.items():
+            record["retained"] = record["scope"] == scope or name == final_block+".output"
+            # Per-tensor guard bytes in recycled scratch might have been
+            # valid payload of an earlier scope; only permanent and outer
+            # arena guards are invariant across all scopes.
+            record["guarded"] = bool(record.get("persistent",False))
+        # scratch data begins after the persistent input guard; the
+        # outermost boundary can never be a payload byte in any scope.
+        sram[scratch_base-1]=GUARD
+        sram[peak_end-1]=GUARD
     instructions.append(Instruction(OP_END))
     program = b"".join(i.pack() for i in instructions)
     if ucode_base + len(program) > len(sram):
@@ -279,6 +332,10 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         "output_ddr": external_out, "output_sram": x, "output_nbytes": output_count,
         **({"lm_head":head_layout} if head_layout is not None else {}),
         "loads": loads, "tensors": tensors,
+        **({"reuse_workspace": True, "scratch_base": scratch_base,
+            "workspace_peak_end": peak_end, "state_sram": state_addr,
+            "audit_layers": audits, "workspace_guards": [scratch_base-1,peak_end-1]}
+           if reuse_workspace else {}),
     })
 
 

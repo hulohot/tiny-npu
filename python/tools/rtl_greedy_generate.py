@@ -59,14 +59,14 @@ def greedy_loop(initial, steps, vocab, eos, execute, context_limit=16, hardware=
 
 
 def generate(checkpoint: Path, simulator: Path, outdir: Path, prompt_tokens: list[int],
-             steps: int, residual_frac: int=11, ucode_base: int=0xE000, hardware: bool=False):
+             steps: int, residual_frac: int=11, ucode_base: int=0xE000, hardware: bool=False, reuse_workspace: bool=False):
     checkpoint=checkpoint.resolve(strict=True)
     simulator=simulator.resolve(strict=True)
     outdir=outdir.resolve()
     outdir.mkdir(parents=True,exist_ok=False)
     def execute(prefix, i):
         directory=outdir/f"step_{i:03d}"
-        report=compile_checkpoint(checkpoint,directory,list(prefix),residual_frac,True,ucode_base,hardware)
+        report=compile_checkpoint(checkpoint,directory,list(prefix),residual_frac,True,ucode_base,hardware,reuse_workspace)
         actual_logits=directory/("actual_token.bin" if hardware else "actual_logits.bin")
         if actual_logits.exists():
             raise RuntimeError("Refusing stale RTL output")
@@ -105,9 +105,10 @@ def main():
     parser.add_argument("--steps",type=int,default=3)
     parser.add_argument("--residual-frac",type=int,choices=[4,10,11],default=11)
     parser.add_argument("--hardware",action="store_true",help="Use on-chip token selection")
+    parser.add_argument("--reuse-workspace",action="store_true")
     parser.add_argument("--ucode-base",type=lambda v:int(v,0),default=0xE000)
     args=parser.parse_args()
-    generate(args.checkpoint,args.simulator,args.outdir,args.tokens,args.steps,args.residual_frac,args.ucode_base,args.hardware)
+    generate(args.checkpoint,args.simulator,args.outdir,args.tokens,args.steps,args.residual_frac,args.ucode_base,args.hardware,args.reuse_workspace)
 
 if __name__=="__main__":
     main()

@@ -358,6 +358,9 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         greedy=lm_head.get("greedy",False)
         if type(greedy) is not bool or (greedy and rows>65536):
             raise ValueError("greedy head requires a boolean mode and at most 65536 tokens")
+        prefetch=lm_head.get("prefetch",False)
+        if type(prefetch) is not bool or (prefetch and not greedy):
+            raise ValueError("Vocabulary prefetch requires boolean flag and greedy head")
         weights=_qbytes(lm_head.get("weights"),rows*hidden,"lm_head.weights")
         tile=min(tile,rows)
         if tile*hidden>65535:
@@ -369,6 +372,9 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         normed=allocate("final.norm",(1,hidden))
         instructions.append(Instruction(OP_LN,ln_format,dst=normed,src0=x+(tokens-1)*hidden,src1=g,m=1,n=hidden,imm=b))
         w=allocate("final.weight_scratch",(tile,hidden),weight_scale=scale)
+        slots=[w]
+        if prefetch and rows>tile:
+            slots.append(allocate("final.weight_scratch_alt",(min(tile,rows-tile),hidden),weight_scale=scale))
         name="final.token" if greedy else "final.logit_scratch"
         logits=allocate(name,(4,) if greedy else (tile,4))
         tensors[name]["dtype"]="uint32_le" if greedy else "int32_le"
@@ -380,23 +386,34 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         external_out=DDR_BASE+len(ddr)
         output_count=4 if greedy else rows*4
         ddr.extend(bytes([GUARD])*(output_count+1))
-        for start in range(0,rows,tile):
+        def load_vocab(start, slot, early=False):
             n=min(tile,rows-start)
             wa=weight_ddr+start*hidden
-            oa=external_out+start*4
-            instructions.append(Instruction(OP_LOAD,dst=w,src0=wa&65535,m=n*hidden,imm=wa>>16))
+            instructions.append(Instruction(OP_LOAD,int(early),dst=slot,src0=wa&65535,m=n*hidden,imm=wa>>16))
             loads.append([wa,n*hidden])
-            # B is physically vocab×hidden; transpose, no requantization.
+
+        for start in range(0,rows,tile):
+            n=min(tile,rows-start)
+            slot=slots[(start//tile)%len(slots)]
+            oa=external_out+start*4
+            # First load is blocking; each preceding GEMM supplies the
+            # next buffered tile through its opt-in following LOAD.
+            if not prefetch or start==0:
+                load_vocab(start,slot)
             if greedy:
-                flags=1|8|(16 if start==0 else 0)|(32 if start+n==rows else 0)
-                instructions.append(Instruction(OP_GEMM,flags,logits,normed,w,1,n,hidden,start))
+                more=start+n<rows
+                flags=1|8|(16 if start==0 else 0)|(0 if more else 32)|(64 if prefetch and more else 0)
+                instructions.append(Instruction(OP_GEMM,flags,logits,normed,slot,1,n,hidden,start))
+                if prefetch and more:
+                    load_vocab(start+n,slots[((start//tile)+1)%len(slots)],True)
             else:
-                instructions.append(Instruction(OP_GEMM,1,logits,normed,w,1,n,hidden))
+                instructions.append(Instruction(OP_GEMM,1,logits,normed,slot,1,n,hidden))
                 instructions.append(Instruction(OP_STORE,dst=oa&65535,src0=logits,m=n*4,imm=oa>>16))
         if greedy:
             instructions.append(Instruction(OP_STORE,dst=external_out&65535,src0=logits,m=4,imm=external_out>>16))
         head_layout={"vocab":rows,"tile_rows":tile,"weight_ddr":weight_ddr,"weight_scale":list(scale),
                      "output_dtype":"uint32_le" if greedy else "int32_le","greedy":greedy,"logit_scale":f"{scale[0]}/2^{scale[1]+4}"}
+        if prefetch:head_layout["prefetch"]=True
         x=logits
     if reuse_workspace:
         final_block=f"block{len(blocks)-1}"

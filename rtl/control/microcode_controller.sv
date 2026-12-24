@@ -1,6 +1,6 @@
 // Microcode Controller
 // Fetches 128-bit instructions from SRAM and dispatches to engines
-// Serial dispatch while shared-memory clients lack request/grant handshakes
+// Serial by default; explicit disjoint GEMM + DMA LOAD prefetch pair
 
 `timescale 1ns/1ps
 
@@ -180,13 +180,54 @@ module microcode_controller #(
         endcase
     end
     
-    // Until SRAM clients have request/grant handshakes, serialize dispatch.
-    // This also preserves RAW dependencies between consecutive instructions.
-    logic dispatch_ready;
-    // scoreboard_set is the registered start pulse; the engine will not
-    // assert busy until the subsequent edge. Include it to prevent a
-    // fetch from stealing port B during this launch window.
-    assign dispatch_ready = !fault && all_engines_idle && (scoreboard == '0) && (scoreboard_set == '0);
+    // Explicit opt-in: GEMM flag bit 6 permits fetching its next
+    // instruction before completion. A following DMA LOAD with flag bit
+    // 0 may issue early only when all SRAM regions are disjoint at WORD
+    // granularity (including microcode). Every other engine stays serial.
+    // The scoreboard includes registered starts, not just busy, so no
+    // launch-window fetch or completion race is introduced.
+    logic gemm_prefetch_enabled;
+    logic serial_ready, lone_gemm, fetch_ready, dispatch_ready;
+    logic [33:0] a_bytes,b_bytes,c_bytes,code_bytes,load_bytes;
+    logic valid_gemm_ranges, can_fetch_early, can_prefetch;
+
+    function automatic logic in_sram(input logic [15:0] addr, input logic [33:0] count);
+        in_sram = 34'(addr)+count <= 34'd65536;
+    endfunction
+    function automatic logic disjoint_words(
+        input logic [15:0] a, input logic [33:0] an,
+        input logic [15:0] b, input logic [33:0] bn
+    );
+        // Compare half-open word intervals. A physical word read/write
+        // collision is forbidden even when the byte lanes do not overlap.
+        disjoint_words = an==0 || bn==0 ||
+            ((34'(a)+an+34'd7)>>3) <= (34'(b)>>3) ||
+            ((34'(b)+bn+34'd7)>>3) <= (34'(a)>>3);
+    endfunction
+
+    assign a_bytes = 34'(gemm_dim_m)*34'(gemm_dim_k);
+    assign b_bytes = 34'(gemm_dim_n)*34'(gemm_dim_k);
+    assign c_bytes = (gemm_select[0] && gemm_dim_m==1 && !gemm_requant && !gemm_accumulate)
+                     ? 34'd4 : (34'(gemm_dim_m)*34'(gemm_dim_n) << (gemm_requant ? 0 : 2));
+    assign code_bytes = 34'(ucode_end)<<4;
+    assign load_bytes = 34'(current_instr.m);
+    assign valid_gemm_ranges = in_sram(gemm_src_a,a_bytes) && in_sram(gemm_src_b,b_bytes) &&
+                               in_sram(gemm_dst,c_bytes) && in_sram(16'(base_latched),code_bytes);
+    assign serial_ready = !fault && all_engines_idle && scoreboard=='0 && scoreboard_set=='0;
+    assign lone_gemm = !fault && gemm_busy && !dma_busy && !softmax_busy &&
+                       !layernorm_busy && !gelu_busy && !vec_busy &&
+                       scoreboard==6'b000001 && scoreboard_set=='0;
+    assign can_fetch_early = lone_gemm && gemm_prefetch_enabled && valid_gemm_ranges &&
+                             disjoint_words(gemm_dst,c_bytes,16'(base_latched),code_bytes);
+    assign can_prefetch = can_fetch_early && current_instr.opcode==OPCODE_DMA_LOAD &&
+                          current_instr.flags[0] && load_bytes!=0 &&
+                          in_sram(current_instr.dst,load_bytes) &&
+                          disjoint_words(current_instr.dst,load_bytes,gemm_src_a,a_bytes) &&
+                          disjoint_words(current_instr.dst,load_bytes,gemm_src_b,b_bytes) &&
+                          disjoint_words(current_instr.dst,load_bytes,gemm_dst,c_bytes) &&
+                          disjoint_words(current_instr.dst,load_bytes,16'(base_latched),code_bytes);
+    assign fetch_ready = serial_ready || can_fetch_early;
+    assign dispatch_ready = serial_ready || can_prefetch;
 
     // Scoreboard logic
     always_ff @(posedge clk or negedge rst_n) begin
@@ -207,6 +248,7 @@ module microcode_controller #(
             base_latched <= '0;
             current_instr <= '0;
             instr_valid <= 1'b0;
+            gemm_prefetch_enabled <= 1'b0;
             scoreboard_set <= '0;
             gemm_start <= 1'b0;
             softmax_start <= 1'b0;
@@ -249,6 +291,7 @@ module microcode_controller #(
                 IDLE: begin
                     pc <= '0;
                     instr_valid <= 1'b0;
+                    gemm_prefetch_enabled <= 1'b0;
                     if (start) begin
                         ucode_end <= ucode_length;
                         base_latched <= ucode_base_addr;
@@ -257,7 +300,7 @@ module microcode_controller #(
                 
                 FETCH: begin
                     // pc counts 128-bit instructions; SRAM addresses bytes.
-                    if (dispatch_ready && pc < ucode_end) begin
+                    if (fetch_ready && pc < ucode_end) begin
                         sram_rd_addr <= base_latched + (ADDR_WIDTH'(pc) << 4);
                         sram_rd_en <= 1'b1;
                     end else begin
@@ -274,6 +317,9 @@ module microcode_controller #(
                 
                 DISPATCH: begin
                     if (instr_valid && !fault) begin
+                        // A window permits only the immediate next op.
+                        // A dependent/ordinary op waits for both engines.
+                        gemm_prefetch_enabled <= 1'b0;
                         case (current_instr.opcode)
                             OPCODE_NOP: begin
                                 pc <= pc + 1;
@@ -283,6 +329,7 @@ module microcode_controller #(
                             OPCODE_GEMM: begin
                                 if (dispatch_ready) begin
                                     gemm_start <= 1'b1;
+                                    gemm_prefetch_enabled <= current_instr.flags[6];
                                     gemm_dim_m <= current_instr.m;
                                     gemm_dim_k <= current_instr.k;
                                     gemm_dim_n <= current_instr.n;
@@ -432,8 +479,8 @@ module microcode_controller #(
         case (state)
             IDLE: if (start) next_state = FETCH;
             FETCH: begin
-                if (pc < ucode_end && dispatch_ready) next_state = DECODE;
-                else if (pc >= ucode_end && all_engines_idle) next_state = DONE_STATE;
+                if (pc < ucode_end && fetch_ready) next_state = DECODE;
+                else if (pc >= ucode_end && serial_ready) next_state = DONE_STATE;
             end
             DECODE: if (sram_rd_valid) next_state = DISPATCH;
             DISPATCH: begin

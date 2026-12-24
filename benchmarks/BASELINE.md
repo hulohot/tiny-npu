@@ -18,7 +18,7 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 - `test_gpt2_block`: `dea8e5f8c9f47f7764ffe1baba3226e5510b31de7ae497b1f49e274f74ef0d4b`
 - `test_microcode_controller`: `bd127a9375827f477be43c08a787c8963b4acb8697172c6d3708f687877d10fe`
 - `test_npu_vector`: `9cdd52af658922ad6500ccd2ab2986ffdc694a955a01c18983b040af1131d508`
-- `test_npu_dma`: `7244b700e6afa849d2da530852b35e7d061031b6944cc6e5cf18b35778d8caf9`
+- `test_npu_dma`: `d8ad06c32be753014155aa4c3d9d8d937cf1b7007e5d9c053fbc99ca49c4e93c`
 - `test_npu_gemm`: `b8f82e554e928636a57fcc4fc063142e6720884afef506f1c69174fb0469d222`
 
 - `test_npu_gelu`: `22fdf61df74ee0fed1a1b1e184fcf42aa79ac2992e3e92c304e55f6ec1f615dc`
@@ -29,7 +29,7 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 
 - `test_npu_transformer`: `3a604e1c4d1e501027ebf282b9f480f3bb49fe83f058e3be5c57155d6498eee2`
 
-- `test_npu_packed`: `d98d7e2be8899a43b4e42af6be7997fe6d4c07474425f07b81b9b0eceda0d391`
+- `test_npu_packed`: `891a31660beecf5539ea69bf1c515780d4924f638b7f990989670511798d5c4a`
 
 The instruction fetch now serializes sixteen synchronous SRAM bytes and waits for engine completion before each fetch. Cycle counts in top-level test output change intentionally; the controller and DMA tests also add response-delay, launch-window, and DMA-written instruction regressions. Numerical golden checks are unchanged and all deterministic hashes are stable across repeated runs. Isolated SRAM and controller Yosys checks pass, not full-chip mapped synthesis.
 
@@ -66,5 +66,7 @@ COPY2D adds a direct strided-copy regression and two batched-head packed fixture
 Masked 64-bit SRAM writes accelerate DDR loads; DMA, transformer and packed profile hashes change intentionally while the other hashes and independent numerical checks remain unchanged.
 
 Word-wide GEMM operand reads and direct array column loading accelerate both conventional and transposed matrices. Array tests cover both load orientations and the GEMM test checks exact chunk addresses and independently unaligned operands. Changed cycle/profile and expanded test output hashes are intentional; numerical goldens remain bit-exact.
+
+The opt-in GEMM/LOAD prefetch path adds directed numerical, range-hazard, write-contention, fault, self-modifying-code, END and length-exhaustion checks and two packed vocabulary fixtures. Only the expanded DMA and packed regression logs change; serial regressions retain their previous hashes.
 
 If outputs change, update this file in the same PR and explain why.

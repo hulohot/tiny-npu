@@ -6,8 +6,9 @@
 #include <vector>
 
 // Simulation-only profiling: no new RTL counters or synthesized logic.
-// Engines are serialized today, so each measured edge belongs to one
-// active engine, instruction fetch, or remaining control overhead.
+// Track engine/fetch cycles plus the explicitly permitted overlap.
+// Every edge belongs to one active domain, an allowed two-domain overlap,
+// or remaining control overhead.
 // Count launch pulses separately from busy cycles.
 struct PackedProfile {
     enum Engine { GEMM, SOFTMAX, LAYERNORM, GELU, VECTOR, DMA_LOAD, DMA_STORE, NUM_ENGINES };
@@ -16,6 +17,7 @@ struct PackedProfile {
     };
     std::array<uint64_t, NUM_ENGINES> busy{}, starts{};
     uint64_t total=0, fetch=0, fetch_requests=0, control=0, overlap=0;
+    uint64_t gemm_dma_overlap=0,gemm_fetch_overlap=0,unexpected_overlap=0;
     uint64_t read_bytes=0, write_bytes=0, ar=0, aw=0, r=0, w=0, b=0, expected_r=0, rlast=0, expected_w=0, wlast=0;
     // Cycles blocked at each channel (includes memory response latency).
     std::array<uint64_t, 5> waits{};
@@ -53,6 +55,9 @@ struct PackedProfile {
         fetch_requests+=root.npu_top__DOT__ucode_rd_en;
         n+=fetching;
         overlap+=n>1;
+        gemm_dma_overlap+=active[GEMM] && active[DMA_LOAD];
+        gemm_fetch_overlap+=active[GEMM] && fetching;
+        unexpected_overlap+=n>1 && !(n==2 && active[GEMM] && (active[DMA_LOAD]||fetching));
         control+=n==0;
         ++total;
         if(top.m_axi_arvalid && top.m_axi_arready) {
@@ -91,7 +96,7 @@ struct PackedProfile {
         }
         uint64_t sum=fetch+control;
         for(auto cycles:busy) sum+=cycles;
-        return total==measured && sum==total && !overlap &&
+        return total==measured && sum==total+overlap && !unexpected_overlap && overlap==gemm_dma_overlap+gemm_fetch_overlap &&
             fetch_requests==program.size()/16 && starts==expected &&
             read_bytes==expected_reads && write_bytes==expected_writes &&
             expected_r==r && ar==rlast && aw==b && expected_w==w && aw==wlast;
@@ -100,6 +105,8 @@ struct PackedProfile {
     void print() const {
         std::cout<<"PROFILE total="<<total<<" fetch="<<fetch<<" control="<<control
                  <<" fetch_requests="<<fetch_requests<<" overlap="<<overlap<<'\n';
+        if(overlap)std::cout<<"PROFILE overlap gemm_dma="<<gemm_dma_overlap
+                            <<" gemm_fetch="<<gemm_fetch_overlap<<" unexpected="<<unexpected_overlap<<'\n';
         for(unsigned i=0;i<NUM_ENGINES;++i)
             std::cout<<"PROFILE "<<names[i]<<" cycles="<<busy[i]<<" launches="<<starts[i]<<'\n';
         std::cout<<"PROFILE AXI read_bytes="<<read_bytes<<" write_bytes="<<write_bytes

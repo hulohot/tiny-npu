@@ -148,6 +148,40 @@ class GreedyTest(unittest.TestCase):
             compile_blocks(**s,reuse_workspace=True,compact_workspace=True,ucode_base=0xa800)
         p=compile_blocks(**s,reuse_workspace=True,compact_workspace=True,strided_heads=True,ucode_base=0xa800)
         self.assertLess(p.manifest["workspace_peak_end"],0xa800)
+    def test_prefetch_vocab_schedule(self):
+        import struct
+        from python.tests.generate_packed_fixture import pattern
+        spec=make_spec(2,8,12,2,2)
+        spec.update(reuse_workspace=True,compact_workspace=True,strided_heads=True,ucode_base=0xe000)
+        head=dict(vocab=37,tile_rows=16,weights=pattern(37*8,7),weight_scale=[7,10],
+                  gamma=[16]*8,beta=[0]*8,greedy=True)
+        spec["lm_head"]=head
+        serial=compile_blocks(**spec)
+        head["prefetch"]=True
+        early=compile_blocks(**spec)
+        self.assertEqual(serial.ddr,early.ddr)
+        self.assertEqual(serial.manifest["loads"],early.manifest["loads"])
+        self.assertEqual(len(serial.program),len(early.program))
+        a=early.manifest["tensors"]["final.weight_scratch"]
+        b=early.manifest["tensors"]["final.weight_scratch_alt"]
+        self.assertLessEqual((a["sram"]+a["nbytes"]+7)//8,b["sram"]//8)
+        ins=list(struct.iter_unpack("<BB7H",early.program))
+        overlap=[i for i,x in enumerate(ins) if x[0]==3 and x[1]&64]
+        self.assertEqual(len(overlap),2)
+        for j,i in enumerate(overlap):
+            self.assertEqual(ins[i+1][0:2],(1,1))
+            self.assertEqual(ins[i][4],(a if j==0 else b)["sram"])
+            self.assertEqual(ins[i+1][2],(b if j==0 else a)["sram"])
+        # A single tile does not emit meaningless overlap or allocate
+        # a second slot. Non-greedy/invalid flag rejected.
+        head.update(vocab=1,weights=pattern(8,7))
+        one=compile_blocks(**spec)
+        self.assertNotIn("final.weight_scratch_alt",one.manifest["tensors"])
+        self.assertFalse(any(x[0]==3 and x[1]&64 for x in struct.iter_unpack("<BB7H",one.program)))
+        head["greedy"]=False
+        with self.assertRaises(ValueError):compile_blocks(**spec)
+        head.update(greedy=True,prefetch=1)
+        with self.assertRaises(ValueError):compile_blocks(**spec)
     def test_trained_generation_validation(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory

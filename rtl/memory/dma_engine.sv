@@ -62,6 +62,7 @@ module dma_engine #(
     output logic [63:0]                sram_wdata,
     output logic [7:0]                 sram_wstrb,
     output logic                       sram_we,
+    input  logic                       sram_write_ready,
     output logic                       sram_re,
     input  logic [DATA_WIDTH-1:0]      sram_rdata
 );
@@ -205,7 +206,10 @@ module dma_engine #(
                 // Discard remaining response beats without SRAM writes.
                 // As with other AXI waits, slave progress is required.
                 RD_DRAIN: if (m_axi_rvalid && m_axi_rlast) state <= DONE_STATE;
-                RD_WRITE_SRAM: begin
+                RD_WRITE_SRAM: if (sram_write_ready) begin
+                    // A GEMM result write may temporarily own port A.
+                    // Hold the entire buffered beat, lane and address
+                    // until the masked write actually commits.
                     if (!wide_beat || sram_lane == 0 || second_word) state <= ADVANCE;
                     else second_word <= 1'b1;
                 end

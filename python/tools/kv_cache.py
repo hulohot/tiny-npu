@@ -24,7 +24,7 @@ def parse_cache(raw, layers, tokens, hidden):
              for j,key in enumerate(("K","V"))} for i in range(layers)]
 
 
-def prepare_cached_fixture(path, full_spec, cache):
+def prepare_cached_fixture(path, full_spec, cache, require_overlap=False):
     """Full-prefix spec supplies independent golden checks only.
 
     Input is sliced to the new row at the correct absolute position.
@@ -84,6 +84,7 @@ def prepare_cached_fixture(path, full_spec, cache):
     else:
         lines.append(f'O {(out[-1:] if past else out).tobytes().hex()}')
     packed.write(path)
+    if require_overlap:lines.append("P 1")
     (path/"checks.txt").write_text("\n".join(lines)+"\n")
     return layout
 

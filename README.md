@@ -193,6 +193,15 @@ limit. The simulator reloads DDR and exports the complete cache on each
 launch; direct append-only DDR residency, model-weight residency and
 production-quality throughput remain future work.
 
+Add `--prefetch-vocab` to the trained greedy generation command to use
+two disjoint SRAM vocabulary buffers and overlap the next DDR load with
+the current GEMM. The trained model uses 256-row tiles to keep both
+buffers and the larger microcode program within 64 KiB. The flag is
+optional; ordinary programs retain serial dispatch. Hardware checks
+word-level address hazards and falls back to serial execution when a
+prefetch is unsafe. The driver requires measured overlap and the same
+fixed-point verification before accepting a generated token.
+
 ## What is roadmap (not yet production-complete)
 
 - Full end-to-end LLM inference fidelity/performance

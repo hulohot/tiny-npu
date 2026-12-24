@@ -141,10 +141,12 @@ The following table describes the target ISA. The current engine implementations
 | 3 | SELECT_TOKEN | Reduce raw single-row INT32 scores instead of storing logits |
 | 4 | SELECT_FIRST | Reset reduction validity at the first vocabulary tile |
 | 5 | SELECT_LAST | Write the winning unsigned 32-bit token ID to dst |
+| 6 | ALLOW_PREFETCH | Allow fetch of the immediate next instruction during this GEMM, subject to code-range safety |
 
 Token selection uses GEMM with M=1, N>0, bits 1 and 2 clear, and imm
 equal to the vocabulary tile's starting token index (0..65535).
-The reduction persists across serialized DMA/GEMM instructions. First
+The reduction persists across DMA/GEMM instructions, including an optional
+independent prefetch of the next vocabulary tile. First
 and last may both be set for a single tile. Selection compares signed
 INT32 accumulated scores and breaks ties by smallest global token ID;
 no probability normalization is required for greedy argmax. Only the
@@ -400,11 +402,25 @@ partial overlap (exact in-place addressing is permitted for legacy vector operat
 COPY2D uses disjoint rectangles as described above; remaining target vector
 opcodes are not implemented by this adapter.
 
-The controller serializes accelerator dispatch until all engines and their
-scoreboard entries are idle. This is a functional baseline preventing
-overlapping requests on the unacknowledged shared SRAM ports and preserving
-read-after-write dependencies. Overlapping execution is deferred until
-request/grant arbitration and dependency tracking are implemented.
+The controller serializes dispatch by default, except an explicit GEMM
+ALLOW_PREFETCH (flag bit 6) followed immediately by DMA_LOAD with
+PREFETCH (flag bit 0). The controller permits the load to overlap only
+the lone active GEMM, after checking nonwrapping byte ranges within
+SRAM0 and disjoint **aligned word** intervals for its destination,
+GEMM A/B/C, and the latched microcode range. GEMM C must also be
+disjoint from microcode before any early instruction fetch. Unsafe or
+unflagged loads wait for serial dispatch. The next operation waits
+for both engines; DMA STORE and every other compute engine stay serial.
+
+Port B gives GEMM read requests priority; instruction fetch holds its
+READ state until granted, and then captures the synchronous result.
+Port A gives GEMM writes priority over DMA LOAD commits; DMA retains
+its buffered beat, address, and mask until the write is accepted.
+The program stops issuing on DMA fault and drains both outstanding
+engines before done. Already-launched GEMM work may complete; no rollback.
+The compiler uses two disjoint vocabulary slots and only sets the paired
+flags for valid greedy tile pairs. There is no general out-of-order
+scheduler or arbitrary multi-engine overlap.
 
 ### 5.6 DMA Engine
 
@@ -433,7 +449,9 @@ Microcode fields (32-bit absolute DDR address, 16-bit SRAM address):
 | 0x01 | LOAD | dst | {imm, src0} | M bytes |
 | 0x02 | STORE | src0 | {imm, dst} | M bytes |
 
-Zero-length commands issue no memory traffic. Valid address ranges must
+DMA_LOAD flag bit 0 requests the bounded prefetch window described above;
+other LOADs and all STOREs are blocking. Zero-length commands issue no
+memory traffic. Valid address ranges must
 not wrap or overwrite live microcode. A non-OKAY AXI response or unexpected
 RLAST aborts the command and program. The DMA discards the invalid read beat
 and drains any remaining response through observed RLAST before signaling
@@ -779,16 +797,18 @@ by offline unit tests and relocated raw-image execution by Verilator.
 
 ### Instruction fetch through the SRAM byte interface
 
-The controller issues a 128-bit instruction request only when all
-engines are idle and the scoreboard (including the just-issued start
-pulse) is clear. SRAM0 port B reads sixteen consecutive bytes using
-the ordinary synchronous memory interface, capturing each one on
-the next cycle into a little-endian instruction register. A valid
-pulse releases decode; no hierarchical memory-array reference,
-asynchronous wide memory read, or speculative fetch remains. The
+The controller normally issues a 128-bit instruction request only when
+all engines are idle and the scoreboard (including the just-issued
+start pulse) is clear. ALLOW_PREFETCH permits one early request during
+the lone GEMM when its output cannot modify microcode. SRAM0 port B
+reads sixteen bytes through the synchronous byte interface, pausing for
+GEMM reads as needed, and captures each accepted byte on the next cycle.
+A valid pulse releases decode; no hierarchical memory-array reference
+or asynchronous wide memory read is used. The
 base is latched at program start. The byte assembly uses two cycles
-per byte (not throughput optimized); engine work completes before
-fetch, so a DMA-written future instruction is visible. END, length
+per byte when uncontended; DMA completion always precedes later
+fetch, and code-writing GEMM never permits an early fetch, so a
+DMA-written future instruction is visible. END, length
 bounds, response faults and variable memory response timing have
 directed regressions.
 

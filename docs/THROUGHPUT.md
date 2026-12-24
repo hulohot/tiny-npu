@@ -6,10 +6,13 @@ synthesized RTL. Count only the rising edges in the program execution loop,
 excluding reset and AXI-Lite setup. Engine busy includes its completion state;
 fetch covers the instruction read request through its valid response. All
 remaining edges (including dispatch/start latency) are controller overhead.
-The current serialized design must have zero overlapping engine/fetch cycles.
-The test reconciles this partition against the independent execution-loop
-cycle count, launch counts against raw opcodes, fetch requests against the
-instruction count, and DMA byte totals against expected reads and writes.
+Ordinary serial programs have zero overlap. The opt-in prefetch path
+allows GEMM plus DMA LOAD or GEMM plus a pending fetch, but never three
+active domains. The simulator checks that total busy + fetch + control
+equals measured cycles plus the counted overlap cycles; it rejects any
+unexpected overlapped domain. Launch counts are reconciled against raw
+opcodes, fetch requests against instruction count, and DMA byte totals
+against expected reads and writes.
 
 AXI counts are actual handshakes. Waits count cycles where an address/data
 valid is held without ready, or a read/write response is awaited without valid.
@@ -654,3 +657,50 @@ array column-load logic). This is not a mapped area or clock rate.
 After the change, context-15 execution spends roughly half its cycles
 in DDR loads and 45% in GEMM. Further overlap, bandwidth and arithmetic
 utilization improvements should be evaluated against the same fixtures.
+
+## Trained cached decoding: double-buffered vocabulary prefetch
+
+The greedy head uses two disjoint 256-row weight buffers (16 KiB each)
+in SRAM0, keeping the original 64 KiB capacity. The compiler issues the
+next flagged DDR LOAD after the current flagged GEMM; the controller checks
+nonwrapping word-granularity operand, destination, and code ranges and
+overlaps only the safe pair. GEMM reads use port B; its result writes have
+priority on port A, and DMA holds its buffered beat until granted. The
+following operation joins both engines. Other workloads remain serial.
+
+For a like-for-like experiment, use the same trained TinyStories GPT-2
+checkpoint and actual previous RTL-generated K/V cache as above, identical
+DDR image, 256-row tile partition and independent golden checks. Toggle
+only prefetch and its associated SRAM buffer allocation/schedule.
+
+| Input context | Serial 256-row cycles | Prefetch 256-row cycles | GEMM+DMA overlap cycles |
+|---:|---:|---:|---:|
+| 9 | 3,785,912 | 2,287,812 | 1,490,465 |
+| 15 | 3,819,188 | 2,321,076 | 1,490,465 |
+
+Both runs have 1,616 instructions, the same GEMM cycles per context and
+the same AXI payload/transaction counts as their same-tile serial
+comparison. Both token and full cache bytes match exactly, as do all
+eight layer snapshots per decode. The profiler also observes 12,740
+overlapped GEMM/fetch cycles in each and zero unexpected overlap cycles.
+Compared to the prior production 512-row serialized tile at context 15
+(3,806,260 cycles), prefetch is about 1.64x faster at equal clock; compared
+to the original byte-wide baseline (9,908,916), the combined speedup is
+4.27x. The eight-token prefill also verifies at 2,613,788 cycles, with
+1,490,459 GEMM/DMA overlap cycles and exact prior-cache and token bytes.
+The converted sv2v RTL matches the original context-9 profile exactly.
+
+For the trained driver, use `--kv-cache --prefetch-vocab`. It verifies
+nonzero measured GEMM/DMA overlap and independent tensor/token checks
+before feeding actual results back into the next launch. The prefill
+peak workspace is 36,129 bytes; incremental vocabulary scratch peaks at
+33,381 bytes; the relocated program begins at 0x9800 and fits in SRAM.
+The target-independent synthesis smoke reports 7,402 coarse cells vs
+7,299 before prefetch, collected 8192×64 2R/1W synchronous masked SRAM,
+and no latch or blackbox cells. No mapped Fmax or physical area claim.
+
+The trained driver was also exercised end to end from the two-token
+prompt "Once upon": actual RTL selected tokens 257 and 640 (" a", " time")
+with 2,288,080 prefill and 2,254,380 incremental cycles, each with about
+1.49 million GEMM/DMA-overlap cycles. The second launch uses the first
+launch's actual exported cache and token.

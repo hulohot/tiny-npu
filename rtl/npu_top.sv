@@ -169,6 +169,11 @@ module npu_top #(
     logic [63:0] dma_wr_data;
     logic [7:0] dma_wr_strb /* verilator public_flat_rd */;
     logic dma_wr_en /* verilator public_flat_rd */;
+    logic dma_wr_request /* verilator public_flat_rd */;
+    logic dma_write_ready;
+    // GEMM never stalls; DMA holds a masked write until accepted.
+    assign dma_write_ready = !gemm_wr_en;
+    assign dma_wr_en = dma_wr_request && dma_write_ready;
     
     // Microcode
     logic [15:0] ucode_rd_addr;
@@ -434,7 +439,8 @@ module npu_top #(
         .sram_addr_out(dma_rd_addr), // Shared rd/wr port
         .sram_wdata(dma_wr_data),
         .sram_wstrb(dma_wr_strb),
-        .sram_we(dma_wr_en),
+        .sram_we(dma_wr_request),
+        .sram_write_ready(dma_write_ready),
         .sram_re(dma_rd_en),
         .sram_rdata(dma_rd_data)
     );

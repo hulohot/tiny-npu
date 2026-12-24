@@ -96,13 +96,16 @@ def reference(spec):
         output=(final.astype(np.int64)@mat.astype(np.int64).T).astype("<i4").ravel()
         tile=min(head.get("tile_rows",8192),head["vocab"])
         # Reused scratch retains the trailing previous tile on the final short tile.
-        w_scratch=np.full((tile,d),0xA5,dtype=np.uint8)
+        weight_scratch=[np.full((tile,d),0xA5,dtype=np.uint8)]
+        if head.get("prefetch",False) and len(mat)>tile:
+            weight_scratch.append(np.full((min(tile,len(mat)-tile),d),0xA5,dtype=np.uint8))
         l_scratch=np.full(tile*4,0xA5,dtype=np.uint8)
         for start in range(0,len(mat),tile):
             n=min(tile,len(mat)-start)
-            w_scratch[:n]=mat[start:start+n].view(np.uint8)
+            weight_scratch[(start//tile)%len(weight_scratch)][:n]=mat[start:start+n].view(np.uint8)
             l_scratch[:n*4]=output[start:start+n].view(np.uint8)
-        golden["final.weight_scratch"]=w_scratch
+        golden["final.weight_scratch"]=weight_scratch[0]
+        if len(weight_scratch)>1:golden["final.weight_scratch_alt"]=weight_scratch[1]
         if head.get("greedy",False):
             golden["final.token"]=np.asarray([np.argmax(output)],dtype="<u4")
         else:
@@ -111,7 +114,7 @@ def reference(spec):
     return golden,x
 
 
-def generate(path, spec):
+def generate(path, spec, require_overlap=False):
     packed=compile_blocks(**spec)
     packed.write(path)
     (path/"spec.json").write_text(json.dumps(spec,indent=2)+"\n")
@@ -145,6 +148,7 @@ def generate(path, spec):
         lines.append(f'O {out.tobytes().hex()}')
         if "lm_head" in spec:
             lines.append(f"L {int(np.argmax(out))}")
+    if require_overlap:lines.append("P 1")
     (path/"checks.txt").write_text("\n".join(lines)+"\n")
 
 
@@ -281,3 +285,20 @@ if __name__=="__main__":
     small=make_spec(3,8,12,2,2)
     small.update(strided_heads=True)
     generate(args.out/"strided_small",small)
+
+    # Same independent output/reference, but two disjoint vocabulary
+    # buffers are exercised through multiple overlapping launches.
+    overlap=make_spec(3,64,128,2,16)
+    overlap.update(reuse_workspace=True,compact_workspace=True,audit_layers=True,
+                   strided_heads=True,ucode_base=0xa000)
+    overlap["lm_head"]={"vocab":257,"tile_rows":96,"weights":pattern(257*64,9),
+                        "weight_scale":[7,10],"gamma":[16]*64,"beta":[0]*64,
+                        "greedy":True,"prefetch":True}
+    generate(args.out/"prefetch_vocab",overlap,require_overlap=True)
+    # Two-tile partial tail: the second slot is sized to the actual tail.
+    overlap["lm_head"].update(vocab=111,gamma=[0]*64,beta=[16]*64,
+                              weights=[-3]*(111*64))
+    # Winner lives in the final short alternate buffer; merely loading
+    # that tile without consuming it in GEMM cannot pass token checking.
+    overlap["lm_head"]["weights"][110*64:111*64]=[5]*64
+    generate(args.out/"prefetch_tail",overlap,require_overlap=True)

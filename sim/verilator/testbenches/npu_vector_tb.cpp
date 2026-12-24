@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
         {OP_END}
     };
 
-    return run_npu_program_test<Vnpu_vector>(
+    int legacy_status=run_npu_program_test<Vnpu_vector>(
         "vector", program, initial,
         [&](Vnpu_vector& top) {
             const auto& mem = top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
@@ -76,4 +76,49 @@ int main(int argc, char** argv) {
             std::cout << "PASS: ADD/MUL/COPY, dependent dispatch, zero count, 4096 elements and sentinels\n";
             return true;
         }, 30000);
+    if(legacy_status)return legacy_status;
+    // Gather 3x5 out of a strided matrix, then scatter to different
+    // positions. Verify untouched gaps, high 16-bit strides, zero
+    // dimensions, and dependent legacy COPY following the strided operations.
+    initial.clear();expected.clear();program.clear();
+    constexpr uint16_t gs=0x1003, tmp=0x2101, out=0x3007;
+    constexpr uint16_t rows=3, cols=5, pitch=0x105, dst_pitch=0x10b;
+    for(unsigned r=0;r<rows;++r)
+        for(unsigned c=0;c<pitch;++c)
+            add(gs+r*pitch+c,uint8_t(23+r*71+c*13));
+    for(unsigned j=0;j<rows*cols+2;++j){
+        initial.emplace_back(tmp-1+j,sentinel);
+        expected.emplace_back(tmp-1+j,(j>0&&j<=rows*cols)?
+          uint8_t(23+((j-1)/cols)*71+((j-1)%cols)*13):sentinel);
+    }
+    for(unsigned j=0;j<rows*dst_pitch+2;++j){
+        initial.emplace_back(out-1+j,sentinel);
+        unsigned off=j?j-1:0;
+        expected.emplace_back(out-1+j,j&&off/dst_pitch<rows&&off%dst_pitch<cols?
+          uint8_t(23+(off/dst_pitch)*71+(off%dst_pitch)*13):sentinel);
+    }
+    add(0x6a00,sentinel);add(0x6a01,sentinel);
+    // Single row 16-bit stride values should not alter its byte sequence.
+    initial.emplace_back(0x7a01,sentinel);expected.emplace_back(0x7a01,23);
+    initial.emplace_back(0x7a02,sentinel);expected.emplace_back(0x7a02,36);
+    initial.emplace_back(0x7a03,sentinel);expected.emplace_back(0x7a03,49);
+    program={
+        {OP_VEC_COPY2D,0,tmp,gs,0,rows,cols,pitch,cols},
+        {OP_VEC_COPY2D,0,out,tmp,0,rows,cols,cols,dst_pitch},
+        {OP_VEC_COPY2D,0,0x6a00,gs,0,0,cols,pitch,11},
+        {OP_VEC_COPY2D,0,0x6a01,gs,0,rows,0,pitch,11},
+        {OP_VEC_COPY2D,0,0x7a01,out,0,1,3,0xff00,0xff00},
+        {OP_VEC_COPY,0,0x7b01,0x7a01,0,0,3},
+        {OP_END}
+    };
+    for(unsigned j=0;j<3;++j){initial.emplace_back(0x7b01+j,sentinel);expected.emplace_back(0x7b01+j,uint8_t(23+13*j));}
+    return run_npu_program_test<Vnpu_vector>("copy2d",program,initial,
+        [&](Vnpu_vector& top) {
+            const auto& mem=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+            bool ok=true;
+            for(const auto& [addr,value]:expected)
+                if(mem[addr]!=value){std::cerr<<"COPY2D mismatch at "<<addr<<'\n';ok=false;}
+            if(ok)std::cout<<"PASS: COPY2D gather/scatter, strides, gaps, zero dimensions and guards\n";
+            return ok;
+        },30000);
 }

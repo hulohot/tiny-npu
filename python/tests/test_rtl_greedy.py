@@ -131,6 +131,23 @@ class GreedyTest(unittest.TestCase):
         self.assertEqual(out.shape,(5,))
         with self.assertRaises(ValueError):validate_config({})
         with self.assertRaises(ValueError):unpack_block(state,0,d,2)
+    def test_strided_heads(self):
+        import struct
+        s=make_spec(8,8,12,2,2)
+        a=compile_blocks(**s,ucode_base=0xe000)
+        b=compile_blocks(**s,strided_heads=True,ucode_base=0xe000)
+        self.assertEqual(a.ddr,b.ddr)
+        self.assertEqual(a.manifest["tensors"],b.manifest["tensors"])
+        self.assertEqual(a.manifest["instruction_count"]-b.manifest["instruction_count"],4*2*2*(8-1))
+        ins=list(struct.iter_unpack("<BB7H",b.program))
+        copies=[z for z in ins if z[0]==11]
+        self.assertEqual(len(copies),16)
+        self.assertTrue(all(z[5]==8 and z[6]==4 and (z[7],z[8]) in ((8,4),(4,8)) for z in copies))
+        s=make_spec(8,64,256,8,16)
+        with self.assertRaisesRegex(ValueError,"instruction program exceeds"):
+            compile_blocks(**s,reuse_workspace=True,compact_workspace=True,ucode_base=0xa800)
+        p=compile_blocks(**s,reuse_workspace=True,compact_workspace=True,strided_heads=True,ucode_base=0xa800)
+        self.assertLess(p.manifest["workspace_peak_end"],0xa800)
     def test_invalid_base(self):
         s=make_spec(4,4,8,1)
         for base in (0,0xE001,65536):

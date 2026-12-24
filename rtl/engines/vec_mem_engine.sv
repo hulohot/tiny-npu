@@ -12,6 +12,7 @@ module vec_mem_engine #(
     output logic done,
     input  logic [2:0] operation,
     input  logic [15:0] num_elements,
+    input  logic [15:0] num_rows, src_stride, dst_stride,
     input  logic [DATA_WIDTH-1:0] immediate,
     input  logic [15:0] src_a_addr,
     input  logic [15:0] src_b_addr,
@@ -27,11 +28,14 @@ module vec_mem_engine #(
     output logic wr_en
 );
     typedef enum logic [2:0] {
-        IDLE, START_ALU, READ_SRAM, FEED_ALU, WRITE_SRAM, WAIT_ALU, COMPLETE
+        IDLE, START_ALU, READ_SRAM, FEED_ALU, WRITE_SRAM, WAIT_ALU, COMPLETE, COPY2D_WRITE
     } state_t;
     state_t state;
     logic [15:0] a_base, b_base, dst_base, count, index;
     logic [2:0] op;
+    logic [15:0] rows_left, a_stride, d_stride;
+    logic copy2d;
+    assign copy2d = op == 3'b111;
     logic [DATA_WIDTH-1:0] imm, alu_out;
     logic alu_busy, alu_done, alu_out_valid;
     logic binary_op;
@@ -45,8 +49,8 @@ module vec_mem_engine #(
     assign wr_addr = dst_base + index;
     assign rd_en = (state == READ_SRAM);
     assign rd_en_b = rd_en && binary_op;
-    assign wr_data = alu_out;
-    assign wr_en = (state == WRITE_SRAM) && alu_out_valid;
+    assign wr_data = copy2d ? rd_data : alu_out;
+    assign wr_en = ((state == WRITE_SRAM) && alu_out_valid) || state == COPY2D_WRITE;
 
     // Use the entire 16-bit instruction count; 4096 must not truncate to zero.
     vec_engine #(.DATA_WIDTH(DATA_WIDTH), .MAX_ELEMENTS(65536)) alu (
@@ -65,6 +69,7 @@ module vec_mem_engine #(
             b_base <= '0;
             dst_base <= '0;
             count <= '0;
+            rows_left <= '0; a_stride <= '0; d_stride <= '0;
             index <= '0;
             op <= '0;
             imm <= '0;
@@ -78,12 +83,34 @@ module vec_mem_engine #(
                     op <= operation;
                     imm <= immediate;
                     index <= '0;
-                    state <= (num_elements == 0) ? COMPLETE : START_ALU;
+                    rows_left <= num_rows;
+                    a_stride <= src_stride;
+                    d_stride <= dst_stride;
+                    if (num_elements == 0 || (operation == 3'b111 && num_rows == 0))
+                        state <= COMPLETE;
+                    else state <= operation == 3'b111 ? READ_SRAM : START_ALU;
                 end
                 START_ALU: state <= READ_SRAM;
                 // The SRAM samples addresses at this edge; data is valid
                 // during FEED_ALU on the following cycle.
-                READ_SRAM: state <= FEED_ALU;
+                READ_SRAM: state <= copy2d ? COPY2D_WRITE : FEED_ALU;
+                // Copy one synchronous read byte directly to the destination.
+                // Row strides are in bytes; no multiplication or ALU launch.
+                COPY2D_WRITE: begin
+                    if (index == count - 16'd1) begin
+                        if (rows_left == 16'd1) state <= COMPLETE;
+                        else begin
+                            rows_left <= rows_left - 16'd1;
+                            index <= '0;
+                            a_base <= a_base + a_stride;
+                            dst_base <= dst_base + d_stride;
+                            state <= READ_SRAM;
+                        end
+                    end else begin
+                        index <= index + 16'd1;
+                        state <= READ_SRAM;
+                    end
+                end
                 FEED_ALU: state <= WRITE_SRAM;
                 WRITE_SRAM: if (alu_out_valid) begin
                     if (index == count - 16'd1) state <= WAIT_ALU;

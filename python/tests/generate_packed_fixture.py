@@ -267,3 +267,17 @@ if __name__=="__main__":
     small=make_spec(3,8,12,2,2)
     small.update(reuse_workspace=True,compact_workspace=True,ucode_base=0xe000)
     generate(args.out/"compact_hidden",small)
+
+    # Batched gather/scatter permits a larger prefix with constant
+    # instruction count across sequence length. Same independent goldens.
+    strided=make_spec(8,64,256,8,16)
+    strided.update(reuse_workspace=True,compact_workspace=True,audit_layers=True,
+                   strided_heads=True,ucode_base=0xa800)
+    for block in strided["blocks"]:
+        block["weight_scales"]={w:[1,8] for w in ("wq","wk","wv","wo","w1","w2")}
+    strided["lm_head"]={"vocab":257,"tile_rows":97,"weights":pattern(257*64,9),
+                        "weight_scale":[7,10],"gamma":[16]*64,"beta":[0]*64,"greedy":True}
+    generate(args.out/"strided_wide",strided)
+    small=make_spec(3,8,12,2,2)
+    small.update(strided_heads=True)
+    generate(args.out/"strided_small",small)

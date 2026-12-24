@@ -70,6 +70,7 @@ module microcode_controller #(
     input  logic                      vec_busy,
     output logic [2:0]                vec_op,
     output logic [15:0]               vec_count,
+    output logic [15:0]               vec_rows, vec_src_stride,
     output logic [15:0]               vec_imm,
     output logic [15:0]               vec_src_a,
     output logic [15:0]               vec_src_b,
@@ -120,6 +121,7 @@ module microcode_controller #(
     localparam OPCODE_VEC_ADD   = 8'h08;
     localparam OPCODE_VEC_MUL   = 8'h09;
     localparam OPCODE_VEC_COPY  = 8'h0A;
+    localparam OPCODE_VEC_COPY2D = 8'h0B;
     
     localparam OPCODE_BARRIER   = 8'hFE;
     localparam OPCODE_END       = 8'hFF;
@@ -170,7 +172,7 @@ module microcode_controller #(
             OPCODE_SOFTMAX:   target_engine = ENGINE_SOFTMAX;
             OPCODE_LAYERNORM: target_engine = ENGINE_LAYERNORM;
             OPCODE_GELU:      target_engine = ENGINE_GELU;
-            OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY: 
+            OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY, OPCODE_VEC_COPY2D:
                               target_engine = ENGINE_VEC;
             OPCODE_DMA_LOAD,
             OPCODE_DMA_STORE: target_engine = ENGINE_DMA;
@@ -225,6 +227,7 @@ module microcode_controller #(
             gelu_count <= '0; gelu_high_precision <= 1'b0;
             gelu_src <= '0; gelu_dst <= '0;
             vec_op <= '0; vec_count <= '0; vec_imm <= '0;
+            vec_rows <= '0; vec_src_stride <= '0;
             vec_src_a <= '0; vec_src_b <= '0; vec_dst <= '0;
             dma_direction <= '0; dma_byte_count <= '0;
             dma_ddr_addr <= '0; dma_sram_addr <= '0;
@@ -337,10 +340,12 @@ module microcode_controller #(
                                 end
                             end
                             
-                            OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY: begin
+                            OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY, OPCODE_VEC_COPY2D: begin
                                 if (dispatch_ready) begin
                                     vec_start <= 1'b1;
                                     vec_count <= current_instr.n;
+                                    vec_rows <= current_instr.m;
+                                    vec_src_stride <= current_instr.k;
                                     vec_imm <= current_instr.imm;
                                     vec_src_a <= current_instr.src0;
                                     vec_src_b <= current_instr.src1;
@@ -350,6 +355,7 @@ module microcode_controller #(
                                         OPCODE_VEC_ADD: vec_op <= 3'b001; // ADD
                                         OPCODE_VEC_MUL: vec_op <= 3'b010; // MUL
                                         OPCODE_VEC_COPY: vec_op <= 3'b110; // COPY
+                                        OPCODE_VEC_COPY2D: vec_op <= 3'b111; // COPY2D
                                         default: vec_op <= 3'b000;
                                     endcase
                                     scoreboard_set[ENGINE_VEC] <= 1'b1;

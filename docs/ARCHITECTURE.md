@@ -126,7 +126,8 @@ The following table describes the target ISA. The current engine implementations
 | 0x07 | GELU | GELU | Signed INT8 Q4 activation | dst, src0, N=count |
 | 0x08 | VEC_ADD | Vector | Element-wise add | dst, src0, src1, M, N |
 | 0x09 | VEC_MUL | Vector | Element-wise mul | dst, src0, src1, M, N |
-| 0x0A | VEC_COPY | Vector | 2D strided copy | dst, src0, M, K=src_stride, imm=dst_stride |
+| 0x0A | VEC_COPY | Vector | Contiguous byte copy | dst, src0, N=elements |
+| 0x0B | VEC_COPY2D | Vector | Strided row copy | dst, src0, M=rows, N=bytes/row, K=src_stride, imm=dst_stride |
 | 0xFE | BARRIER | - | Wait all engines | - |
 | 0xFF | END | - | End of program | - |
 
@@ -359,10 +360,23 @@ GEMM → GELU → AXI DMA store sequence without manual barriers.
 
 ### 5.5 Vector Engine
 
+The optional COPY2D opcode performs a direct registered-byte SRAM read
+followed by a write, advancing both row bases by independently specified
+16-bit byte strides. M or N zero produces no traffic; legacy COPY and
+ALU operations are unchanged. The compiler emits only disjoint valid
+SRAM ranges, and COPY2D is not a memmove (overlapping source/destination
+and out-of-range rectangles are outside the ISA contract). Rows may be
+gathered from one wider tensor or scattered into it. Optional
+`strided_heads=true` emits four COPY2D instructions per attention head
+instead of four per token per head, preserving identical tensor layout
+and payloads.
+
+
 Element-wise operations:
 - VEC_ADD: Saturating addition (for residuals)
 - VEC_MUL: Fixed-point multiplication
-- VEC_COPY: 2D strided copy (for attention head scatter/gather)
+- VEC_COPY: Contiguous copy
+- VEC_COPY2D: 2D strided copy (for attention head scatter/gather)
 - VEC_CLAMP: Clamp to range
 
 **Implemented and tested top-level subset:** contiguous INT8 vectors in SRAM0,
@@ -373,13 +387,15 @@ using the actual controller encodings (`npu_utils.h`):
 | 0x08 | VEC_ADD | dst, src0, src1, N=elements |
 | 0x09 | VEC_MUL | dst, src0, src1, N=elements |
 | 0x0A | VEC_COPY | dst, src0, N=elements |
+| 0x0B | VEC_COPY2D | dst, src0, M=rows, N=bytes/row, K=source stride, imm=destination stride |
 
 ADD saturates to [-128, 127]; MUL rounds as `(a*b + 64) >>> 7` and saturates.
 The adapter samples both synchronous read ports, feeds the vector ALU,
 then commits a byte to SRAM0. N=0 performs no writes. N is 16-bit; programs
 must supply valid byte ranges in SRAM0 without wrapping or destructive
-partial overlap (exact in-place addressing is permitted). 2D/strided COPY
-and the remaining target opcodes are not implemented by this adapter.
+partial overlap (exact in-place addressing is permitted for legacy vector operations).
+COPY2D uses disjoint rectangles as described above; remaining target vector
+opcodes are not implemented by this adapter.
 
 The controller serializes accelerator dispatch until all engines and their
 scoreboard entries are idle. This is a functional baseline preventing

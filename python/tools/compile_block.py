@@ -14,7 +14,7 @@ import struct
 UCODE_BASE = 0xF600
 DDR_BASE = 0x12340003
 GUARD = 0xA5
-OP_LOAD, OP_STORE, OP_GEMM, OP_SOFTMAX, OP_LN, OP_GELU, OP_ADD, OP_COPY, OP_END = 1, 2, 3, 5, 6, 7, 8, 10, 255
+OP_LOAD, OP_STORE, OP_GEMM, OP_SOFTMAX, OP_LN, OP_GELU, OP_ADD, OP_COPY, OP_COPY2D, OP_END = 1, 2, 3, 5, 6, 7, 8, 10, 11, 255
 
 
 @dataclass(frozen=True)
@@ -61,7 +61,7 @@ def _qbytes(values, count: int, name: str) -> bytes:
 def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
                    blocks: list[dict], heads: int = 1, residual_frac: int = 4, lm_head: dict | None = None, ucode_base: int = UCODE_BASE,
                    reuse_workspace: bool = False, audit_layers: bool = False,
-                   compact_workspace: bool = False) -> PackedProgram:
+                   compact_workspace: bool = False, strided_heads: bool = False) -> PackedProgram:
     """Compile one or more sequential pre-norm causal transformer blocks.
 
     Q4 matrix weights are row-major [input, output]; gamma/beta and optional
@@ -73,6 +73,8 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
     """
     if type(reuse_workspace) is not bool or type(audit_layers) is not bool or (audit_layers and not reuse_workspace):
         raise ValueError("audit_layers requires reuse_workspace; both must be booleans")
+    if type(strided_heads) is not bool:
+        raise ValueError("strided_heads must be boolean")
     if type(compact_workspace) is not bool or (compact_workspace and not reuse_workspace):
         raise ValueError("compact_workspace requires reuse_workspace")
     if any(type(x) is not int for x in (tokens, hidden, ffn, heads)):
@@ -239,16 +241,24 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
                 offset = head * head_width
                 def gather(name, src):
                     out = allocate(hp+name, (tokens, head_width),frac=proj_frac)
-                    for row in range(tokens):
-                        instructions.append(Instruction(OP_COPY, dst=out+row*head_width,
-                                                        src0=src+row*hidden+offset, n=head_width))
+                    if strided_heads:
+                        instructions.append(Instruction(OP_COPY2D,dst=out,src0=src+offset,
+                                                        m=tokens,n=head_width,k=hidden,imm=head_width))
+                    else:
+                        for row in range(tokens):
+                            instructions.append(Instruction(OP_COPY, dst=out+row*head_width,
+                                                            src0=src+row*hidden+offset, n=head_width))
                     return out
                 qh, kh, vh = gather("Q", q), gather("K", k), gather("V", v)
                 ch = attention(hp, qh, kh, vh)
                 # Scatter back into the contiguous M×D concatenation buffer.
-                for row in range(tokens):
-                    instructions.append(Instruction(OP_COPY, dst=context+row*hidden+offset,
-                                                    src0=ch+row*head_width, n=head_width))
+                if strided_heads:
+                    instructions.append(Instruction(OP_COPY2D,dst=context+offset,src0=ch,
+                                                    m=tokens,n=head_width,k=head_width,imm=hidden))
+                else:
+                    for row in range(tokens):
+                        instructions.append(Instruction(OP_COPY, dst=context+row*hidden+offset,
+                                                        src0=ch+row*head_width, n=head_width))
             head_active=False
         proj = project("proj", context, "wo", "bo", hidden, hidden,proj_frac,residual_frac)
         residual = add(pre+"residual1", proj, x, hidden,residual_frac)
@@ -363,6 +373,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
            if reuse_workspace else {}),
         **({"compact_workspace":True,"matrix_slot_bytes":matrix_capacity}
            if compact_workspace else {}),
+        **({"strided_heads":True} if strided_heads else {}),
     })
 
 

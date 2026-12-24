@@ -194,3 +194,69 @@ The nine synthetic converted fixtures pass. Coarse operators increase
 5,861 -> 5,867 with synchronous SRAM retained and no structural issues.
 GEMM now accounts for 48.5% of total cycles; next profile and pipeline
 operand reads before choosing more complex AXI burst or dataflow changes.
+
+## Pipeline GEMM operand SRAM reads within each row
+
+Prime the synchronous SRAM read on the first element in a tile row, then
+capture the previous byte while requesting the next column. Each valid
+row of L elements takes L+1 request/capture edges instead of 2L. B
+uses the stored K stride when transposed; A uses contiguous byte addresses.
+Row clearing, K tile accumulation, padding, and compute scheduling are
+unchanged. The directed regression independently generates expected tile
+address order, examines the actual read enable/address, counts captures,
+and verifies consecutive within-row read edges with no extra padding reads.
+
+| Fixture | Prior | Pipelined operands |
+|---|---:|---:|
+| Directed signed multi-tile GEMM | 25,567 | 20,237 |
+| Single synthetic block | 3,728 | 3,496 |
+| Two synthetic blocks | 8,116 | 7,744 |
+| Multihead | 8,096 | 7,520 |
+| Tiny shape | 9,608 | 9,496 |
+| Synthetic vocabulary head | 11,348 | 11,160 |
+| Real toy checkpoint, full vocabulary | 1,286,644 | 1,189,168 |
+
+The full-vocabulary workload drops another 7.6%, or 82.6% fewer cycles
+than the original 6,818,288-cycle baseline (5.73x throughput at equal
+clock, excluding host overhead). GEMM cycles drop 624,051 -> 526,515,
+DMA load/store are 152,148 / 503,115 respectively, and DMA byte and
+transaction totals remain identical. Original and sv2v-converted RTL
+agree on all 50,257 logits, 98 tensors, and cycle count. The nine existing
+synthetic fixtures also pass. Synthesis smoke preserves synchronous SRAM
+and reports 5,867 -> 5,875 coarse operators; this is not a PPA result.
+
+### Larger synthetic transformer shapes
+
+To avoid optimizing solely for the unusually narrow toy checkpoint, use
+the independent packed fixture generator for one synthetic transformer
+block at wider supported dimensions, with no vocabulary projection:
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+from python.tests.generate_packed_fixture import make_spec, generate
+for m,d,f,h in [(1,16,64,1),(16,16,64,1),(8,32,128,2),(16,64,64,1),(16,64,128,1)]:
+    spec = make_spec(m,d,f,1,h)
+    spec["ucode_base"] = 0xE000
+    generate(Path("/tmp/npu-shape-sweep") / f"t{m}_d{d}_f{f}_h{h}", spec)
+PY
+(cd sim/verilator/build; for f in /tmp/npu-shape-sweep/*; do ./test_npu_packed "$f" || exit; done)
+```
+
+| Tokens / hidden / FFN / heads | Prior cycles | Pipelined cycles | GEMM cycles after | DMA cycles after |
+|---|---:|---:|---:|---:|
+| 1 / 16 / 64 / 1 | 14,556 | 11,476 | 4,626 | 5,323 |
+| 16 / 16 / 64 / 1 | 34,248 | 27,528 | 11,361 | 6,300 |
+| 8 / 32 / 128 / 2 | 90,612 | 72,516 | 26,660 | 23,864 |
+| 16 / 64 / 64 / 1 | 183,220 | 133,288 | 70,797 | 41,872 |
+| 16 / 64 / 128 / 1 | 234,460 | 169,180 | 91,313 | 54,176 |
+
+All five cases match independent numerical checks on prior and updated
+converted RTL, and updated original RTL produces the same cycle profiles.
+The 16-token, hidden-64, FFN-128 case gains 27.8% total cycle reduction;
+GEMM remains 54.0% of cycles, while DMA is 32.0%. These dimensions fit
+the current SRAM budget; hidden-64/FFN-256 at 16 tokens exceeds the
+compiler's workspace at this instruction base. This is not full GPT-2
+benchmarking. Wider/banked SRAM and changes to dataflow or multi-beat AXI
+transactions should be evaluated against these representative workloads,
+not just the full-vocabulary toy case.

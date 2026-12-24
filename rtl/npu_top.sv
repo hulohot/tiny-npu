@@ -113,9 +113,9 @@ module npu_top #(
     
     // SRAM interfaces
     // GEMM
-    logic [15:0] gemm_rd_addr;
+    logic [15:0] gemm_rd_addr /* verilator public_flat_rd */;
     logic [DATA_WIDTH-1:0] gemm_rd_data;
-    logic gemm_rd_en;
+    logic gemm_rd_en /* verilator public_flat_rd */;
     logic [15:0] gemm_wr_addr;
     logic [DATA_WIDTH-1:0] gemm_wr_data;
     logic gemm_wr_en;

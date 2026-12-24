@@ -37,7 +37,15 @@ int main(int argc, char** argv) {
     // Each real B byte is loaded once per M tile, each real A byte
     // once per N tile. Neither request nor capture should walk padding.
     uint64_t expected_a_reads=0, expected_b_reads=0;
-    uint64_t a_requests=0, a_captures=0, b_requests=0, b_captures=0;
+    uint64_t a_captures=0, b_captures=0;
+    // Independent expected transaction streams in tile order, with
+    // row boundaries retained to assert consecutive read edges.
+    struct Read { uint16_t addr; bool a, first; };
+    std::vector<Read> read_expected;
+    std::vector<std::pair<uint16_t,bool>> read_actual;
+    std::vector<unsigned> read_cycles;
+    unsigned measured_edge=0;
+    bool unexpected_read=false;
     auto preserve = [&](uint16_t addr, uint8_t val) {
         initial.emplace_back(addr,val); expected.emplace_back(addr,val);
     };
@@ -45,6 +53,16 @@ int main(int argc, char** argv) {
         const auto& t=cases[ci];
         expected_a_reads+=uint64_t((unsigned(t.n)+15)/16)*t.m*t.k;
         expected_b_reads+=uint64_t((unsigned(t.m)+15)/16)*t.k*t.n;
+        for(unsigned mb=0;mb<t.m;mb+=16)
+            for(unsigned nb=0;nb<t.n;nb+=16)
+                for(unsigned kb=0;kb<t.k;kb+=16) {
+                    for(unsigned k=kb;k<std::min<unsigned>(kb+16,t.k);++k)
+                        for(unsigned j=nb;j<std::min<unsigned>(nb+16,t.n);++j)
+                            read_expected.push_back({uint16_t(t.b+(t.transpose?j*t.k+k:k*t.n+j)),false,j==nb});
+                    for(unsigned i=mb;i<std::min<unsigned>(mb+16,t.m);++i)
+                        for(unsigned k=kb;k<std::min<unsigned>(kb+16,t.k);++k)
+                            read_expected.push_back({uint16_t(t.a+i*t.k+k),true,k==kb});
+                }
         std::vector<int> a(t.m*t.k), b(t.k*t.n);
         for (unsigned i=0; i<a.size(); ++i) {
             a[i]=ci==3 ? -128 : (ci==8 ? int((i*131+ci*73)%256)-128 : int((i*13+ci*7)%31)-15);
@@ -100,20 +118,30 @@ int main(int argc, char** argv) {
             return errors==0;
         }, 200000, {}, {}, 0xF600,
         [&](Vnpu_gemm& top) {
-            switch(top.rootp->npu_top__DOT__gemm__DOT__state) {
-                case 2: ++b_requests; break; // B_REQ
-                case 3: ++b_captures; break; // B_CAPTURE
-                case 5: ++a_requests; break; // A_REQ
-                case 6: ++a_captures; break; // A_CAPTURE
-                default: break;
+            auto& root=*top.rootp;
+            unsigned state=root.npu_top__DOT__gemm__DOT__state;
+            a_captures+=state==6;
+            b_captures+=state==3;
+            if(root.npu_top__DOT__gemm_rd_en) {
+                if(state==2 || state==3 || state==5 || state==6) {
+                    read_actual.emplace_back(root.npu_top__DOT__gemm_rd_addr,state==5 || state==6);
+                    read_cycles.push_back(measured_edge);
+                } else if(state!=10) unexpected_read=true; // PREV_REQ
             }
+            ++measured_edge;
         });
     if(status) return status;
-    if(a_requests!=expected_a_reads || a_captures!=expected_a_reads ||
-       b_requests!=expected_b_reads || b_captures!=expected_b_reads) {
-        std::cerr<<"FAIL: GEMM operand traversal did not match valid tile extents\n";
+    bool correct=!unexpected_read && a_captures==expected_a_reads && b_captures==expected_b_reads &&
+        read_expected.size()==read_actual.size() && read_expected.size()==expected_a_reads+expected_b_reads;
+    for(size_t i=0;i<read_expected.size() && i<read_actual.size();++i) {
+        const auto& e=read_expected[i];
+        correct &= read_actual[i]==std::make_pair(e.addr,e.a);
+        if(!e.first) correct &= i>0 && read_cycles[i]==read_cycles[i-1]+1;
+    }
+    if(!correct) {
+        std::cerr<<"FAIL: GEMM operand read address, count, order or within-row timing mismatch\n";
         return 1;
     }
-    std::cout<<"PASS: "<<a_requests<<" A and "<<b_requests<<" B real operand bytes, no padding traversal\n";
+    std::cout<<"PASS: "<<a_captures<<" A and "<<b_captures<<" B real operand bytes, exact addresses and consecutive within-row reads\n";
     return 0;
 }

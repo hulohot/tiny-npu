@@ -136,9 +136,22 @@ module gemm_engine #(
                 sram_rd_en = valid_b;
                 sram_rd_addr = b_base + SRAM_ADDR_WIDTH'(b_offset);
             end
+            B_CAPTURE: begin
+                // Capture the previous byte while issuing the next column.
+                // Transposed B advances by the stored row stride.
+                sram_rd_en = valid_b && !last_c_col;
+                sram_rd_addr = b_base + b_offset +
+                               (transpose ? SRAM_ADDR_WIDTH'(k_dim) : SRAM_ADDR_WIDTH'(1));
+            end
             A_REQ: begin
                 sram_rd_en = valid_a;
                 sram_rd_addr = a_base + SRAM_ADDR_WIDTH'(a_offset);
+            end
+            A_CAPTURE: begin
+                // Within a row, A is contiguous. At the end of a row
+                // return to A_REQ to prime the next row independently.
+                sram_rd_en = valid_a && !last_a_col;
+                sram_rd_addr = a_base + a_offset + SRAM_ADDR_WIDTH'(1);
             end
             PREV_REQ: begin
                 sram_rd_en = 1'b1;
@@ -256,10 +269,7 @@ module gemm_engine #(
                 B_CAPTURE: begin
                     weight_row_buffer[col_idx] <= valid_b ? sram_rd_data : '0;
                     if (last_c_col) state <= B_ROW;
-                    else begin
-                        col_idx <= col_idx + 1'b1;
-                        state <= B_REQ;
-                    end
+                    else col_idx <= col_idx + 1'b1;
                 end
                 B_ROW: begin
                     // The array samples this row before the buffer clears.
@@ -286,10 +296,7 @@ module gemm_engine #(
                             row_idx <= row_idx + 1'b1;
                             state <= A_REQ;
                         end
-                    end else begin
-                        col_idx <= col_idx + 1'b1;
-                        state <= A_REQ;
-                    end
+                    end else col_idx <= col_idx + 1'b1;
                 end
                 ARRAY_START: if (!array_busy) begin
                     feed_cycle <= '0;

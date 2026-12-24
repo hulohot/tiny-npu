@@ -114,6 +114,12 @@ returns exactly one little-endian uint32 token ID instead of all logits;
 the runner verifies and saves `actual_token.bin`. The host still
 recompiles the complete prefix at each step.
 
+For deeper stacks, use `--reuse-workspace` with either checkpoint
+packing or generation. This reuses layer scratch and retains only the
+latest residual and final live tensors. For debugging checkpoint packing,
+`--audit-layers` additionally writes each layer's residual into guarded
+DDR output storage, verified by the test runner.
+
 The compiler accepts an optional aligned `ucode_base` to make room for
 longer programs (generation defaults to 0xE000); it verifies data/program
 non-overlap and capacity. Existing 0xF600 programs are unchanged.

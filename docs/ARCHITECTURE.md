@@ -688,6 +688,35 @@ instruction image, and reports agreement with the floating reference
 on the tested input. Neither the model file nor derived packed weights
 are required by, or committed for, normal CI.
 
+### Reusable layer workspace
+
+Optional `reuse_workspace=true` in the packed compiler keeps one
+persistent residual buffer plus a single reusable scratch arena. Each
+layer's final residual ADD writes directly into the persistent buffer
+after its previous contents have been consumed; both ADD operands are
+in disjoint scratch tensors. The next layer starts allocating at the
+same scratch base. Final LayerNorm and vocabulary tiles reuse that
+arena as well. No additional DMA or COPY instructions are needed in
+production mode. Each layer's weights are still loaded from DDR;
+weights and intermediates within a single layer must fit.
+
+The manifest records `scratch_base`, exclusive `workspace_peak_end`,
+`state_sram`, tensor `scope`, `retained`, and whether individual
+guards remain invariant. Historical addresses can overlap across
+scopes and are not valid final SRAM readbacks. The last residual and
+outer scratch guards remain invariant; internal scratch guards may
+have been payload addresses in another scope. The runner checks final
+live tensors, outer and persistent guards, and exact DDR transaction
+order. Optional `audit_layers=true` emits one guarded DDR snapshot
+per layer (independent golden comparison), useful for debugging without
+retaining all scratch. This adds DMA traffic only in audit mode.
+Default disjoint allocation and full-tensor inspection remain unchanged.
+
+The instruction stream still resides in SRAM and must fit its reserved
+region, so deeper/multihead models also face instruction capacity.
+This mode does not yet split a matrix that is too large for one layer,
+extend hidden width beyond 64 or context beyond 16, or implement a KV cache.
+
 ### Host-driven autoregressive execution
 
 The host greedy driver invokes the checkpoint compiler then the actual

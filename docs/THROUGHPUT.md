@@ -415,3 +415,35 @@ vocabulary):
 The vocabulary matrices use deterministic synthetic weights, not a
 trained larger model. Next scaling work must reuse per-layer SRAM
 workspace and stream weights rather than retaining every intermediate.
+
+## Layer workspace reuse
+
+The compiler's optional `reuse_workspace` mode overlays disjoint
+lifetimes in one scratch arena and writes each final residual ADD
+directly into the persistent state buffer. No RTL change or extra
+production instruction is required. A debug-only `audit_layers` mode
+writes each layer residual to a guarded DDR snapshot.
+
+For 8-token, hidden-64, FFN-128, single-head synthetic stacks with
+varying bias presence, disjoint retained allocation rejects layer 2 at
+the 0xE000 program base. Reuse keeps the same exclusive peak address
+48,305 (47.17 KiB including low reserved space) at both 8 and 12 layers.
+The scratch arena itself occupies 47,521 bytes; the rest is low reserve
+and persistent residual. With independent FP64-derived fixed-point
+goldens, results are:
+
+| Layers | Audit | Instructions | Cycles | DDR read bytes | DDR write bytes |
+|---:|---|---:|---:|---:|---:|
+| 8 | yes | 283 | 1,085,932 | 287,232 | 4,608 |
+| 12 | yes | 423 | 1,628,056 | 430,592 | 6,656 |
+| 12 | no | 411 | 1,617,032 | 430,592 | 512 |
+
+The audited cases compare all layer residuals to independent goldens;
+the production case compares the final live tensors and result. The
+8-layer audited case is part of normal CI. These are synthetic,
+not trained larger checkpoints. Real 50,257-vocabulary toy checkpoint
+with workspace reuse emits the same selected token in 513,180 cycles
+and 4 DDR bytes. With audit enabled it also emits all logits
+bit-identically (unchanged SHA-256) plus two six-byte residual snapshots,
+in 1,024,740 cycles. Original retained mode is unchanged, including
+the output of all 13 existing packed fixtures.

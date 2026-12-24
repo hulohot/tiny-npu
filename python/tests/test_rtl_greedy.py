@@ -33,6 +33,37 @@ class GreedyTest(unittest.TestCase):
         self.assertEqual(result["generated_tokens"],[2,3])
         for invalid in (b"",raw(-1),raw(4),raw(1,2)):
             with self.assertRaises(ValueError):select_hardware_token(invalid,4)
+    def test_layer_workspace(self):
+        s=make_spec(8,64,128,4)
+        for i,b in enumerate(s["blocks"]):
+            if i%2==0:
+                del b["bo"];del b["bf1"]
+        with self.assertRaisesRegex(ValueError,"SRAM allocation exceeds"):
+            compile_blocks(**s,ucode_base=0xe000)
+        packed=compile_blocks(**s,ucode_base=0xe000,reuse_workspace=True)
+        audit=compile_blocks(**s,ucode_base=0xe000,reuse_workspace=True,audit_layers=True)
+        m=packed.manifest
+        self.assertEqual(audit.manifest["workspace_peak_end"],m["workspace_peak_end"])
+        self.assertEqual(audit.manifest["instruction_count"],m["instruction_count"]+len(s["blocks"]))
+        self.assertEqual(len(audit.manifest["audit_layers"]),len(s["blocks"]))
+        self.assertEqual(len(m["audit_layers"]),0)
+        self.assertEqual(m["output_sram"],m["state_sram"])
+        records=m["tensors"]
+        for i in range(len(s["blocks"])):
+            r=records[f"block{i}.output"]
+            self.assertEqual(r["sram"],m["state_sram"])
+            self.assertEqual(r["retained"],i==len(s["blocks"])-1)
+        self.assertFalse(records["input"]["retained"])
+        for scope in {r["scope"] for r in records.values()}:
+            ranges=sorted((r["sram"]-1,r["sram"]+r["nbytes"]+1)
+                          for r in records.values() if r["scope"]==scope)
+            self.assertTrue(all(a[1]<=b[0] for a,b in zip(ranges,ranges[1:])))
+        for r in records.values():
+            self.assertLess(r["sram"]+r["nbytes"],m["ucode_base"])
+        for invalid in (dict(audit_layers=True),dict(reuse_workspace=1)):
+            with self.assertRaises(ValueError):compile_blocks(**make_spec(4,4,8,1),**invalid)
+        with self.assertRaisesRegex(ValueError,"instruction program exceeds"):
+            compile_blocks(**s,ucode_base=0xfff0,reuse_workspace=True)
     def test_invalid_base(self):
         s=make_spec(4,4,8,1)
         for base in (0,0xE001,65536):

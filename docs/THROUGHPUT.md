@@ -87,3 +87,38 @@ hidden dimension. First optimize partial-tile loading while preserving
 zero padding, full tile behavior and golden results. Next address single-byte
 DMA, especially vocabulary output. Re-profile after every change; these
 fixture-dependent percentages should not be generalized to full-size models.
+
+## Partial-tile operand traversal optimization
+
+B row staging is cleared after each weight-row load, so only valid N columns
+need SRAM reads. Padded K rows are written to the array as all-zero rows,
+without request/capture cycles. A tile banks are cleared in parallel when the
+last weight row is loaded, then only valid M rows and K columns are requested
+and captured. Full-size tile traversal and the array compute schedule are
+unchanged. The independent GEMM test verifies request/capture counts from
+matrix dimensions across irregular tiles, transpose and accumulation.
+
+| Fixture | Baseline | Optimized | Reduction |
+|---|---:|---:|---:|
+| Directed signed multi-tile GEMM test | 47,463 | 25,567 | 46.1% |
+| Single synthetic block | 11,768 | 4,188 | 64.4% |
+| Two synthetic blocks | 24,768 | 9,340 | 62.3% |
+| Multihead | 19,520 | 10,684 | 45.3% |
+| Tiny shape | 29,956 | 10,000 | 66.6% |
+| Synthetic vocabulary head | 36,136 | 13,260 | 63.3% |
+| Real toy checkpoint, full vocabulary | 6,818,288 | 3,794,508 | 44.3% |
+
+The real checkpoint's GEMM time falls from 3,647,791 to 624,051 cycles
+(82.9% reduction); B request/capture now each consume 100,634 cycles, and A
+request/capture each consume 6,440. This matches exact real operand counts.
+All 50,257 logits are byte-identical to baseline, all 98 tensor checks pass,
+and the same result and cycle count pass through the sv2v-converted source.
+All nine converted synthetic fixtures pass as well.
+
+The next bottleneck is DMA: 3,163,067 cycles (83.4% of total), predominantly
+the 201,028 output bytes at 2,558,535 cycles. Optimize aligned wide AXI beats
+while retaining byte granularity at unaligned boundaries; re-profile before
+taking on further GEMM changes. The synthesis smoke check preserves 64 KiB
+synchronous SRAM and reports no structural problems; coarse operator count
+increases from 5,230 to 5,832 (11.5%) due to bulk zeroing logic. This is not
+a mapped area or timing result.

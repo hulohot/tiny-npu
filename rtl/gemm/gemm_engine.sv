@@ -78,7 +78,7 @@ module gemm_engine #(
     logic signed [ACC_WIDTH-1:0] selected_accum;
 
     logic [16:0] global_m, global_n, global_k_row, global_k_col;
-    logic valid_b, valid_a, last_c_col, last_c_row;
+    logic valid_b, valid_a, last_a_col, last_a_row, last_c_col, last_c_row;
     logic more_m_tiles, more_n_tiles, more_k_tiles;
     logic [SRAM_ADDR_WIDTH-1:0] a_offset, b_offset, c_offset;
     logic [31:0] store_bits;
@@ -92,6 +92,8 @@ module gemm_engine #(
     assign more_m_tiles = {1'b0,m_base}+17'(ARRAY_SIZE) < {1'b0,m_dim};
     assign more_n_tiles = {1'b0,n_base}+17'(ARRAY_SIZE) < {1'b0,n_dim};
     assign more_k_tiles = {1'b0,k_base}+17'(ARRAY_SIZE) < {1'b0,k_dim};
+    assign last_a_col = col_idx == LAST || global_k_col+17'd1 >= {1'b0,k_dim};
+    assign last_a_row = row_idx == LAST || global_m+17'd1 >= {1'b0,m_dim};
     assign last_c_col = col_idx == LAST || global_n+17'd1 >= {1'b0,n_dim};
     assign last_c_row = row_idx == LAST || global_m+17'd1 >= {1'b0,m_dim};
 
@@ -173,12 +175,14 @@ module gemm_engine #(
                 array_act_in[r] = a_row[r][feed_index*DATA_WIDTH +: DATA_WIDTH];
         end
 
-        // Every A tile entry is overwritten, including padding, before
-        // ARRAY_FEED. Like the original tile buffers, these registers
-        // are not reset; reset suppresses writes.
+        // Clear the A tile in parallel on the final B row. Only real
+        // elements are then read from SRAM; all padding stays zero.
+        // Every A tile is initialized before ARRAY_FEED.
         always_ff @(posedge clk or negedge rst_n) begin
             if (!rst_n) begin
-                // Contents intentionally retained; A_CAPTURE overwrites.
+                // Contents intentionally retained; B_ROW initializes.
+            end else if (state == B_ROW && row_idx == LAST) begin
+                a_row[r] <= '0;
             end else if (state == A_CAPTURE && row_idx == IDX_W'(r)) begin
                 for (int c=0;c<ARRAY_SIZE;c++) begin
                     if (col_idx == IDX_W'(c))
@@ -243,6 +247,7 @@ module gemm_engine #(
                 TILE_INIT: begin
                     row_idx <= '0; col_idx <= '0; byte_idx <= '0;
                     previous <= '0; k_base <= '0;
+                    for (int c=0; c<ARRAY_SIZE; c++) weight_row_buffer[c] <= '0;
                     // K=0 produces zero (or existing C when accumulating).
                     if (k_dim == 0) state <= add_previous ? PREV_REQ : STORE_RESULT;
                     else state <= B_REQ;
@@ -250,27 +255,31 @@ module gemm_engine #(
                 B_REQ: state <= B_CAPTURE;
                 B_CAPTURE: begin
                     weight_row_buffer[col_idx] <= valid_b ? sram_rd_data : '0;
-                    if (col_idx == LAST) state <= B_ROW;
+                    if (last_c_col) state <= B_ROW;
                     else begin
                         col_idx <= col_idx + 1'b1;
                         state <= B_REQ;
                     end
                 end
                 B_ROW: begin
+                    // The array samples this row before the buffer clears.
+                    // Padded columns and subsequent padded K rows are zero.
+                    for (int c=0; c<ARRAY_SIZE; c++) weight_row_buffer[c] <= '0;
                     col_idx <= '0;
                     if (row_idx == LAST) begin
                         row_idx <= '0;
                         state <= A_REQ;
                     end else begin
                         row_idx <= row_idx + 1'b1;
-                        state <= B_REQ;
+                        // No SRAM request/capture for out-of-range K rows.
+                        state <= global_k_row+17'd1 < {1'b0,k_dim} ? B_REQ : B_ROW;
                     end
                 end
                 A_REQ: state <= A_CAPTURE;
                 A_CAPTURE: begin
-                    if (col_idx == LAST) begin
+                    if (last_a_col) begin
                         col_idx <= '0;
-                        if (row_idx == LAST) begin
+                        if (last_a_row) begin
                             row_idx <= '0;
                             state <= ARRAY_START;
                         end else begin

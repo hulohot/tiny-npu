@@ -23,6 +23,7 @@ HASHES={
     "tokenizer.json":"cda20b8ca044949aa07ac4078420c80d1a57139d5f9f33700e46fb2d891e7c66",
 }
 D,H,F,L,V=64,16,256,8,50257
+CONTEXT_LIMIT=8
 
 def checked_file(directory: Path,name: str) -> Path:
     p=directory/name
@@ -98,9 +99,10 @@ def fp_reference(embedded,blocks,heads,wte,g,b):
         states.append(x.copy())
     return states,(ln(x[-1:],g,b)@wte.T).ravel()
 
-def make_packed_spec(model,tokens,greedy=True):
-    if len(tokens) not in (1,2) or any(type(t) is not int or not 0<=t<V for t in tokens):
-        raise ValueError("Use one or two valid token IDs for the current instruction capacity")
+def make_packed_spec(model,tokens,greedy=True,strided_heads=True):
+    limit=CONTEXT_LIMIT if strided_heads else 2
+    if not 1<=len(tokens)<=limit or any(type(t) is not int or not 0<=t<V for t in tokens):
+        raise ValueError(f"Use 1..{limit} valid token IDs for the current instruction capacity")
     wte,wpe,blocks,g,b=model
     embedded=wte[tokens]+wpe[:len(tokens)]
     clip_counts={}
@@ -121,7 +123,8 @@ def make_packed_spec(model,tokens,greedy=True):
     qhead,pair=quantize_matrix(wte)
     spec=dict(tokens=len(tokens),hidden=D,ffn=F,heads=H,blocks=packed_blocks,
               input_codes=q4(embedded,"input"),residual_frac=4,
-              ucode_base=0x8600 if greedy else 0x7d00,
+              ucode_base=(0xa800 if greedy else 0x9c00) if strided_heads else (0x8600 if greedy else 0x7d00),
+              strided_heads=strided_heads,
               reuse_workspace=True,compact_workspace=True,audit_layers=True,
               lm_head=dict(vocab=V,tile_rows=512 if greedy else 384,
                            weights=qhead.astype(int).ravel().tolist(),weight_scale=pair,
@@ -156,11 +159,12 @@ def main():
     p.add_argument("--tokens",type=int,nargs="+")
     p.add_argument("--prompt",default="Once upon")
     p.add_argument("--full-logits",action="store_true")
+    p.add_argument("--legacy-head-copies",action="store_true",help="Use the original 1D copies (maximum two tokens)")
     args=p.parse_args()
     from tokenizers import Tokenizer
     tokenizer=Tokenizer.from_file(str(checked_file(args.checkpoint_dir,"tokenizer.json")))
     tokens=args.tokens if args.tokens is not None else tokenizer.encode(args.prompt).ids
-    spec,report=make_packed_spec(load_model(args.checkpoint_dir),tokens,not args.full_logits)
+    spec,report=make_packed_spec(load_model(args.checkpoint_dir),tokens,not args.full_logits,not args.legacy_head_copies)
     report["decoded_prompt"]=tokenizer.decode(tokens)
     report["quantized_token_text"]=tokenizer.decode([report["quantized_reference_argmax"]])
     report["fp64_token_text"]=tokenizer.decode([report["fp64_argmax"]])

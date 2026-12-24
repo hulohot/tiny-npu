@@ -148,6 +148,42 @@ class GreedyTest(unittest.TestCase):
             compile_blocks(**s,reuse_workspace=True,compact_workspace=True,ucode_base=0xa800)
         p=compile_blocks(**s,reuse_workspace=True,compact_workspace=True,strided_heads=True,ucode_base=0xa800)
         self.assertLess(p.manifest["workspace_peak_end"],0xa800)
+    def test_trained_generation_validation(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from python.tools.rtl_tinystories_generate import run_verified_step
+        report=dict(quantized_reference_argmax=257,fp64_argmax=257,
+                    fp64_rank_of_quantized_token=1,logits_mae=.5)
+        with TemporaryDirectory() as d:
+            directory=Path(d)
+            def result(token,returncode=0,audit=True):
+                def run(args,cwd,check,stdout,stderr):
+                    (directory/"actual_token.bin").write_bytes(token)
+                    if audit:stdout.write("PASS: 8 independent DDR layer snapshots and guards\n")
+                    stdout.write("PASS: program finished execution in 123 cycles\n")
+                    return SimpleNamespace(returncode=returncode)
+                return run
+            with patch("python.tools.rtl_tinystories_generate.subprocess.run",side_effect=result(raw(257))):
+                actual,diag=run_verified_step(Path("/sim"),directory,report)
+                self.assertEqual(int.from_bytes(actual,"little"),257)
+                self.assertEqual(diag["cycles"],123)
+                self.assertTrue(diag["fp64_match"])
+                with self.assertRaisesRegex(RuntimeError,"stale"):run_verified_step(Path("/sim"),directory,report)
+            for r in (result(raw(258)),result(raw(257),1),result(raw(257),audit=False),result(b"")):
+                (directory/"actual_token.bin").unlink()
+                with patch("python.tools.rtl_tinystories_generate.subprocess.run",side_effect=r):
+                    with self.assertRaises((RuntimeError,ValueError)):
+                        run_verified_step(Path("/sim"),directory,report)
+        seen=[]
+        def execute(prefix,i):
+            seen.append(prefix)
+            return raw(i+10),{}
+        result=greedy_loop([7454,2402],10,50257,50256,execute,context_limit=8,hardware=True)
+        self.assertEqual(result["generated_tokens"],list(range(10,16)))
+        self.assertEqual(result["stop_reason"],"context_limit")
+        self.assertEqual(seen[-1],(7454,2402,10,11,12,13,14))
     def test_invalid_base(self):
         s=make_spec(4,4,8,1)
         for base in (0,0xE001,65536):

@@ -554,3 +554,37 @@ become 1,372 and cycles fall from 9,900,972 to 9,874,860.
 Target-independent synthesis retains synchronous 64 KiB SRAM, no
 latches or blackboxes; 5,993 coarse cells versus 5,952 before this
 operation. These are not technology-mapped gate counts or frequency.
+
+## Trained autoregressive generation with batched copies
+
+The pretrained research-use TinyStories checkpoint now uses the optional
+COPY2D attention layout by default and accepts up to eight input tokens
+(with a legacy two-token mode). At every step the host recompiles the
+full current context, runs actual RTL, checks all eight layer snapshots
+and final hardware token, and uses **only the actual four output bytes**
+to extend the next context. No host reference is used as a selector.
+
+An actual three-step RTL run from prompt "Once upon" (IDs 7454, 2402)
+produced "Once upon a time," without forcing any token:
+
+| Prefix length | Hardware token | FP64 argmax | Cycles | Logit MAE |
+|---:|---:|---:|---:|---:|
+| 2 | 257 | 257 | 9,874,860 | 5.5190 |
+| 3 | 640 | 640 | 9,950,980 | 4.2838 |
+| 4 | 11 | 11 | 10,028,104 | 4.7818 |
+
+All 24 layer snapshots matched the independent fixed-point golden on
+the actual RTL-selected prefixes. FP64 argmax agrees at all three
+steps, not necessarily on arbitrary prompts. Approximately 10M simulated
+cycles per generated token at this model size; no physical frequency
+measurement, cache, or optimized incremental decode.
+
+At the eight-token context limit, the separate actual-model prompt
+"Once upon a time, there was a" (IDs
+[7454, 2402, 257, 640, 11, 612, 373, 257]) produced token 1310
+(" little") in 10,353,452 cycles. All eight layer residuals matched
+the fixed-point goldens; independent FP64 chose the same token
+(logit MAE 1.652). The full program occupies 1,372 instructions
+(21,952 bytes), peak data workspace address 36,129 bytes, and
+3,649,216 DDR read bytes / 4,100 DDR write bytes with audit enabled.
+This validates the current eight-token cap, not longer contexts.

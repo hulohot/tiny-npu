@@ -176,8 +176,22 @@ python -m python.tools.rtl_tinystories_generate tinystories-local sim/verilator/
 Each step compiles and reruns the complete prefix, verifies all eight
 layer snapshots, and feeds back the actual four-byte RTL token. It
 stops at EOS, eight total context tokens, or the requested count.
-This is host-orchestrated generation, not a KV cache or a demonstration
-of production language quality.
+Use `--kv-cache` for incremental decoding instead:
+
+```bash
+python -m python.tools.rtl_tinystories_generate tinystories-local sim/verilator/build/test_npu_packed story-cached --prompt "Once upon" --steps 12 --kv-cache
+```
+
+The first launch performs causal prefill (up to eight prompt tokens).
+Each later launch computes only the newest token's projections and FFN,
+appends the new K/V codes to each layer's prior cache, and evaluates a
+single unmasked query over the cached history. Cache and layer snapshots
+are checked against an independent full-prefix fixed-point reference;
+only the actual exported RTL cache bytes and token feed the next launch.
+This extends the total context to 16 tokens within the existing softmax
+limit. The simulator reloads DDR and exports the complete cache on each
+launch; direct append-only DDR residency, model-weight residency and
+production-quality throughput remain future work.
 
 ## What is roadmap (not yet production-complete)
 
@@ -295,7 +309,7 @@ This reports unique first-token count and variation ratio across a prompt set.
 
 - The legacy projection-only demo described here is separate from the numerical RTL paths above.
 - `simulated` remains first-token projection-only INT8 emulation, not full block-by-block RTL execution.
-- Multi-token autoregressive decode and KV-cache handling are not yet implemented in hardware flow.
+- The host-driven numerical RTL path above supports greedy generation and a functional K/V cache; persistent in-system DDR allocation and append-only cache updates remain future work.
 
 ## Contributing
 

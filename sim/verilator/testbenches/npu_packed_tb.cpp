@@ -1,5 +1,6 @@
 // Execute Python-compiled raw program bytes with DDR payload, no C++ instruction construction.
 #include <cstdint>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -27,7 +28,7 @@ static Bytes unhex(const std::string&s){
     for(size_t i=0;i<s.size();i+=2)out.push_back(uint8_t(std::stoul(s.substr(i,2),nullptr,16)));
     return out;
 }
-struct Tensor{std::string name;unsigned addr;Bytes bytes;bool guarded=true;};
+struct Tensor{std::string name;unsigned addr;Bytes bytes;bool guarded=true;bool cache=false;};
 static int run(const fs::path&path){
     auto raw=read_bytes(path/"program.bin"),sram=read_bytes(path/"sram.bin"),ddr=read_bytes(path/"ddr.bin");
     std::ifstream check(path/"checks.txt");
@@ -46,10 +47,11 @@ static int run(const fs::path&path){
     std::vector<Tensor> expected,audits;std::vector<uint32_t> reads;std::vector<unsigned> guards;Bytes result;
     int expected_argmax=-1, expected_token=-1;
     for(char type;check>>type;){
-        if(type=='T'||type=='S'||type=='D'){
+        if(type=='T'||type=='S'||type=='D'||type=='C'){
             Tensor t;std::string hex;check>>t.name>>t.addr>>hex;t.bytes=unhex(hex);
             t.guarded=type!='S';
-            if(type=='D')audits.push_back(t);else expected.push_back(t);
+            t.cache=type=='C';
+            if(type=='D'||type=='C')audits.push_back(t);else expected.push_back(t);
         }
         else if(type=='G'){unsigned addr;check>>addr;if(addr>=ucode_base)return 1;guards.push_back(addr);}
         else if(type=='R'){uint32_t addr;unsigned n;check>>addr>>n;for(unsigned i=0;i<n;++i)reads.push_back(addr+i);}
@@ -85,7 +87,8 @@ static int run(const fs::path&path){
             ok &= bus.mem[t.addr-1]==0xA5&&bus.mem[t.addr+t.bytes.size()]==0xA5;
         }
         for(unsigned i=0;i<count;++i,++wi)ok &= bus.mem[output+i]==result[i] && wi<bus.writes.size() && bus.writes[wi]==output+i;
-        if(ok&&!audits.empty())std::cout<<"PASS: "<<audits.size()<<" independent DDR layer snapshots and guards\n";
+        const auto layer_count=std::count_if(audits.begin(),audits.end(),[](const Tensor&t){return !t.cache;});
+        if(ok&&layer_count)std::cout<<"PASS: "<<layer_count<<" independent DDR layer snapshots and guards\n";
         ok &= bus.mem[output-1]==0xA5&&bus.mem[output+count]==0xA5;
         if(expected_token>=0){
             if(count!=4)return false;
@@ -129,6 +132,18 @@ static int run(const fs::path&path){
     if(!profile.validate(raw,measured,reads.size(),write_count)){
         std::cerr<<"FAIL: profile does not reconcile with program cycles, instructions, or DMA bytes\n";
         return 1;
+    }
+    const auto cache_count=std::count_if(audits.begin(),audits.end(),[](const Tensor&t){return t.cache;});
+    if(cache_count){
+        // Export actual bus bytes, not the expected values from checks.txt.
+        // A caller must use a fresh fixture directory and successful exit.
+        std::ofstream dump(path/"actual_cache.bin",std::ios::binary);
+        for(const auto&t:audits)if(t.cache){
+            for(size_t i=0;i<t.bytes.size();++i)dump.put(char(bus.mem.at(t.addr+i)));
+        }
+        dump.close();
+        if(!dump)return 1;
+        std::cout<<"PASS: "<<cache_count<<" independent DDR K/V cache tensors and guards\n";
     }
     return 0;
 }

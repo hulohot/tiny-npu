@@ -61,7 +61,8 @@ def _qbytes(values, count: int, name: str) -> bytes:
 def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
                    blocks: list[dict], heads: int = 1, residual_frac: int = 4, lm_head: dict | None = None, ucode_base: int = UCODE_BASE,
                    reuse_workspace: bool = False, audit_layers: bool = False,
-                   compact_workspace: bool = False, strided_heads: bool = False) -> PackedProgram:
+                   compact_workspace: bool = False, strided_heads: bool = False,
+                   kv_cache: list[dict] | None = None) -> PackedProgram:
     """Compile one or more sequential pre-norm causal transformer blocks.
 
     Q4 matrix weights are row-major [input, output]; gamma/beta and optional
@@ -69,7 +70,10 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
     1/sqrt(head_width)). Default mode retains all tensors in distinct guarded
     SRAM ranges. In reuse mode scratch is disjoint only within each scope;
     the last residual is persistent, and audit_layers optionally snapshots
-    each layer output before its scratch is recycled.
+    each layer output before its scratch is recycled. An optional per-layer
+    K/V cache contains flat signed row-major projection codes from earlier
+    RTL launches. Empty entries perform prefill; nonempty entries accept a
+    single new token and attend over at most 16 total positions.
     """
     if type(reuse_workspace) is not bool or type(audit_layers) is not bool or (audit_layers and not reuse_workspace):
         raise ValueError("audit_layers requires reuse_workspace; both must be booleans")
@@ -83,6 +87,27 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         raise ValueError("unsupported shape: tokens 1..16, hidden 1..64, FFN positive")
     if not 1 <= heads <= hidden or hidden % heads or hidden // heads not in (1, 4, 16, 64):
         raise ValueError("heads must divide hidden, with head width 1/4/16/64")
+    past = 0
+    if kv_cache is not None:
+        if not reuse_workspace or not isinstance(kv_cache, list) or len(kv_cache) != len(blocks):
+            raise ValueError("K/V cache requires one entry per layer and reusable workspace")
+        for i, entry in enumerate(kv_cache):
+            if not isinstance(entry, dict) or set(entry) != {"K", "V"}:
+                raise ValueError("cache entries require K and V")
+            if not isinstance(entry["K"], list) or len(entry["K"]) % hidden:
+                raise ValueError("cache must consist of complete hidden-width rows")
+            n = len(entry["K"]) // hidden
+            if i == 0:
+                past = n
+            if n != past:
+                raise ValueError("all layers must have the same cache length")
+            for key in ("K", "V"):
+                _qbytes(entry[key], past*hidden, "cache "+key)
+        if past and tokens != 1:
+            raise ValueError("cached decode accepts exactly one new token")
+        if past + tokens > 16:
+            raise ValueError("K/V cache context exceeds 16")
+    context_tokens = past + tokens
     head_width = hidden // heads
     if type(residual_frac) is not int or residual_frac not in (4,10,11):
         raise ValueError("residual_frac must be 4, 10 or 11")
@@ -103,6 +128,8 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
     peak_end = next_addr
     scope = "input"
     audits = []
+    cache_outputs = []
+    external_checks = []
     head_active = False
     matrix_capacity = max(hidden*hidden,hidden*ffn)
     logit_shift = 2*proj_frac-4 + (head_width.bit_length() - 1) // 2
@@ -219,12 +246,41 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         q = project("Q", n, "wq", "bq", hidden, hidden,out_frac=proj_frac)
         k = project("K", n, "wk", "bk", hidden, hidden,out_frac=proj_frac)
         v = project("V", n, "wv", "bv", hidden, hidden,out_frac=proj_frac)
+        if kv_cache is not None:
+            def cache_projection(key, current):
+                # Old projection bytes come exclusively from DDR. Append the
+                # newly computed row(s) on chip, then export the complete
+                # guarded cache so the next launch can reuse actual RTL bytes.
+                combined = current
+                if past:
+                    combined = allocate(pre+"cache_"+key, (context_tokens,hidden),frac=proj_frac)
+                    ext = DDR_BASE+len(ddr)
+                    payload = _qbytes(kv_cache[index][key],past*hidden,pre+"cache_"+key)
+                    ddr.extend(payload)
+                    tensors[pre+"cache_"+key]["past_ddr"]=ext
+                    tensors[pre+"cache_"+key]["past_nbytes"]=len(payload)
+                    instructions.append(Instruction(OP_LOAD,dst=combined,src0=ext&65535,m=len(payload),imm=ext>>16))
+                    loads.append([ext,len(payload)])
+                    instructions.append(Instruction(OP_COPY,dst=combined+len(payload),src0=current,n=tokens*hidden))
+                count = context_tokens*hidden
+                ddr.append(GUARD)
+                ext = DDR_BASE+len(ddr)
+                ddr.extend(bytes([GUARD])*(count+1))
+                instructions.append(Instruction(OP_STORE,dst=ext&65535,src0=combined,m=count,imm=ext>>16))
+                entry = {"tensor":pre+"cache_"+key,"ddr":ext,"nbytes":count}
+                cache_outputs.append(entry)
+                external_checks.append(entry | {"cache": True})
+                return combined
+            k = cache_projection("K", k)
+            v = cache_projection("V", v)
         def attention(prefix, q_head, k_head, v_head):
-            logits = gemm(prefix+"logits", q_head, k_head, tokens, tokens, head_width,
+            logits = gemm(prefix+"logits", q_head, k_head, tokens, context_tokens, head_width,
                           shift=logit_shift, transpose=True)
-            p = allocate(prefix+"prob", (tokens, tokens), probability=True)
-            instructions.append(Instruction(OP_SOFTMAX, 1, p, logits, m=tokens, n=tokens))
-            return gemm(prefix+"context", p, v_head, tokens, head_width, tokens, 129, 14,frac=proj_frac)
+            p = allocate(prefix+"prob", (tokens, context_tokens), probability=True)
+            # A single new query can see the entire cached prefix including
+            # its own key. Full prefill still uses the causal mask.
+            instructions.append(Instruction(OP_SOFTMAX, int(not past), p, logits, m=tokens, n=context_tokens))
+            return gemm(prefix+"context", p, v_head, tokens, head_width, context_tokens, 129, 14,frac=proj_frac)
 
         if heads == 1:
             context = attention(pre, q, k, v)
@@ -239,17 +295,17 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
                     head_active=True
                 hp = f"{pre}head{head}."
                 offset = head * head_width
-                def gather(name, src):
-                    out = allocate(hp+name, (tokens, head_width),frac=proj_frac)
+                def gather(name, src, rows):
+                    out = allocate(hp+name, (rows, head_width),frac=proj_frac)
                     if strided_heads:
                         instructions.append(Instruction(OP_COPY2D,dst=out,src0=src+offset,
-                                                        m=tokens,n=head_width,k=hidden,imm=head_width))
+                                                        m=rows,n=head_width,k=hidden,imm=head_width))
                     else:
-                        for row in range(tokens):
+                        for row in range(rows):
                             instructions.append(Instruction(OP_COPY, dst=out+row*head_width,
                                                             src0=src+row*hidden+offset, n=head_width))
                     return out
-                qh, kh, vh = gather("Q", q), gather("K", k), gather("V", v)
+                qh, kh, vh = gather("Q", q, tokens), gather("K", k, context_tokens), gather("V", v, context_tokens)
                 ch = attention(hp, qh, kh, vh)
                 # Scatter back into the contiguous M×D concatenation buffer.
                 if strided_heads:
@@ -278,6 +334,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
             ddr.extend(bytes([GUARD])*(n+1))
             instructions.append(Instruction(OP_STORE,dst=ext&65535,src0=x,m=n,imm=ext>>16))
             audits.append({"tensor":pre+"output","ddr":ext,"nbytes":n})
+            external_checks.append(audits[-1])
 
     output_count=tokens*hidden
     head_layout=None
@@ -374,6 +431,8 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         **({"compact_workspace":True,"matrix_slot_bytes":matrix_capacity}
            if compact_workspace else {}),
         **({"strided_heads":True} if strided_heads else {}),
+        **({"cache_tokens":context_tokens,"past_tokens":past,"cache_outputs":cache_outputs,
+            "external_checks":external_checks} if kv_cache is not None else {}),
     })
 
 

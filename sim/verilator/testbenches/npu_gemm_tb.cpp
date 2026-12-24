@@ -34,11 +34,17 @@ int main(int argc, char** argv) {
     constexpr uint8_t sentinel = 0xA5;
     std::vector<std::pair<uint16_t,uint8_t>> initial, expected;
     std::vector<Instruction> program;
+    // Each real B byte is loaded once per M tile, each real A byte
+    // once per N tile. Neither request nor capture should walk padding.
+    uint64_t expected_a_reads=0, expected_b_reads=0;
+    uint64_t a_requests=0, a_captures=0, b_requests=0, b_captures=0;
     auto preserve = [&](uint16_t addr, uint8_t val) {
         initial.emplace_back(addr,val); expected.emplace_back(addr,val);
     };
     for (size_t ci=0; ci<cases.size(); ++ci) {
         const auto& t=cases[ci];
+        expected_a_reads+=uint64_t((unsigned(t.n)+15)/16)*t.m*t.k;
+        expected_b_reads+=uint64_t((unsigned(t.m)+15)/16)*t.k*t.n;
         std::vector<int> a(t.m*t.k), b(t.k*t.n);
         for (unsigned i=0; i<a.size(); ++i) {
             a[i]=ci==3 ? -128 : (ci==8 ? int((i*131+ci*73)%256)-128 : int((i*13+ci*7)%31)-15);
@@ -82,7 +88,7 @@ int main(int argc, char** argv) {
         program.push_back({OP_GEMM,flags,t.c,t.a,t.b,t.m,t.n,t.k,uint16_t((t.scale<<8)|t.shift)});
     }
     program.push_back({OP_END});
-    return run_npu_program_test<Vnpu_gemm>("gemm",program,initial,
+    int status=run_npu_program_test<Vnpu_gemm>("gemm",program,initial,
         [&](Vnpu_gemm& top) {
             const auto& mem=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
             unsigned errors=0;
@@ -92,5 +98,22 @@ int main(int argc, char** argv) {
             if(errors) std::cerr<<std::dec<<errors<<" GEMM SRAM byte mismatches\n";
             else std::cout<<"PASS: signed GEMM, irregular multi-tiles, transpose, INT32/INT8, wraparound, K=0, accumulate and guards\n";
             return errors==0;
-        }, 200000);
+        }, 200000, {}, {}, 0xF600,
+        [&](Vnpu_gemm& top) {
+            switch(top.rootp->npu_top__DOT__gemm__DOT__state) {
+                case 2: ++b_requests; break; // B_REQ
+                case 3: ++b_captures; break; // B_CAPTURE
+                case 5: ++a_requests; break; // A_REQ
+                case 6: ++a_captures; break; // A_CAPTURE
+                default: break;
+            }
+        });
+    if(status) return status;
+    if(a_requests!=expected_a_reads || a_captures!=expected_a_reads ||
+       b_requests!=expected_b_reads || b_captures!=expected_b_reads) {
+        std::cerr<<"FAIL: GEMM operand traversal did not match valid tile extents\n";
+        return 1;
+    }
+    std::cout<<"PASS: "<<a_requests<<" A and "<<b_requests<<" B real operand bytes, no padding traversal\n";
+    return 0;
 }

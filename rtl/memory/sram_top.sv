@@ -55,6 +55,41 @@ module sram_bank #(
 endmodule
 
 
+// Main SRAM uses 64-bit words with eight byte enables. Byte addresses
+// and synchronous read latency are unchanged. Each port reads one word;
+// its registered byte lane selects the legacy engine result.
+module sram_word_bank #(
+    parameter INIT_FILE = ""
+)(
+    input logic clk,
+    input logic [15:0] addr_a, addr_b,
+    input logic [63:0] wdata_a,
+    input logic [7:0] wstrb_a,
+    input logic re_a, re_b,
+    output logic [7:0] rdata_a, rdata_b
+);
+    logic [63:0] mem [0:8191] /* verilator public_flat_rd */;
+    logic [63:0] word_a, word_b;
+    logic [2:0] lane_a, lane_b;
+    initial if (INIT_FILE != "") $readmemh(INIT_FILE, mem);
+
+    always_ff @(posedge clk) begin
+        for (int i=0; i<8; i++) begin
+            if (wstrb_a[i]) mem[addr_a[15:3]][8*i+:8] <= wdata_a[8*i+:8];
+        end
+        if (re_a) begin
+            word_a <= mem[addr_a[15:3]];
+            lane_a <= addr_a[2:0];
+        end
+        if (re_b) begin
+            word_b <= mem[addr_b[15:3]];
+            lane_b <= addr_b[2:0];
+        end
+    end
+    assign rdata_a = word_a[8*lane_a+:8];
+    assign rdata_b = word_b[8*lane_b+:8];
+endmodule
+
 // SRAM Top Level - Both banks with arbitration
 module sram_top #(
     parameter DATA_WIDTH = 8,
@@ -117,7 +152,8 @@ module sram_top #(
     output logic [DATA_WIDTH-1:0]     dma_rd_data,
     input  logic                      dma_rd_en,
     input  logic [15:0]               dma_wr_addr,
-    input  logic [DATA_WIDTH-1:0]     dma_wr_data,
+    input  logic [63:0]              dma_wr_data,
+    input  logic [7:0]               dma_wr_strb,
     input  logic                      dma_wr_en,
     
     // Microcode storage (read only by controller)
@@ -138,6 +174,12 @@ module sram_top #(
     logic [7:0] sram0_rdata_a;
     logic sram0_we_a;
     logic sram0_re_a;
+    logic [63:0] sram0_word_wdata;
+    logic [7:0] sram0_wstrb;
+    assign sram0_word_wdata = dma_wr_en ? dma_wr_data :
+                             (64'(sram0_wdata_a) << (8*sram0_addr_a[2:0]));
+    assign sram0_wstrb = dma_wr_en ? dma_wr_strb :
+                         (sram0_we_a ? (8'b1 << sram0_addr_a[2:0]) : 8'b0);
     
     // Instruction requests are serialized by the controller until every
     // compute engine is idle. Port B assembles one 128-bit instruction
@@ -161,7 +203,7 @@ module sram_top #(
         // Priority: DMA > GEMM > Engines
         if (dma_wr_en) begin
             sram0_addr_a = dma_wr_addr;
-            sram0_wdata_a = dma_wr_data;
+            sram0_wdata_a = '0;
             sram0_we_a = 1;
         end else if (dma_rd_en) begin
             sram0_addr_a = dma_rd_addr;
@@ -222,17 +264,14 @@ module sram_top #(
     logic [DATA_WIDTH-1:0] sram1_rdata_b_unused;
 
     // Instantiate SRAM0
-    sram_bank #(
-        .DATA_WIDTH(DATA_WIDTH),
-        .ADDR_WIDTH(16),
-        .SIZE(65536),
+    sram_word_bank #(
         .INIT_FILE(SRAM0_INIT_FILE)
     ) sram0 (
         .clk(clk),
         .addr_a(sram0_addr_a),
-        .wdata_a(sram0_wdata_a),
+        .wdata_a(sram0_word_wdata),
         .rdata_a(sram0_rdata_a),
-        .we_a(sram0_we_a),
+        .wstrb_a(sram0_wstrb),
         .re_a(sram0_re_a),
         
         .addr_b(uc_byte_en ? uc_byte_addr : (layernorm_rd_en_b ? layernorm_rd_addr_b : vec_rd_addr_b)),

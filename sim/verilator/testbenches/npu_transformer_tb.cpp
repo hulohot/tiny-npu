@@ -130,7 +130,7 @@ static int run_block(const char*name,bool perturb,Bytes&actual){
     f.program.push_back({OP_DMA_STORE,0,uint16_t(external_out),out.addr,0,M*D,0,0,uint16_t(external_out>>16)});
     f.program.push_back({OP_END});
     return run_npu_program_test<Vnpu_transformer>(name,f.program,f.initial,[&](Vnpu_transformer&top){
-        const auto& mem=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+        const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
         unsigned errors=0;
         for(const auto&t:f.tensors){
             for(unsigned i=0;i<t.value.size();++i)if(mem[t.addr+i]!=t.value[i]){

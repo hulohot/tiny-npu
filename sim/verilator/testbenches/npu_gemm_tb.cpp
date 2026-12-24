@@ -108,7 +108,7 @@ int main(int argc, char** argv) {
     program.push_back({OP_END});
     int status=run_npu_program_test<Vnpu_gemm>("gemm",program,initial,
         [&](Vnpu_gemm& top) {
-            const auto& mem=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+            const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
             unsigned errors=0;
             for(const auto& [addr,value]:expected) if(mem[addr]!=value) {
                 if(++errors<=8) std::cerr<<"FAIL: SRAM["<<std::hex<<addr<<"] expected "<<unsigned(value)<<" got "<<unsigned(mem[addr])<<'\n';
@@ -159,7 +159,7 @@ int main(int argc, char** argv) {
     for(uint16_t a=0x37F;a<=0x38C;++a)seed.emplace_back(a,0xA5);
     return run_npu_program_test<Vnpu_gemm>("selection",selection,seed,
         [&](Vnpu_gemm& top){
-            const auto& mem=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+            const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
             bool ok=true;
             for(unsigned i=0;i<4;++i){
                 ok &= mem[0x380+i]==uint8_t(40001u>>(8*i));

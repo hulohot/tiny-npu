@@ -52,7 +52,7 @@ def main(path):
     require(bool(cells), "no reachable RTL cells")
     sram = "npu_top.sram.sram0.mem"
     require(sram in memories, "main SRAM no longer a collected memory")
-    require(memories[sram] == (65536, 8, 2, 1),
+    require(memories[sram] == (8192, 64, 2, 1),
             f"unexpected SRAM0 depth/width/read/write ports: {memories[sram]}")
     require(memory_clocks[sram] == (3, 1), "not all SRAM0 ports are synchronous")
     print(f"Reachable coarse cells: {sum(cells.values())}; no blackboxes or latch cells")

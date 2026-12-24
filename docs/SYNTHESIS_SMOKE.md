@@ -46,11 +46,13 @@ minutes, especially while lowering the array's nested loops.
    sv2v into Verilog accepted by the pinned Yosys frontend.
 2. Elaborate the actual hierarchy with `hierarchy -check -top npu_top`.
 3. Lower procedural logic and collect memories (`proc; opt; memory_dff;
-   memory_collect; opt_clean`), then run `check -assert` for hardware
+   memory_share; memory_collect; opt_clean`), then run `check -assert` for hardware
    structure issues such as conflicting drivers or undriven nets.
 4. Inspect the reachable coarse-cell hierarchy for blackboxes, latch
    cells, unresolved user modules and unlowered processes; require SRAM0
-   to remain a 65,536 × 8-bit memory with two read and one write ports.
+   to remain an 8,192 × 64-bit memory with two synchronous read ports
+   and one synchronous byte-enabled write port (64 KiB unchanged).
+   The same-address lane writes are combined by memory_share.
    Report other reachable memory instances without forcing unused SRAM1
    to remain.
 

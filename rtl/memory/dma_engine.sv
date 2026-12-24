@@ -59,7 +59,8 @@ module dma_engine #(
     
     // SRAM interface
     output logic [SRAM_ADDR_WIDTH-1:0] sram_addr_out,
-    output logic [DATA_WIDTH-1:0]      sram_wdata,
+    output logic [63:0]                sram_wdata,
+    output logic [7:0]                 sram_wstrb,
     output logic                       sram_we,
     output logic                       sram_re,
     input  logic [DATA_WIDTH-1:0]      sram_rdata
@@ -67,7 +68,8 @@ module dma_engine #(
 
     // Aligned interior spans use a full AXI beat. Unaligned heads and
     // short tails use narrow byte beats, without accessing adjacent data.
-    // Buffer the beat while moving bytes through the synchronous SRAM.
+    // Buffer the beat for one or two masked 64-bit SRAM writes. Store
+    // requests still gather bytes through the synchronous SRAM.
     typedef enum logic [3:0] {
         IDLE, RD_ADDR, RD_DATA, RD_WRITE_SRAM,
         WR_READ_SRAM, WR_CAPTURE_SRAM, WR_ADDR, WR_DATA, WR_RESP,
@@ -81,6 +83,9 @@ module dma_engine #(
     logic write_direction;
     logic [63:0] beat_buffer;
     logic [2:0] byte_index;
+    logic second_word;
+    logic [2:0] sram_lane;
+    assign sram_lane = current_sram_addr[2:0];
     logic wide_beat, last_byte;
     logic [3:0] beat_bytes;
     logic fault;
@@ -124,9 +129,28 @@ module dma_engine #(
 
     // On WR_CAPTURE_SRAM, consume the previously registered byte while
     // issuing the next address, except after the final byte of the beat.
-    assign sram_addr_out = current_sram_addr + SRAM_ADDR_WIDTH'(byte_index) +
-                           SRAM_ADDR_WIDTH'(state == WR_CAPTURE_SRAM && !last_byte);
-    assign sram_wdata = DATA_WIDTH'(beat_buffer[8*lane +: 8]);
+    always_comb begin
+        sram_addr_out = current_sram_addr + SRAM_ADDR_WIDTH'(byte_index) +
+                        SRAM_ADDR_WIDTH'(state == WR_CAPTURE_SRAM && !last_byte);
+        sram_wdata = '0;
+        sram_wstrb = '0;
+        if (state == RD_WRITE_SRAM) begin
+            // Split unaligned SRAM addresses at the word boundary, even
+            // when the AXI beat is aligned. No extra byte is modified.
+            sram_addr_out = (current_sram_addr & ~SRAM_ADDR_WIDTH'(7)) +
+                            (second_word ? SRAM_ADDR_WIDTH'(8) : SRAM_ADDR_WIDTH'(0));
+            if (!wide_beat) begin
+                sram_wdata = 64'(beat_buffer[8*lane+:8]) << (8*sram_lane);
+                sram_wstrb = 8'b1 << sram_lane;
+            end else if (!second_word) begin
+                sram_wdata = beat_buffer << (8*sram_lane);
+                sram_wstrb = 8'hff << sram_lane;
+            end else begin
+                sram_wdata = beat_buffer >> (8*(8-int'(sram_lane)));
+                sram_wstrb = 8'hff >> (8-int'(sram_lane));
+            end
+        end
+    end
     assign sram_we = (state == RD_WRITE_SRAM);
     assign sram_re = (state == WR_READ_SRAM) ||
                      (state == WR_CAPTURE_SRAM && !last_byte);
@@ -143,6 +167,7 @@ module dma_engine #(
             write_direction <= 1'b0;
             beat_buffer <= '0;
             byte_index <= '0;
+            second_word <= 1'b0;
             burst_remaining <= '0;
             fault <= 1'b0;
         end else begin
@@ -153,6 +178,7 @@ module dma_engine #(
                     current_ddr_addr <= ddr_addr;
                     write_direction <= direction;
                     byte_index <= '0;
+                    second_word <= 1'b0;
                     burst_remaining <= '0;
                     beat_buffer <= '0;
                     fault <= 1'b0;
@@ -180,8 +206,8 @@ module dma_engine #(
                 // As with other AXI waits, slave progress is required.
                 RD_DRAIN: if (m_axi_rvalid && m_axi_rlast) state <= DONE_STATE;
                 RD_WRITE_SRAM: begin
-                    if (last_byte) state <= ADVANCE;
-                    else byte_index <= byte_index + 1'b1;
+                    if (!wide_beat || sram_lane == 0 || second_word) state <= ADVANCE;
+                    else second_word <= 1'b1;
                 end
                 // First request primes the synchronous read pipeline; each
                 // following edge captures one byte and may issue another.
@@ -214,6 +240,7 @@ module dma_engine #(
                     current_ddr_addr <= current_ddr_addr + ADDR_WIDTH'(beat_bytes);
                     current_sram_addr <= current_sram_addr + SRAM_ADDR_WIDTH'(beat_bytes);
                     byte_index <= '0;
+                    second_word <= 1'b0;
                     beat_buffer <= '0;
                     if (bytes_remaining == 32'(beat_bytes)) state <= DONE_STATE;
                     else if (write_direction) state <= WR_READ_SRAM;

@@ -413,8 +413,14 @@ its W beats in order, and waits for B after WLAST.
 Aligned interior spans of at least eight bytes use a full 64-bit beat
 (`AxSIZE=3`, all eight write strobes); unaligned heads and short tails use
 exact narrow byte beats (`AxSIZE=0`, lane address[2:0], one strobe). A 64-bit
-beat buffer serializes bytes into/out of the synchronous 8-bit SRAM. On
-stores, after the initial read, the next read is issued while capturing
+beat buffer commits an aligned SRAM word in one cycle, or splits an
+unaligned SRAM beat across two byte-masked words. Narrow beats update one
+lane only. SRAM0 retains 64 KiB in 8,192 × 64-bit words, two synchronous
+read ports and one byte-enabled write port. The byte address space and
+legacy engine read latency are unchanged. Simulation initialization uses
+8,192 little-endian 64-bit hex words (low byte at the lowest address);
+SRAM1 still uses byte hex values. On stores, after the initial read,
+the next byte read is issued while capturing
 the previous byte; no speculative read follows the final byte.
 Address, size, strobes and captured data stay stable under backpressure.
 

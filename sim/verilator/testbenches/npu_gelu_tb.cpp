@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
         {OP_GELU,0,0x6000,src,0,0,0},
         {OP_END}};
     return run_npu_program_test<Vnpu_gelu>("gelu",program,initial,[&](Vnpu_gelu& top) {
-        const auto& sram=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+        const SramByteView sram{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
         unsigned errors=0;
         for(const auto& [addr,value]:expected) if(sram[addr]!=value) {
             if(++errors<=8) std::cerr<<"FAIL: SRAM["<<std::hex<<addr<<"] expected "

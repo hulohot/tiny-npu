@@ -588,3 +588,37 @@ the fixed-point goldens; independent FP64 chose the same token
 (21,952 bytes), peak data workspace address 36,129 bytes, and
 3,649,216 DDR read bytes / 4,100 DDR write bytes with audit enabled.
 This validates the current eight-token cap, not longer contexts.
+
+## Trained cached decoding: masked SRAM word writes
+
+Use the same pretrained TinyStories GPT-2 research-only checkpoint and
+cached decode fixtures from the verified 16-token generation path. The
+weights, program bytes, guards, prior RTL-produced cache and golden
+checks are identical. Measurements are simulated cycles, not wall time
+or a post-layout clock rate.
+
+| Context | Metric | Byte SRAM write baseline | Masked SRAM word write |
+|---:|---|---:|---:|
+| 9 | Total cycles | 9,866,152 | 7,137,068 |
+| 9 | DMA load cycles | 4,653,284 | 1,924,167 |
+| 9 | GEMM cycles | 5,081,918 | 5,081,918 |
+| 15 | Total cycles | 9,908,916 | 7,174,976 |
+| 15 | DMA load cycles | 4,661,145 | 1,927,270 |
+| 15 | GEMM cycles | 5,090,366 | 5,090,366 |
+
+Both contexts retain identical AXI payload and transaction counts and
+the exact 4-byte RTL token and full K/V cache bytes (8 layer snapshots
+and 16 cache tensors checked per launch). The 9-token case also matches
+the sv2v-converted RTL profile exactly. This is about 1.38x higher
+equal-clock decode throughput, reducing load cycles by about 59%.
+The late decode's vocabulary matrix alone reads 3,216,448 weight bytes
+of the 3,630,848 total DDR bytes. The original late decode spent about
+51% of execution in GEMM, 47% in DMA load. A/B request/capture states
+alone consumed 4,095,576 cycles (80% of GEMM); those are the next target.
+
+SRAM0 is now 8,192 x 64 bits with byte enables. Aligned beats write one
+word; independently unaligned SRAM addresses write two masked words.
+Legacy byte reads and writes retain their synchronous latency, and
+the AXI read response validation/drain behavior is unchanged. Synthesis
+smoke retains the 64 KiB memory with two synchronous reads and one
+masked write port. This is not a physical SRAM macro mapping.

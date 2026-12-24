@@ -378,7 +378,9 @@ memory and SRAM0. One single-beat INCR transaction at a time (`AxLEN=0`).
 Aligned interior spans of at least eight bytes use a full 64-bit beat
 (`AxSIZE=3`, all eight write strobes); unaligned heads and short tails use
 exact narrow byte beats (`AxSIZE=0`, lane address[2:0], one strobe). A 64-bit
-beat buffer serializes bytes into/out of the synchronous 8-bit SRAM.
+beat buffer serializes bytes into/out of the synchronous 8-bit SRAM. On
+stores, after the initial read, the next read is issued while capturing
+the previous byte; no speculative read follows the final byte.
 Address, size, strobes and captured data stay stable under backpressure.
 
 Microcode fields (32-bit absolute DDR address, 16-bit SRAM address):
@@ -394,7 +396,7 @@ STATUS register (0x04) exposes sticky DMA fault at bit 2, done at bit 1,
 busy at bit 0. Starting a new program clears fault. Bytes already committed
 before an error are not rolled back; a failed read beat does not write SRAM.
 An errored write beat may already have been committed by the slave. Burst
-coalescing and pipelined SRAM reads remain future performance optimizations.
+coalescing remains a future performance optimization.
 
 The top-level DMA regression uses a byte-addressed AXI memory model with
 deterministic channel backpressure. It checks unaligned LOAD → vector COPY →

@@ -109,10 +109,14 @@ module dma_engine #(
     assign m_axi_wvalid = (state == WR_DATA);
     assign m_axi_bready = (state == WR_RESP);
 
-    assign sram_addr_out = current_sram_addr + SRAM_ADDR_WIDTH'(byte_index);
+    // On WR_CAPTURE_SRAM, consume the previously registered byte while
+    // issuing the next address, except after the final byte of the beat.
+    assign sram_addr_out = current_sram_addr + SRAM_ADDR_WIDTH'(byte_index) +
+                           SRAM_ADDR_WIDTH'(state == WR_CAPTURE_SRAM && !last_byte);
     assign sram_wdata = DATA_WIDTH'(beat_buffer[8*lane +: 8]);
     assign sram_we = (state == RD_WRITE_SRAM);
-    assign sram_re = (state == WR_READ_SRAM);
+    assign sram_re = (state == WR_READ_SRAM) ||
+                     (state == WR_CAPTURE_SRAM && !last_byte);
     assign busy = (state != IDLE);
     assign done = (state == DONE_STATE);
     assign error = done && fault;
@@ -154,15 +158,13 @@ module dma_engine #(
                     if (last_byte) state <= ADVANCE;
                     else byte_index <= byte_index + 1'b1;
                 end
-                // Read request at one edge, capture registered SRAM data next.
+                // First request primes the synchronous read pipeline; each
+                // following edge captures one byte and may issue another.
                 WR_READ_SRAM: state <= WR_CAPTURE_SRAM;
                 WR_CAPTURE_SRAM: begin
                     beat_buffer[8*lane +: 8] <= 8'(sram_rdata);
                     if (last_byte) state <= WR_ADDR;
-                    else begin
-                        byte_index <= byte_index + 1'b1;
-                        state <= WR_READ_SRAM;
-                    end
+                    else byte_index <= byte_index + 1'b1;
                 end
                 WR_ADDR: if (m_axi_awready) state <= WR_DATA;
                 WR_DATA: if (m_axi_wready) state <= WR_RESP;

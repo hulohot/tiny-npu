@@ -161,7 +161,7 @@ module npu_top #(
     // DMA
     logic [15:0] dma_rd_addr;
     logic [DATA_WIDTH-1:0] dma_rd_data;
-    logic dma_rd_en;
+    logic dma_rd_en /* verilator public_flat_rd */;
     logic [15:0] dma_wr_addr;
     logic [DATA_WIDTH-1:0] dma_wr_data;
     logic dma_wr_en;

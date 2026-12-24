@@ -41,7 +41,7 @@ int run_npu_program_test(const char* name, const std::vector<Instruction>& progr
                          std::function<void(Top&)> observe_cycle = {},
                          unsigned* measured_cycles = nullptr) {
     namespace fs = std::filesystem;
-    if (base<0x1000 || base>0xFFF0 || base%16) throw std::runtime_error("Invalid aligned instruction base");
+    if (base<0x1000 || base>0xFFF0) throw std::runtime_error("Invalid instruction base");
     struct RestoreCwd {
         fs::path old;
         ~RestoreCwd() { fs::current_path(old); }

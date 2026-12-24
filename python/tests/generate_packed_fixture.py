@@ -303,6 +303,16 @@ if __name__=="__main__":
     overlap["lm_head"]["weights"][110*64:111*64]=[5]*64
     generate(args.out/"prefetch_tail",overlap,require_overlap=True)
 
+    # Single-word dot products on consecutive output rows; all scores
+    # are negative and tied across multiple tiles including a short tail.
+    # The independent golden argmax must retain the lowest token ID.
+    fast_tie=make_spec(1,8,16,1,2)
+    fast_tie.update(reuse_workspace=True,compact_workspace=True,audit_layers=True,
+                    strided_heads=True,align_ddr=True,ucode_base=0xa000)
+    fast_tie["lm_head"]={"vocab":9,"tile_rows":4,"weights":[-7]*(9*8),
+                         "weight_scale":[7,10],"gamma":[0]*8,"beta":[16]*8,"greedy":True}
+    generate(args.out/"fast_select_tie",fast_tie)
+
     aligned=make_spec(3,8,13,2,2)
     aligned.update(reuse_workspace=True,compact_workspace=True,audit_layers=True,
                    strided_heads=True,align_ddr=True,ucode_base=0xe000)

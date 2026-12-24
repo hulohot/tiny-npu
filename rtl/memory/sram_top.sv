@@ -162,7 +162,8 @@ module sram_top #(
     input  logic [15:0]               ucode_rd_addr,
     output logic [127:0]              ucode_rd_data,  // 128-bit instructions
     input  logic                      ucode_rd_en,
-    output logic                      ucode_rd_valid
+    output logic                      ucode_rd_valid,
+    output logic                      ucode_port_request
 );
 
     // Priority arbiter
@@ -185,17 +186,25 @@ module sram_top #(
     assign sram0_wstrb = dma_wr_en ? dma_wr_strb :
                          (sram0_we_a ? (8'b1 << sram0_addr_a[2:0]) : 8'b0);
     
-    // Port B assembles one instruction over sixteen synchronous byte
-    // reads. A GEMM request can delay a READ, never an accepted capture.
+    // Port B assembles one instruction from aligned 64-bit SRAM words
+    // (two reads for the normal aligned instruction, three if unaligned).
+    // A GEMM request can delay a READ, never an accepted capture.
+    // Streaming GEMV explicitly yields when code fetch is waiting.
     typedef enum logic [1:0] {UC_IDLE, UC_READ, UC_CAPTURE} uc_state_t;
     uc_state_t uc_state;
     logic [15:0] uc_base;
     logic [3:0] uc_index;
     logic [15:0] uc_byte_addr;
+    logic [3:0] uc_count, uc_lane_count;
+    logic [4:0] uc_remaining;
     logic uc_byte_en;
     logic uc_byte_grant;
     assign uc_byte_addr = uc_base + 16'(uc_index);
     assign uc_byte_en = (uc_state == UC_READ);
+    assign ucode_port_request = uc_byte_en;
+    assign uc_lane_count = 4'd8 - {1'b0,uc_byte_addr[2:0]};
+    assign uc_remaining = 5'd16 - {1'b0,uc_index};
+    assign uc_count = uc_remaining < {1'b0,uc_lane_count} ? 4'(uc_remaining) : uc_lane_count;
     assign uc_byte_grant = uc_byte_en && !gemm_rd_en;
 
     // Logic for SRAM0 Muxing
@@ -283,8 +292,9 @@ module sram_top #(
         .re_b(gemm_rd_en || uc_byte_grant || layernorm_rd_en_b || vec_rd_en_b)
     );
     
-    // The memory samples the address at the READ edge. Capture the
-    // registered byte on the following edge; byte zero is the opcode.
+    // The memory samples the address at READ. Capture all bytes in the
+    // accepted word within this instruction at the following edge; byte
+    // zero is always the opcode, including for an unaligned base.
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             uc_state <= UC_IDLE;
@@ -302,12 +312,16 @@ module sram_top #(
                 end
                 UC_READ: if (uc_byte_grant) uc_state <= UC_CAPTURE;
                 UC_CAPTURE: begin
-                    ucode_rd_data[8*uc_index +: 8] <= 8'(sram0_rdata_b);
-                    if (uc_index == 4'd15) begin
+                    for (int i=0; i<8; i++) begin
+                        if (i<int'(uc_count))
+                            ucode_rd_data[8*(int'(uc_index)+i) +: 8] <=
+                                gemm_rd_word[8*(int'(uc_byte_addr[2:0])+i) +: 8];
+                    end
+                    if ({1'b0,uc_index}+{1'b0,uc_count}>=5'd16) begin
                         ucode_rd_valid <= 1'b1;
                         uc_state <= UC_IDLE;
                     end else begin
-                        uc_index <= uc_index + 1'b1;
+                        uc_index <= uc_index + uc_count;
                         uc_state <= UC_READ;
                     end
                 end

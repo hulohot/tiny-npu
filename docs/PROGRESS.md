@@ -1,4 +1,4 @@
-# Tiny NPU engineering progress: 79.4% fewer cycles per token
+# Tiny NPU engineering progress: 82.9% fewer cycles per token
 
 A numerical RTL accelerator now runs trained transformer inference with
 independent fixed-point validation, on-chip greedy selection, a host-managed
@@ -22,16 +22,17 @@ throughout. Measured in Verilator 5.032 using the deterministic AXI model.
 | [#77](https://github.com/hulohot/tiny-npu/pull/77) SRAM 64-bit masked DMA writes | 7,174,976 | 27.6% |
 | [#78](https://github.com/hulohot/tiny-npu/pull/78) Word-wide GEMM, transposed column loads | 3,806,260 | 61.6% |
 | [#79](https://github.com/hulohot/tiny-npu/pull/79) Double-buffered vocabulary prefetch | 2,321,076 | 76.6% |
-| Elastic LOAD commits + aligned DDR payloads | **2,041,916** | **79.4%** |
+| [#80](https://github.com/hulohot/tiny-npu/pull/80) Elastic LOAD commits + aligned DDR payloads | 2,041,916 | 79.4% |
+| Streaming vocabulary GEMV + word-wide microcode fetch | **1,696,780** | **82.9%** |
 
-**4.85× equal-clock throughput for the same trained token-generation workload.**
+**5.84× equal-clock throughput for the same trained token-generation workload.**
 
 At #79, 1,490,465 cycles overlap GEMM with DDR loading, with no unexpected
 concurrent engine activity. A same-256-row-tile serial run takes 3,819,188
 cycles, compared with 2,321,076 when prefetch is enabled. The table uses
 the prior production 512-row serialized result at #78; the smaller tile
 partition in #79 permits two buffers in the unchanged 64 KiB SRAM. The
-final step sustains one aligned 64-bit
+[#80](https://github.com/hulohot/tiny-npu/pull/80) sustains one aligned 64-bit
 receive/commit per data edge under an ideal source and available SRAM;
 the measured trained run retains the ordinary deterministic AXI stalls.
 
@@ -41,6 +42,38 @@ K/V cache tensors per decode. See [throughput measurements](THROUGHPUT.md)
 for cycle and traffic partitions, context-9 comparisons, and synthesis
 smoke results. CI uses independent synthetic golden checks and does not
 download model weights.
+
+### Streaming vocabulary dot product and target of 100 tokens/s
+
+Aligned single-row raw token-selection GEMMs with transposed weights and
+K=8..64 in multiples of eight now cache the activation once and stream
+eight signed products per 64-bit SRAM word, with a registered delta,
+exact INT32 accumulation, and deterministic lowest-token tie breaking.
+The other tiled GEMM cases are untouched. GEMV explicitly yields the
+SRAM read port when microcode fetch requests it, preserving disjoint DDR
+prefetch overlap. The instruction fetch assembles 16 bytes from two
+aligned SRAM-word reads (three for an unaligned instruction).
+
+Same 15-position context, exact weights and previous actual K/V bytes:
+2,041,916 → 1,696,780 cycles/token (16.9% further reduction).
+GEMM active cycles fell from 1,722,332 to 615,644; instruction fetch
+cycles from 61,020 to 10,872. All eight layer snapshots, sixteen K/V
+tensors, on-chip token 257 and actual token/cache bytes are identical.
+The new path processes 402,056 vocabulary weight words and preserves
+the exact DMA traffic (3,630,848 read bytes). The earlier benchmark's
+aligned program and exact 2,041,916-cycle baseline were reproduced from
+the original authorized quantized inputs, DDR payloads and actual cache.
+
+The default read channel supplies a beat every three cycles. A separately
+labeled optional continuous-R-beat sensitivity run of the same
+instruction/data workload takes 901,672 cycles/token, with all golden
+checks unchanged. At the **small 4×4 tile's** extracted 75.1467 MHz
+estimate, those cycle counts project 44.3 and 83.3 tokens/s, respectively.
+The latter is not a same-stall speedup or full-chip physical result.
+The 100 tok/s target requires ≤751,467 cycles at 75.1467 MHz or
+≥90.1672 MHz at 901,672 cycles; current read payload requires at least
+363 MB/s sustained for 100 tokens/s. The full ASIC's actual routed Fmax
+and DDR controller bandwidth are not yet established.
 
 ## 2. Earlier tiny GPT-2 full-vocabulary throughput
 
@@ -86,6 +119,7 @@ identical-output comparison.
 | [#76](https://github.com/hulohot/tiny-npu/pull/76) | Functional K/V cache reuses actual RTL-produced bytes and computes one new token after prefill. Eight generated tokens verified, total sequence 16; synthetic attention separately reaches input context 16. |
 | [#77](https://github.com/hulohot/tiny-npu/pull/77)–[#79](https://github.com/hulohot/tiny-npu/pull/79) | 64-bit byte-enabled SRAM, contiguous word-wide GEMM reads, hazard-checked overlap with double-buffered vocabulary weight loads, capacity unchanged. |
 | Streaming DDR + alignment | One-beat elastic receive/commit buffer, exact masks and fault drain, padding-free bus accesses to aligned weight tiles, unchanged numerical results. |
+| Streaming vocabulary GEMV | Eight parallel signed dot-product lanes with pipelined delta, bounded aligned one-row fast path, word-wide microcode fetch and deliberate read-port yielding for real DMA overlap. |
 
 At #76, the trained model generated "Once upon a time, there was a little
 girl named Mia. She had a" using its own emitted tokens and cached state.

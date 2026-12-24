@@ -1,11 +1,11 @@
-# Tiny NPU: 79.4% fewer cycles per token
+# Tiny NPU: 82.9% fewer cycles per token
 
 A learning-focused SystemVerilog NPU prototype with Verilator-based regression tests.
 
 [![GitHub Codespaces](https://img.shields.io/badge/GitHub%20Codespaces-Ready-blue?logo=github)](https://codespaces.new/hulohot/tiny-npu)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**9,908,916 → 2,041,916 simulated cycles/token (4.85× throughput at equal clock).**
+**9,908,916 → 1,696,780 simulated cycles/token (5.84× throughput at equal clock).**
 The same trained TinyStories GPT-2 3M cached decode at 15 input positions
 now preserves the exact token, all eight layer snapshots and all sixteen
 K/V tensors with just 64 KiB SRAM. Measurements use Verilator 5.032 and
@@ -17,7 +17,10 @@ the same deterministic AXI model; they do not assert a physical Fmax.
 | 64-bit masked SRAM writes | 7,174,976 |
 | Word-wide GEMM and transposed column loads | 3,806,260 |
 | Double-buffered DDR/GEMM overlap | 2,321,076 |
-| Pipelined DDR load beats + aligned weights | **2,041,916** |
+| Pipelined DDR load beats + aligned weights | 2,041,916 |
+| Streaming vocabulary GEMV + word-wide microcode fetch | **1,696,780** |
+
+**100 tok/s target:** the optimized RTL also completes in 901,672 cycles/token in an explicitly continuous-read AXI sensitivity run, equivalent to 83.3 projected tok/s at 75.1 MHz. This is not the default stalled-memory benchmark or full-ASIC measured frequency.
 
 The [engineering progress report](docs/PROGRESS.md) documents the
 full architecture roadmap, every major improvement, linked PRs,

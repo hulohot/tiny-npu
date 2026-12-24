@@ -19,7 +19,9 @@ int run_npu_program_test(const char* name, const std::vector<Instruction>& progr
                          unsigned max_cycles = 1000,
                          std::function<void(Top&, unsigned)> bus_cycle = {},
                          const std::vector<uint8_t>& raw_program = {},
-                         uint32_t base = 0xF600) {
+                         uint32_t base = 0xF600,
+                         std::function<void(Top&)> observe_cycle = {},
+                         unsigned* measured_cycles = nullptr) {
     namespace fs = std::filesystem;
     if (base<0x1000 || base>0xFFF0 || base%16) throw std::runtime_error("Invalid aligned instruction base");
     struct RestoreCwd {
@@ -60,9 +62,12 @@ int run_npu_program_test(const char* name, const std::vector<Instruction>& progr
     top.m_axi_arready = top.m_axi_rvalid = top.m_axi_rlast = 0;
     top.m_axi_awready = top.m_axi_wready = top.m_axi_bvalid = 0;
     unsigned tick_count = 0;
+    bool measuring = false;
     auto tick = [&] {
         top.clk = 0; top.eval();
         if (bus_cycle) bus_cycle(top, tick_count);
+        // Observe settled signals just before the measured rising edge.
+        if (measuring && observe_cycle) observe_cycle(top);
         ++tick_count;
         top.clk = 1; top.eval();
     };
@@ -99,12 +104,14 @@ int run_npu_program_test(const char* name, const std::vector<Instruction>& progr
 
     bool saw_busy = false;
     unsigned cycles = 0;
+    measuring = true;
     for (; cycles < max_cycles; ++cycles) {
         tick();
         saw_busy |= bool(top.busy);
         if (top.done) break;
     }
 
+    if (measured_cycles) *measured_cycles = cycles + (bool(top.done) ? 1 : 0);
     const bool passed = saw_busy && bool(top.done);
     const bool results_ok = passed && (!check_results || check_results(top));
     top.final();

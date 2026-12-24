@@ -29,7 +29,7 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 
 - `test_npu_transformer`: `719bd80a2cfb81c99831fbba23bb4c6fff865089a103196d1083b64724e48384`
 
-- `test_npu_packed`: `ff0f3c6529628116bce1ebab84fda00275018ae309233c8024576526ed738484`
+- `test_npu_packed`: `cc4455adcf2c995744c8beec3f314997c7dbb020630e2c10f1b2ac0fb9f4424b`
 
 The instruction fetch now serializes sixteen synchronous SRAM bytes and waits for engine completion before each fetch. Cycle counts in top-level test output change intentionally; the controller and DMA tests also add response-delay, launch-window, and DMA-written instruction regressions. Numerical golden checks are unchanged and all deterministic hashes are stable across repeated runs. Isolated SRAM and controller Yosys checks pass, not full-chip mapped synthesis.
 
@@ -40,5 +40,7 @@ AXI-Lite host transactions now consume address/data and response handshakes, shi
 The column-bank array refactor adds signed randomized, cycle-level and 3×3 parameterized array regressions. Only the expanded array test output hash and new small-parameter test entry change; every pre-existing top-level and numerical regression hash is unchanged.
 
 The GEMM wrapper bank refactor expands the standalone top-level GEMM golden program (irregular multi-tiles, signed wraparound and K=0 accumulation). The expanded test passes both prior and new RTL at identical 47,463 cycles. Only that test hash changes; other deterministic hashes are unchanged.
+
+The packed regression now emits cycle-accounted profiles and checks launch counts, fetch requests and DMA byte totals against the program; no RTL or cycle counts changed. See [throughput profile](../docs/THROUGHPUT.md).
 
 If outputs change, update this file in the same PR and explain why.

@@ -24,6 +24,8 @@ int main(int argc, char** argv) {
     Instruction{OP_DMA_LOAD,0,0x100,0x200,0,1}.pack(image.data()+0x1000);
     Instruction{OP_END}.pack(image.data()+0x1010);
     Instruction{OP_END}.pack(image.data()+0x1200); // 16 NOPs then END
+    Instruction{OP_DMA_LOAD,0,0x300,0x400,0,24}.pack(image.data()+0x1300);
+    Instruction{OP_END}.pack(image.data()+0x1310);
     {
         std::ofstream a("sram0_init.hex"),b("sram1_init.hex");
         for(auto v:image) a<<std::hex<<std::setw(2)<<std::setfill('0')<<unsigned(v)<<'\n';
@@ -32,6 +34,7 @@ int main(int argc, char** argv) {
     Vnpu_axil t;
     AxiMemory mem;
     mem.mem[0x200]=42;
+    for(unsigned i=0;i<24;++i) mem.mem[0x400+i]=uint8_t(i+1);
     unsigned cycles=0, completions=0;
     auto eval=[&]{t.clk=0;t.eval();};
     auto tick=[&]{
@@ -123,6 +126,18 @@ int main(int argc, char** argv) {
     require((read(4)&4)==0,"fault did not clear on launch");
     for(unsigned i=0;t.busy&&i<2000;++i)tick();
     require(!t.busy&&completions==3&&mem.reads.size()==2&&read(4)==0&&!mem.failed,"relaunch failed");
+    // Repeat the fault/relaunch sequence with a middle beat error in
+    // a multi-beat transaction. DONE must not precede the drained RLAST.
+    write(0,0,1);write(8,0x1300);write(12,2);
+    mem.read_error_addr=0x408;
+    write(0,1,1);
+    for(unsigned i=0;t.busy&&i<2000;++i)tick();
+    require(!t.busy&&completions==4&&mem.reads.size()==26&&!mem.read_addr&&(read(4)&4),"burst fault not drained");
+    write(0,0,1);mem.read_error_addr.reset();
+    write(0,1,1);
+    require((read(4)&4)==0,"burst fault did not clear");
+    for(unsigned i=0;t.busy&&i<2000;++i)tick();
+    require(!t.busy&&completions==5&&mem.reads.size()==50&&!mem.read_addr&&read(4)==0&&!mem.failed,"burst relaunch failed");
     t.final();
     std::cout<<"PASS: AXI-Lite AW/W ordering, response stalls, byte strobes, busy protection and fault/relaunch\n";
     return 0;

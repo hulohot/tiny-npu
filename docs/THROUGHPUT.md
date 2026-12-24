@@ -122,3 +122,45 @@ taking on further GEMM changes. The synthesis smoke check preserves 64 KiB
 synchronous SRAM and reports no structural problems; coarse operator count
 increases from 5,230 to 5,832 (11.5%) due to bulk zeroing logic. This is not
 a mapped area or timing result.
+
+## Aligned 64-bit DMA beats
+
+The DMA now issues one aligned full-width single beat when at least eight
+bytes remain and uses exact byte beats for unaligned heads and short tails.
+A 64-bit buffer serializes those bytes through the existing SRAM port.
+The AXI model checks size, alignment, strobes, stable channel payloads and
+per-byte addresses; directed tests cover all eight offsets, mixed lengths,
+4KiB/64KiB crossings, zero lengths and response faults after successful beats.
+
+| Fixture | Partial-tile GEMM baseline | Wide DMA |
+|---|---:|---:|
+| Single synthetic block | 4,188 | 3,732 |
+| Two synthetic blocks | 9,340 | 8,116 |
+| Multihead | 10,684 | 8,108 |
+| Tiny shape | 10,000 | 9,608 |
+| Synthetic vocabulary head | 13,260 | 11,468 |
+| Real toy checkpoint, full vocabulary | 3,794,508 | 1,487,600 |
+
+The real workload takes **60.8% fewer cycles** than the partial-tile
+baseline, or **78.2% fewer** than the original 6,818,288-cycle baseline
+(4.58x throughput at equal clock frequency, excluding host overhead).
+All 50,257 logits remain byte-identical to the original numerical baseline;
+98 intermediate tensors and all nine synthetic fixtures pass in both
+original and sv2v-converted RTL.
+
+| Category | Prior cycles | Wide DMA cycles |
+|---|---:|---:|
+| GEMM | 624,051 | 624,051 |
+| DMA load | 604,532 | 152,088 |
+| DMA store | 2,558,535 | 704,071 |
+| All remaining | 7,390 | 7,390 |
+| **Total** | **3,794,508** | **1,487,600** |
+
+Same DDR bytes (100,744 read, 201,028 written); address/response transactions
+drop from 100,744 to 12,768 reads and 201,028 to 25,174 writes. DMA now
+accounts for 57.6% of cycles (store 47.3%); GEMM accounts for 42.0%.
+Target-independent synthesis smoke preserves synchronous 64 KiB SRAM,
+with no structural problems and coarse operators 5,832 -> 5,861 (+0.5%).
+These are not physical area, power or timing results. Next consider
+pipelining the synchronous byte SRAM reads on stores and operand loads,
+then AXI multi-beat bursts if profiled traffic justifies the added complexity.

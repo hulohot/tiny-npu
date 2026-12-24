@@ -374,10 +374,12 @@ request/grant arbitration and dependency tracking are implemented.
 ### 5.6 DMA Engine
 
 **Implemented and tested:** byte-addressed transfers between external AXI4
-memory and SRAM0. One narrow single-beat INCR transaction per byte
-(`AxLEN=0`, `AxSIZE=0`); the byte's lane is address[2:0], with one write
-strobe asserted. The registered address/data is held through backpressure,
-and each SRAM read is captured after its synchronous read latency.
+memory and SRAM0. One single-beat INCR transaction at a time (`AxLEN=0`).
+Aligned interior spans of at least eight bytes use a full 64-bit beat
+(`AxSIZE=3`, all eight write strobes); unaligned heads and short tails use
+exact narrow byte beats (`AxSIZE=0`, lane address[2:0], one strobe). A 64-bit
+beat buffer serializes bytes into/out of the synchronous 8-bit SRAM.
+Address, size, strobes and captured data stay stable under backpressure.
 
 Microcode fields (32-bit absolute DDR address, 16-bit SRAM address):
 | Opcode | Direction | SRAM address | DDR address | Count |
@@ -390,13 +392,15 @@ not wrap or overwrite live microcode. A non-OKAY AXI response (or missing
 RLAST on a single-beat read) aborts the command and program. The control
 STATUS register (0x04) exposes sticky DMA fault at bit 2, done at bit 1,
 busy at bit 0. Starting a new program clears fault. Bytes already committed
-before an error are not rolled back. Burst coalescing and wider aligned
-transfers remain performance optimizations, not implemented here.
+before an error are not rolled back; a failed read beat does not write SRAM.
+An errored write beat may already have been committed by the slave. Burst
+coalescing and pipelined SRAM reads remain future performance optimizations.
 
 The top-level DMA regression uses a byte-addressed AXI memory model with
 deterministic channel backpressure. It checks unaligned LOAD → vector COPY →
-STORE, cross-word and cross-64KiB address increments, zero count, guard
-bytes and fault abort on both read and write responses.
+STORE, all eight DDR byte offsets, lengths around 8-byte boundaries, exact
+wide/narrow transactions and per-byte addresses, 4KiB/64KiB crossings, zero
+count, guard bytes and narrow/wide fault abort on read and write responses.
 
 ---
 

@@ -4,12 +4,17 @@
 #include <map>
 #include <optional>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 struct AxiMemory {
     std::map<uint32_t, uint8_t> mem;
     std::vector<uint32_t> reads, writes;
     std::optional<uint32_t> read_addr, write_addr;
+    unsigned read_size=1, write_size=1;
+    std::vector<std::pair<uint32_t,unsigned>> read_beats, write_beats;
+    std::optional<uint32_t> read_error_addr, write_error_addr;
+    bool b_error=false;
     bool r_valid = false, b_pending = false, b_valid = false;
     bool read_error = false, write_error = false, failed = false;
     using AddrBeat = std::tuple<uint32_t, unsigned, unsigned, unsigned>;
@@ -32,11 +37,12 @@ struct AxiMemory {
         if (b_pending && cycle % 4 == 3) b_valid = true;
         top.m_axi_rvalid = r_valid;
         top.m_axi_rlast = r_valid;
-        top.m_axi_rresp = read_error ? 2 : 0;
-        top.m_axi_rdata = read_addr ?
-            (uint64_t(mem[*read_addr]) << (8 * (*read_addr & 7))) : 0;
+        top.m_axi_rresp = (read_error || (read_error_addr && read_addr==read_error_addr)) ? 2 : 0;
+        top.m_axi_rdata = 0;
+        if(read_addr) for(unsigned i=0;i<read_size;++i)
+            top.m_axi_rdata |= uint64_t(mem[*read_addr+i]) << (8 * ((*read_addr+i)&7));
         top.m_axi_bvalid = b_valid;
-        top.m_axi_bresp = write_error ? 2 : 0;
+        top.m_axi_bresp = b_error ? 2 : 0;
         top.eval();
 
         AddrBeat ar{top.m_axi_araddr, top.m_axi_arlen, top.m_axi_arsize, top.m_axi_arburst};
@@ -53,26 +59,36 @@ struct AxiMemory {
         stalled_w = top.m_axi_wvalid && !top.m_axi_wready ? std::optional(w) : std::nullopt;
 
         if (top.m_axi_arvalid && top.m_axi_arready) {
-            if (top.m_axi_arlen || top.m_axi_arsize || top.m_axi_arburst != 1)
-                fail("Expected a single narrow byte read");
+            if (top.m_axi_arlen || top.m_axi_arburst != 1 ||
+                (top.m_axi_arsize!=0 && (top.m_axi_arsize!=3 || (top.m_axi_araddr&7))))
+                fail("Expected one byte or an aligned 64-bit read");
             read_addr = top.m_axi_araddr;
-            reads.push_back(*read_addr);
+            read_size=top.m_axi_arsize==3 ? 8 : 1;
+            read_beats.emplace_back(*read_addr,read_size);
+            for(unsigned i=0;i<read_size;++i) reads.push_back(*read_addr+i);
         }
         if (top.m_axi_rvalid && top.m_axi_rready) {
             read_addr.reset(); r_valid = false;
         }
         if (top.m_axi_awvalid && top.m_axi_awready) {
-            if (top.m_axi_awlen || top.m_axi_awsize || top.m_axi_awburst != 1)
-                fail("Expected a single narrow byte write");
+            if (top.m_axi_awlen || top.m_axi_awburst != 1 ||
+                (top.m_axi_awsize!=0 && (top.m_axi_awsize!=3 || (top.m_axi_awaddr&7))))
+                fail("Expected one byte or an aligned 64-bit write");
             write_addr = top.m_axi_awaddr;
+            write_size=top.m_axi_awsize==3 ? 8 : 1;
         }
         if (top.m_axi_wvalid && top.m_axi_wready) {
             if (!write_addr) { fail("Write data without address"); return; }
             unsigned lane = *write_addr & 7;
-            if (top.m_axi_wstrb != (1U << lane) || !top.m_axi_wlast)
+            const unsigned strobe=write_size==8 ? 0xff : 1U<<lane;
+            if (top.m_axi_wstrb != strobe || !top.m_axi_wlast)
                 fail("Incorrect byte strobe or WLAST");
-            mem[*write_addr] = static_cast<uint8_t>(top.m_axi_wdata >> (8 * lane));
-            writes.push_back(*write_addr);
+            write_beats.emplace_back(*write_addr,write_size);
+            for(unsigned i=0;i<write_size;++i) {
+                mem[*write_addr+i] = static_cast<uint8_t>(top.m_axi_wdata >> (8 * ((lane+i)&7)));
+                writes.push_back(*write_addr+i);
+            }
+            b_error=write_error || (write_error_addr && write_addr==write_error_addr);
             write_addr.reset(); b_pending = true;
         }
         if (top.m_axi_bvalid && top.m_axi_bready) {

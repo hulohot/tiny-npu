@@ -1,5 +1,6 @@
 // Top-level microcode-controlled DMA tests against a byte-addressed AXI slave.
 // No host writes to SRAM after initialization: only DUT DMA/ALU may modify it.
+#include <algorithm>
 #include <cstdint>
 #include <iostream>
 #include <map>
@@ -94,6 +95,16 @@ int main(int argc, char** argv) {
         }
         return beats;
     };
+    auto bursts_for=[](uint32_t addr,unsigned count) {
+        std::vector<std::tuple<uint32_t,unsigned,unsigned>> bursts;
+        while(count) {
+            unsigned size=(addr%8==0 && count>=8)?8:1;
+            unsigned beats=size==8?std::min({16u,count/8,(4096u-(addr&4095u))/8}):1;
+            bursts.emplace_back(addr,beats,size);
+            addr+=size*beats; count-=size*beats;
+        }
+        return bursts;
+    };
     for(unsigned offset=0;offset<8;++offset) {
         AxiMemory wide;
         std::vector<Instruction> ops;
@@ -102,11 +113,12 @@ int main(int argc, char** argv) {
         std::vector<uint16_t> expected_sram_reads,sram_reads;
         std::vector<unsigned> sram_read_cycles;
         std::vector<std::pair<uint32_t,unsigned>> read_beats,write_beats;
+        std::vector<std::tuple<uint32_t,unsigned,unsigned>> read_transactions;
         unsigned ci=0;
-        for(unsigned count:{0u,1u,7u,8u,9u,15u,16u,17u,31u,32u,37u}) {
+        for(unsigned count:{0u,1u,7u,8u,9u,15u,16u,17u,31u,32u,37u,127u,128u,129u,256u,273u}) {
             uint32_t src=0x4321FFF8u+offset+ci*0x10000u;
             uint32_t dst=0x7654FFF8u+(7-offset)+ci*0x10000u;
-            uint16_t local=uint16_t(0x1000+ci*64+offset);
+            uint16_t local=uint16_t(0x1000+ci*320+offset);
             init.emplace_back(local-1,sentinel);
             init.emplace_back(local+count,sentinel);
             golden.emplace_back(local-1,sentinel);
@@ -123,6 +135,8 @@ int main(int argc, char** argv) {
                 expected_sram_reads.push_back(local+i);
             }
             auto rb=beats_for(src,count),wb=beats_for(dst,count);
+            auto tx=bursts_for(src,count);
+            read_transactions.insert(read_transactions.end(),tx.begin(),tx.end());
             read_beats.insert(read_beats.end(),rb.begin(),rb.end());
             write_beats.insert(write_beats.end(),wb.begin(),wb.end());
             ops.push_back(load(src,local,count));
@@ -137,6 +151,7 @@ int main(int argc, char** argv) {
                 bool ok=!wide.failed && (status(top)&4)==0 &&
                     wide.reads==reads && wide.writes==writes &&
                     wide.read_beats==read_beats && wide.write_beats==write_beats &&
+                    wide.read_transactions==read_transactions && !wide.read_addr && wide.read_backpressure>0 &&
                     sram_reads==expected_sram_reads && sram_read_cycles.size()==expected_sram_reads.size();
                 // A full-width beat must read its eight SRAM bytes on
                 // consecutive edges; each byte is requested exactly once.
@@ -150,14 +165,14 @@ int main(int argc, char** argv) {
                 for(auto [addr,value]:golden) ok &= sram[addr]==value;
                 for(size_t i=0;i<reads.size();++i) ok &= wide.mem[writes[i]]==wide.mem[reads[i]];
                 unsigned index=0;
-                for(unsigned count:{0u,1u,7u,8u,9u,15u,16u,17u,31u,32u,37u}) {
+                for(unsigned count:{0u,1u,7u,8u,9u,15u,16u,17u,31u,32u,37u,127u,128u,129u,256u,273u}) {
                     uint32_t dst=0x7654FFF8u+(7-offset)+index*0x10000u;
                     ok &= wide.mem[dst-1]==sentinel && wide.mem[dst+count]==sentinel;
                     ++index;
                 }
                 if(!ok) std::cerr<<"FAIL: mixed-width DMA offset "<<offset<<'\n';
                 return ok;
-            },30000,[&](Vnpu_dma& top,unsigned cycle){
+            },100000,[&](Vnpu_dma& top,unsigned cycle){
                 wide.step(top,cycle);
                 if(top.rootp->npu_top__DOT__dma_rd_en) {
                     sram_reads.push_back(top.rootp->npu_top__DOT__dma_rd_addr);
@@ -166,14 +181,14 @@ int main(int argc, char** argv) {
             });
         if(result) return result;
     }
-    std::cout<<"PASS: all DDR offsets, exact byte heads/tails and aligned full beats, SRAM guards, consecutive SRAM reads and boundary crossings\n";
+    std::cout<<"PASS: all DDR offsets, exact byte heads/tails and bounded aligned read bursts, SRAM guards, consecutive SRAM reads and boundary crossings\n";
 
     // Wide response faults: a failed read beat must write no bytes from
     // that beat; a failed write beat may already be committed externally.
     // The first successful beat remains intact, following work is aborted.
     for(bool writing:{false,true}) {
         constexpr uint32_t addr=0x12350000;
-        constexpr unsigned count=24;
+        constexpr unsigned count=152;
         AxiMemory fault;
         std::vector<std::pair<uint16_t,uint8_t>> init={{in-1,sentinel},{in+count,sentinel},{out,sentinel}};
         for(unsigned i=0;i<count;++i) {
@@ -193,7 +208,9 @@ int main(int argc, char** argv) {
                     ok &= fault.write_beats==expected_beats && fault.writes.size()==16;
                     for(unsigned i=0;i<count;++i) ok &= fault.mem[addr+i]==(i<16?uint8_t(i+1):sentinel);
                 } else {
-                    ok &= fault.read_beats==expected_beats && fault.reads.size()==16;
+                    const std::vector<std::tuple<uint32_t,unsigned,unsigned>> expected_tx={{addr,16,8}};
+                    ok &= fault.read_transactions==expected_tx && fault.read_beats.size()==16 &&
+                        fault.reads.size()==128 && !fault.read_addr;
                     for(unsigned i=0;i<count;++i) ok &= sram[in+i]==(i<8?uint8_t(i+1):sentinel);
                 }
                 if(!ok) std::cerr<<"FAIL: wide DMA response fault\n";
@@ -202,6 +219,35 @@ int main(int argc, char** argv) {
         if(result) return result;
     }
     std::cout<<"PASS: wide read/write response faults preserve earlier data and abort later operations\n";
+
+    // Malformed last markers: early RLAST ends the response, while a
+    // missing expected RLAST must discard the invalid beat and drain
+    // through the eventual marker. Neither case may commit that beat.
+    for(bool early:{false,true}) {
+        constexpr uint32_t addr=0x12360000;
+        AxiMemory bad;
+        if(early) bad.early_last_addr=addr+8;
+        else bad.late_last_addr=addr+16;
+        std::vector<std::pair<uint16_t,uint8_t>> init={{in-1,sentinel},{in+24,sentinel},{out,sentinel}};
+        for(unsigned i=0;i<32;++i) {
+            bad.mem[addr+i]=uint8_t(i+1);
+            if(i<24) init.emplace_back(in+i,sentinel);
+        }
+        result=run_npu_program_test<Vnpu_dma>(early?"dma_early_last":"dma_late_last",
+            {load(addr,in,24),{OP_VEC_COPY,0,out,in,0,0,1},{OP_END}},init,
+            [&](Vnpu_dma&top) {
+                const auto& sram=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+                bool ok=!bad.failed && !bad.read_addr && (status(top)&4) && sram[out]==sentinel &&
+                    sram[in-1]==sentinel && sram[in+24]==sentinel &&
+                    bad.read_transactions==std::vector<std::tuple<uint32_t,unsigned,unsigned>>{{addr,3,8}} &&
+                    bad.read_beats.size()==(early?2:4);
+                for(unsigned i=0;i<24;++i) ok &= sram[in+i]==(i<(early?8:16)?uint8_t(i+1):sentinel);
+                if(!ok) std::cerr<<"FAIL: malformed RLAST handling\n";
+                return ok;
+            },3000,[&](Vnpu_dma&top,unsigned cycle){bad.step(top,cycle);});
+        if(result) return result;
+    }
+    std::cout<<"PASS: early/late RLAST abort and drain without committing invalid beats\n";
 
     // A failing read must not write SRAM or execute following instructions.
     AxiMemory read_fault;
@@ -241,13 +287,13 @@ int main(int argc, char** argv) {
     AxiMemory program_load;
     uint8_t encoded[16];
     Instruction{OP_VEC_COPY,0,out,in,0,0,1}.pack(encoded);
-    for(unsigned i=0;i<16;++i)program_load.mem[external_in+i]=encoded[i];
+    for(unsigned i=0;i<16;++i)program_load.mem[0x12350000+i]=encoded[i];
     result=run_npu_program_test<Vnpu_dma>(
-        "dma_instruction", {load(external_in,0xF610,16), {OP_END}, {OP_END}},
+        "dma_instruction", {load(0x12350000,0xF610,16), {OP_END}, {OP_END}},
         {{in,0x42},{out,sentinel}},
         [&](Vnpu_dma& top){
             const auto& sram=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
-            bool ok=!program_load.failed&&program_load.reads.size()==16&&sram[out]==0x42;
+            bool ok=!program_load.failed&&program_load.reads.size()==16&&program_load.read_transactions==std::vector<std::tuple<uint32_t,unsigned,unsigned>>{{0x12350000,2,8}}&&sram[out]==0x42;
             if(ok)std::cout<<"PASS: DMA-written instruction fetched after engine completion\n";
             else std::cerr<<"FAIL: stale instruction fetched before preceding DMA completed\n";
             return ok;

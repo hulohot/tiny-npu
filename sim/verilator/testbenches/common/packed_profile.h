@@ -16,7 +16,7 @@ struct PackedProfile {
     };
     std::array<uint64_t, NUM_ENGINES> busy{}, starts{};
     uint64_t total=0, fetch=0, fetch_requests=0, control=0, overlap=0;
-    uint64_t read_bytes=0, write_bytes=0, ar=0, aw=0, r=0, w=0, b=0;
+    uint64_t read_bytes=0, write_bytes=0, ar=0, aw=0, r=0, w=0, b=0, expected_r=0, rlast=0;
     // Cycles blocked at each channel (includes memory response latency).
     std::array<uint64_t, 5> waits{};
     // GEMM state histogram identifies SRAM/tile overhead vs array work.
@@ -57,10 +57,11 @@ struct PackedProfile {
         ++total;
         if(top.m_axi_arvalid && top.m_axi_arready) {
             ++ar;
+            expected_r+=uint64_t(top.m_axi_arlen)+1;
             read_bytes+=(uint64_t(top.m_axi_arlen)+1)<<top.m_axi_arsize;
         }
         if(top.m_axi_awvalid && top.m_axi_awready) ++aw;
-        if(top.m_axi_rvalid && top.m_axi_rready) ++r;
+        if(top.m_axi_rvalid && top.m_axi_rready) { ++r; rlast+=top.m_axi_rlast; }
         if(top.m_axi_wvalid && top.m_axi_wready) {
             ++w;
             for(unsigned lane=0;lane<8;++lane) write_bytes+=(top.m_axi_wstrb>>lane)&1;
@@ -93,7 +94,7 @@ struct PackedProfile {
         return total==measured && sum==total && !overlap &&
             fetch_requests==program.size()/16 && starts==expected &&
             read_bytes==expected_reads && write_bytes==expected_writes &&
-            ar==r && aw==b;
+            expected_r==r && ar==rlast && aw==b && aw==w;
     }
 
     void print() const {

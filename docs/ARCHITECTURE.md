@@ -374,7 +374,9 @@ request/grant arbitration and dependency tracking are implemented.
 ### 5.6 DMA Engine
 
 **Implemented and tested:** byte-addressed transfers between external AXI4
-memory and SRAM0. One single-beat INCR transaction at a time (`AxLEN=0`).
+memory and SRAM0. One INCR transaction at a time. Aligned reads use up
+to sixteen 64-bit beats, capped at the 4KiB address boundary and exact
+remaining length. Writes remain single-beat (`AWLEN=0`).
 Aligned interior spans of at least eight bytes use a full 64-bit beat
 (`AxSIZE=3`, all eight write strobes); unaligned heads and short tails use
 exact narrow byte beats (`AxSIZE=0`, lane address[2:0], one strobe). A 64-bit
@@ -390,19 +392,23 @@ Microcode fields (32-bit absolute DDR address, 16-bit SRAM address):
 | 0x02 | STORE | src0 | {imm, dst} | M bytes |
 
 Zero-length commands issue no memory traffic. Valid address ranges must
-not wrap or overwrite live microcode. A non-OKAY AXI response (or missing
-RLAST on a single-beat read) aborts the command and program. The control
+not wrap or overwrite live microcode. A non-OKAY AXI response or unexpected
+RLAST aborts the command and program. The DMA discards the invalid read beat
+and drains any remaining response through observed RLAST before signaling
+completion; previously successful beats remain committed. The slave must
+eventually provide RLAST (no protocol timeout is implemented). The control
 STATUS register (0x04) exposes sticky DMA fault at bit 2, done at bit 1,
 busy at bit 0. Starting a new program clears fault. Bytes already committed
 before an error are not rolled back; a failed read beat does not write SRAM.
-An errored write beat may already have been committed by the slave. Burst
-coalescing remains a future performance optimization.
+An errored write beat may already have been committed by the slave.
+Write burst coalescing remains a future performance optimization.
 
 The top-level DMA regression uses a byte-addressed AXI memory model with
 deterministic channel backpressure. It checks unaligned LOAD → vector COPY →
 STORE, all eight DDR byte offsets, lengths around 8-byte boundaries, exact
-wide/narrow transactions and per-byte addresses, 4KiB/64KiB crossings, zero
-count, guard bytes and narrow/wide fault abort on read and write responses.
+wide/narrow transactions and per-byte addresses, 16-beat and 4KiB/64KiB
+crossings, zero count, guard bytes, middle-beat response error draining,
+early/late RLAST, write response errors and fault/relaunch.
 
 ---
 

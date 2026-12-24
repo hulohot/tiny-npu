@@ -260,3 +260,56 @@ compiler's workspace at this instruction base. This is not full GPT-2
 benchmarking. Wider/banked SRAM and changes to dataflow or multi-beat AXI
 transactions should be evaluated against these representative workloads,
 not just the full-vocabulary toy case.
+
+## Aligned AXI read bursts
+
+Aligned DMA loads now coalesce up to sixteen 64-bit INCR beats into one
+address transaction, capped at the next 4KiB boundary and exact remaining
+byte count. Unaligned heads/tails remain byte transactions and stores
+remain single-beat. The 64-bit buffer stalls R while its bytes commit to
+SRAM. On a non-OKAY response or unexpected RLAST, the invalid beat and
+remaining response beats are discarded; the controller reports fault only
+after the observed RLAST (unless it already arrived). Earlier successful
+beats remain committed. A slave that never returns a last marker cannot
+make progress; there is no protocol timeout.
+
+The regression checks exact AR transactions and accepted R beats against
+an independent burst schedule, including all offsets and lengths spanning
+more than sixteen beats and 4KiB boundaries. It injects a middle-beat
+response error, early/late RLAST, ensures no invalid SRAM writes, and
+checks correct fault clearance/relaunch. Packed profiling reconciles
+accepted R beats against ARLEN and RLAST against AR handshakes.
+
+| Fixture | Prior | Read bursts |
+|---|---:|---:|
+| Single synthetic block | 3,496 | 3,496 |
+| Two synthetic blocks | 7,744 | 7,744 |
+| Multihead | 7,520 | 7,368 |
+| Tiny shape | 9,496 | 9,496 |
+| Synthetic vocabulary head | 11,160 | 11,160 |
+| Real toy checkpoint, full vocabulary | 1,189,168 | 1,167,212 |
+
+The full-vocabulary fixture reads the same 100,744 bytes in 12,768 R beats
+but AR handshakes fall from 12,768 to 998. DMA load cycles decrease
+152,148 -> 130,198 (-14.4%), while total cycles decrease 1.8%.
+All 50,257 logits remain bit-identical and 98 intermediate tensors pass,
+including via sv2v conversion. Throughput is now 5.84x the
+original baseline at equal clock (host overhead excluded).
+
+| Tokens / hidden / FFN / heads | Prior cycles | Read burst cycles |
+|---|---:|---:|
+| 1 / 16 / 64 / 1 | 11,476 | 10,796 |
+| 16 / 16 / 64 / 1 | 27,528 | 26,772 |
+| 8 / 32 / 128 / 2 | 72,516 | 69,276 |
+| 16 / 64 / 64 / 1 | 133,288 | 127,656 |
+| 16 / 64 / 128 / 1 | 169,180 | 161,732 |
+
+All five larger synthetic fixtures retain independent numerical agreement.
+For the largest case DMA load drops from 51,524 to 44,096 cycles (-14.4%),
+with a 4.4% end-to-end reduction. Coarse synthesis operators increase
+5,875 -> 5,900, with synchronous SRAM retained and no structural errors.
+The SRAM byte port still limits sustained bandwidth: read bursts remove
+address overhead, not the eight edges needed to commit each aligned beat.
+Write bursts may reduce output transaction overhead, especially for the
+toy model's full vocabulary; wider SRAM/dataflow is a more substantial
+architectural choice for larger transformer blocks.

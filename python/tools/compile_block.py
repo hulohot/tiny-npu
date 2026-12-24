@@ -224,6 +224,9 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
             raise ValueError("invalid vocabulary or tile size")
         if not isinstance(scale,(list,tuple)) or len(scale)!=2 or any(type(v) is not int for v in scale) or not 1<=scale[0]<=255 or not 0<=scale[1]<=62:
             raise ValueError("LM head weight_scale must be [positive uint8 multiplier, shift 0..62]")
+        greedy=lm_head.get("greedy",False)
+        if type(greedy) is not bool or (greedy and rows>65536):
+            raise ValueError("greedy head requires a boolean mode and at most 65536 tokens")
         weights=_qbytes(lm_head.get("weights"),rows*hidden,"lm_head.weights")
         tile=min(tile,rows)
         if tile*hidden>65535:
@@ -235,15 +238,16 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         normed=allocate("final.norm",(1,hidden))
         instructions.append(Instruction(OP_LN,ln_format,dst=normed,src0=x+(tokens-1)*hidden,src1=g,m=1,n=hidden,imm=b))
         w=allocate("final.weight_scratch",(tile,hidden),weight_scale=scale)
-        logits=allocate("final.logit_scratch",(tile,4))
-        tensors["final.logit_scratch"]["dtype"]="int32_le"
-        tensors["final.logit_scratch"]["scale"]=f"{scale[0]}/2^{scale[1]+4}"
+        name="final.token" if greedy else "final.logit_scratch"
+        logits=allocate(name,(4,) if greedy else (tile,4))
+        tensors[name]["dtype"]="uint32_le" if greedy else "int32_le"
+        tensors[name]["scale"]="1" if greedy else f"{scale[0]}/2^{scale[1]+4}"
         # Append a contiguous read-only vocabulary payload and separate guarded output.
         weight_ddr=DDR_BASE+len(ddr)
         ddr.extend(weights)
         ddr.append(GUARD)
         external_out=DDR_BASE+len(ddr)
-        output_count=rows*4
+        output_count=4 if greedy else rows*4
         ddr.extend(bytes([GUARD])*(output_count+1))
         for start in range(0,rows,tile):
             n=min(tile,rows-start)
@@ -252,10 +256,16 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
             instructions.append(Instruction(OP_LOAD,dst=w,src0=wa&65535,m=n*hidden,imm=wa>>16))
             loads.append([wa,n*hidden])
             # B is physically vocab×hidden; transpose, no requantization.
-            instructions.append(Instruction(OP_GEMM,1,logits,normed,w,1,n,hidden))
-            instructions.append(Instruction(OP_STORE,dst=oa&65535,src0=logits,m=n*4,imm=oa>>16))
+            if greedy:
+                flags=1|8|(16 if start==0 else 0)|(32 if start+n==rows else 0)
+                instructions.append(Instruction(OP_GEMM,flags,logits,normed,w,1,n,hidden,start))
+            else:
+                instructions.append(Instruction(OP_GEMM,1,logits,normed,w,1,n,hidden))
+                instructions.append(Instruction(OP_STORE,dst=oa&65535,src0=logits,m=n*4,imm=oa>>16))
+        if greedy:
+            instructions.append(Instruction(OP_STORE,dst=external_out&65535,src0=logits,m=4,imm=external_out>>16))
         head_layout={"vocab":rows,"tile_rows":tile,"weight_ddr":weight_ddr,"weight_scale":list(scale),
-                     "output_dtype":"int32_le","logit_scale":f"{scale[0]}/2^{scale[1]+4}"}
+                     "output_dtype":"uint32_le" if greedy else "int32_le","greedy":greedy,"logit_scale":f"{scale[0]}/2^{scale[1]+4}"}
         x=logits
     instructions.append(Instruction(OP_END))
     program = b"".join(i.pack() for i in instructions)

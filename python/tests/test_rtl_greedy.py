@@ -1,7 +1,7 @@
 """Offline unit checks for host feedback, tie handling, EOS and limits."""
 import struct
 import unittest
-from python.tools.rtl_greedy_generate import greedy_loop,select_token
+from python.tools.rtl_greedy_generate import greedy_loop,select_token,select_hardware_token
 from python.tools.compile_block import compile_blocks
 from python.tests.generate_packed_fixture import make_spec
 
@@ -23,6 +23,16 @@ class GreedyTest(unittest.TestCase):
         result=greedy_loop([0,1],3,3,2,lambda p,i:(raw(1,0,-1),{}),context_limit=3)
         self.assertEqual(result["generated_tokens"],[0])
         self.assertEqual(result["stop_reason"],"context_limit")
+    def test_hardware_feedback(self):
+        seen=[]
+        def execute(prefix,index):
+            seen.append(prefix)
+            return [raw(2),raw(3)][index],{}
+        result=greedy_loop([1],4,4,3,execute,hardware=True)
+        self.assertEqual(seen,[(1,),(1,2)])
+        self.assertEqual(result["generated_tokens"],[2,3])
+        for invalid in (b"",raw(-1),raw(4),raw(1,2)):
+            with self.assertRaises(ValueError):select_hardware_token(invalid,4)
     def test_invalid_base(self):
         s=make_spec(4,4,8,1)
         for base in (0,0xE001,65536):

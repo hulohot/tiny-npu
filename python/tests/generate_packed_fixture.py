@@ -103,7 +103,10 @@ def reference(spec):
             w_scratch[:n]=mat[start:start+n].view(np.uint8)
             l_scratch[:n*4]=output[start:start+n].view(np.uint8)
         golden["final.weight_scratch"]=w_scratch
-        golden["final.logit_scratch"]=l_scratch
+        if head.get("greedy",False):
+            golden["final.token"]=np.asarray([np.argmax(output)],dtype="<u4")
+        else:
+            golden["final.logit_scratch"]=l_scratch
         return golden,output
     return golden,x
 
@@ -125,9 +128,15 @@ def generate(path, spec):
         lines.append(f'T {name} {t["sram"]} {raw.hex()}')
     for addr,n in layout["loads"]:
         lines.append(f'R {addr} {n}')
-    lines.append(f'O {out.tobytes().hex()}')
-    if "lm_head" in spec:
-        lines.append(f"L {int(np.argmax(out))}")
+    greedy=spec.get("lm_head",{}).get("greedy",False)
+    if greedy:
+        token=int(np.argmax(out))
+        lines.append(f'O {token.to_bytes(4,"little").hex()}')
+        lines.append(f"K {token}")
+    else:
+        lines.append(f'O {out.tobytes().hex()}')
+        if "lm_head" in spec:
+            lines.append(f"L {int(np.argmax(out))}")
     (path/"checks.txt").write_text("\n".join(lines)+"\n")
 
 
@@ -199,3 +208,15 @@ if __name__=="__main__":
     generate(args.out/"head",with_head)
     with_head["ucode_base"]=0xE000
     generate(args.out/"relocated",with_head)
+    with_head["lm_head"]["greedy"]=True
+    generate(args.out/"greedy",with_head)
+    # Deterministic signed negative scores and a tie spanning two DMA tiles.
+    head=with_head["lm_head"]
+    head.update(gamma=[0,0],beta=[16,16],weights=[-8]*74,tile_rows=16)
+    head["weights"][2*15:2*15+2]=[-1,-1]
+    head["weights"][2*36:2*36+2]=[-1,-1]
+    generate(args.out/"greedy_tie",with_head)
+    head["weights"][2*36:2*36+2]=[1,1]
+    generate(args.out/"greedy_last",with_head)
+    head.update(vocab=1,tile_rows=1,weights=[-128,-128])
+    generate(args.out/"greedy_single",with_head)

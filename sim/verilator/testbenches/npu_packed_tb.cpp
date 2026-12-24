@@ -44,12 +44,13 @@ static int run(const fs::path&path){
        sram.size()!=65536 || raw.empty() || raw.size()%16 || raw.size()>65536-ucode_base ||
        !std::equal(raw.begin(),raw.end(),sram.begin()+ucode_base))return 1;
     std::vector<Tensor> expected;std::vector<uint32_t> reads;Bytes result;
-    int expected_argmax=-1;
+    int expected_argmax=-1, expected_token=-1;
     for(char type;check>>type;){
         if(type=='T'){Tensor t;std::string hex;check>>t.name>>t.addr>>hex;t.bytes=unhex(hex);expected.push_back(t);}
         else if(type=='R'){uint32_t addr;unsigned n;check>>addr>>n;for(unsigned i=0;i<n;++i)reads.push_back(addr+i);}
         else if(type=='O'){std::string hex;check>>hex;result=unhex(hex);}
         else if(type=='L'){check>>expected_argmax;}
+        else if(type=='K'){check>>expected_token;}
         else return 1;
     }
     if(expected.empty()||result.size()!=count||reads.empty())return 1;
@@ -71,6 +72,19 @@ static int run(const fs::path&path){
         bool ok=!errors&&!bus.failed&&bus.reads==reads&&bus.writes.size()==count;
         for(unsigned i=0;i<count;++i)ok &= bus.mem[output+i]==result[i] && i<bus.writes.size() && bus.writes[i]==output+i;
         ok &= bus.mem[output-1]==0xA5&&bus.mem[output+count]==0xA5;
+        if(expected_token>=0){
+            if(count!=4)return false;
+            uint32_t token=0;
+            Bytes actual(4);
+            for(unsigned i=0;i<4;++i){actual[i]=bus.mem[output+i];token|=uint32_t(actual[i])<<(8*i);}
+            ok &= token==uint32_t(expected_token);
+            if(ok){
+                std::ofstream dump(path/"actual_token.bin",std::ios::binary);
+                dump.write(reinterpret_cast<const char*>(actual.data()),actual.size());
+                ok &= bool(dump);
+                std::cout<<"PASS: on-chip token "<<token<<'\n';
+            }
+        }
         if(expected_argmax>=0){
             if(count%4 || count==0)return false;
             Bytes actual(count);
@@ -107,5 +121,5 @@ int main(int argc,char**argv){
     Verilated::commandArgs(argc,argv);
     if(argc==2) return run(fs::absolute(argv[1]));
     fs::path root=fs::absolute(PACKED_FIXTURE_DIR);
-    return run(root/"single")||run(root/"stack")||run(root/"multihead")||run(root/"tinyshape")||run(root/"scaled")||run(root/"mixed")||run(root/"mixed10")||run(root/"head")||run(root/"relocated");
+    return run(root/"single")||run(root/"stack")||run(root/"multihead")||run(root/"tinyshape")||run(root/"scaled")||run(root/"mixed")||run(root/"mixed10")||run(root/"head")||run(root/"relocated")||run(root/"greedy")||run(root/"greedy_tie")||run(root/"greedy_last")||run(root/"greedy_single");
 }

@@ -137,6 +137,22 @@ The following table describes the target ISA. The current engine implementations
 | 0 | TRANSPOSE_B | Transpose weight matrix |
 | 1 | REQUANT | Apply requantization (imm = scale\|shift) |
 | 2 | ACCUMULATE | Accumulate with existing output |
+| 3 | SELECT_TOKEN | Reduce raw single-row INT32 scores instead of storing logits |
+| 4 | SELECT_FIRST | Reset reduction validity at the first vocabulary tile |
+| 5 | SELECT_LAST | Write the winning unsigned 32-bit token ID to dst |
+
+Token selection uses GEMM with M=1, N>0, bits 1 and 2 clear, and imm
+equal to the vocabulary tile's starting token index (0..65535).
+The reduction persists across serialized DMA/GEMM instructions. First
+and last may both be set for a single tile. Selection compares signed
+INT32 accumulated scores and breaks ties by smallest global token ID;
+no probability normalization is required for greedy argmax. Only the
+last tile writes four little-endian bytes to SRAM; software can DMA
+those four bytes out. Start every new reduction with SELECT_FIRST.
+The packed compiler limits greedy vocabulary size to 65536 and
+preserves the legacy full-logit mode. Malformed selection flag/dimension
+combinations are outside the ISA contract.
+
 
 ---
 
@@ -680,7 +696,13 @@ raw signed INT32 scores; the host selects the smallest index among
 maxima using the actual bytes, not host reference outputs, and feeds
 that token ID into the next context. Per-step float comparisons are
 conditioned on the RTL prefix. Full-context recomputation is the current
-baseline; there is no KV cache or on-chip token selection.
+baseline; there is no KV cache. In optional hardware mode, the GEMM
+writeback path performs the signed argmax across vocabulary tiles, so only
+the selected token ID is returned through DMA. The host reads that ID
+rather than computing argmax from the full result. The independent
+quantized reference still evaluates every vocabulary score to check the
+selected index. The full-logit mode remains available for numerical
+debugging.
 
 The default instruction base 0xF600 remains unchanged. An aligned
 lower base, e.g. 0xE000, is available for larger generated programs;

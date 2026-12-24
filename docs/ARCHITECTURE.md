@@ -374,9 +374,10 @@ request/grant arbitration and dependency tracking are implemented.
 ### 5.6 DMA Engine
 
 **Implemented and tested:** byte-addressed transfers between external AXI4
-memory and SRAM0. One INCR transaction at a time. Aligned reads use up
-to sixteen 64-bit beats, capped at the 4KiB address boundary and exact
-remaining length. Writes remain single-beat (`AWLEN=0`).
+memory and SRAM0. One INCR transaction at a time. Aligned reads and writes
+use up to sixteen 64-bit beats, capped at the 4KiB address boundary and exact
+remaining length. Each store burst issues AW once, gathers and sends
+its W beats in order, and waits for B after WLAST.
 Aligned interior spans of at least eight bytes use a full 64-bit beat
 (`AxSIZE=3`, all eight write strobes); unaligned heads and short tails use
 exact narrow byte beats (`AxSIZE=0`, lane address[2:0], one strobe). A 64-bit
@@ -400,15 +401,16 @@ eventually provide RLAST (no protocol timeout is implemented). The control
 STATUS register (0x04) exposes sticky DMA fault at bit 2, done at bit 1,
 busy at bit 0. Starting a new program clears fault. Bytes already committed
 before an error are not rolled back; a failed read beat does not write SRAM.
-An errored write beat may already have been committed by the slave.
-Write burst coalescing remains a future performance optimization.
+An errored write response covers its entire burst, which may already have
+been committed by the slave. No following burst is started after B error.
 
 The top-level DMA regression uses a byte-addressed AXI memory model with
 deterministic channel backpressure. It checks unaligned LOAD → vector COPY →
 STORE, all eight DDR byte offsets, lengths around 8-byte boundaries, exact
 wide/narrow transactions and per-byte addresses, 16-beat and 4KiB/64KiB
 crossings, zero count, guard bytes, middle-beat response error draining,
-early/late RLAST, write response errors and fault/relaunch.
+early/late RLAST, WLAST on the final beat, whole-burst write response errors
+and read/write fault relaunch.
 
 ---
 

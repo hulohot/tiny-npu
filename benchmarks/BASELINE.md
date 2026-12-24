@@ -18,7 +18,7 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 - `test_gpt2_block`: `dea8e5f8c9f47f7764ffe1baba3226e5510b31de7ae497b1f49e274f74ef0d4b`
 - `test_microcode_controller`: `bd127a9375827f477be43c08a787c8963b4acb8697172c6d3708f687877d10fe`
 - `test_npu_vector`: `04b38d676ab830dbf6de86772cd61f358dd7b72eb8424b911c6a7b534fce5243`
-- `test_npu_dma`: `941c62d0be2ddc226630da6f3b442c72ce6b6d56b9d8fbcb3b2e6b183b343c9a`
+- `test_npu_dma`: `23749c25066661c831209d5307a96964fa2b188c9774110a2443dfb53faeb679`
 - `test_npu_gemm`: `39fc8c5d3fcccf2d78988a03f485ff9315f6809265233236007c19002338149d`
 
 - `test_npu_gelu`: `0e4a7e1ea06aa7f5ba884e0fa1700e3a640c6eae8c1c4cf825c197bfba4d7bad`
@@ -29,7 +29,7 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 
 - `test_npu_transformer`: `ad56dcbb9ee13e796fe9762465b1cbbbc6a1771cb9fdf014459846076c8c2d96`
 
-- `test_npu_packed`: `bb73912017c9a28dae25c8597392e91e3b9a950d4f772acd3b09b7995ce80479`
+- `test_npu_packed`: `44d790e8140264e698a511a57036b0faea02dcc3e620fd238adb694e0a27a6e9`
 
 The instruction fetch now serializes sixteen synchronous SRAM bytes and waits for engine completion before each fetch. Cycle counts in top-level test output change intentionally; the controller and DMA tests also add response-delay, launch-window, and DMA-written instruction regressions. Numerical golden checks are unchanged and all deterministic hashes are stable across repeated runs. Isolated SRAM and controller Yosys checks pass, not full-chip mapped synthesis.
 
@@ -52,5 +52,7 @@ DMA store gathers bytes with consecutive synchronous SRAM reads. The regression 
 GEMM operand reads now pipeline within each tile row. Exact operand addresses, counts and consecutive read edges are independently checked; numeric goldens are unchanged, and hashes reflect intentional cycle/profile output changes.
 
 DMA load aligned bursts now coalesce address requests while preserving accepted byte/beat order. Expanded DMA regressions verify bounds, response draining, malformed last markers and status/relaunch; cycle and profile hashes change intentionally.
+
+DMA stores now use bounded aligned write bursts with strict beat order, WLAST, response and fault/relaunch checks. The profile checks AW/W/B counts separately; numerical goldens remain unchanged, and hashes reflect intended cycle/profile output changes.
 
 If outputs change, update this file in the same PR and explain why.

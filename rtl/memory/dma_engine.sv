@@ -1,6 +1,6 @@
 // DMA Engine
 // Transfers data between external DDR and on-chip SRAM
-// One AXI transaction outstanding; aligned read bursts and single-beat stores.
+// One AXI transaction outstanding; bounded aligned read and write bursts.
 
 `timescale 1ns/1ps
 
@@ -94,7 +94,7 @@ module dma_engine #(
     assign last_byte = !wide_beat || byte_index == 3'd7;
     assign m_axi_araddr = current_ddr_addr;
     // Up to sixteen aligned beats, without crossing a 4KiB boundary
-    // or reading beyond the command's byte count.
+    // or accessing beyond the command's byte count.
     assign boundary_beats = 10'd512 - {1'b0,current_ddr_addr[11:3]};
     always_comb begin
         requested_beats = 5'd1;
@@ -111,14 +111,14 @@ module dma_engine #(
     assign m_axi_rready = (state == RD_DATA) || (state == RD_DRAIN);
 
     assign m_axi_awaddr = current_ddr_addr;
-    assign m_axi_awlen = 8'd0;
+    assign m_axi_awlen = 8'(requested_beats) - 8'd1;
     assign m_axi_awsize = wide_beat ? 3'd3 : 3'd0;
     assign m_axi_awburst = 2'b01;
     assign m_axi_awvalid = (state == WR_ADDR);
     // Hold captured data, address and strobe stable under write backpressure.
     assign m_axi_wdata = beat_buffer;
     assign m_axi_wstrb = wide_beat ? 8'hff : 8'b1 << current_ddr_addr[2:0];
-    assign m_axi_wlast = 1'b1;
+    assign m_axi_wlast = (burst_remaining == 5'd1);
     assign m_axi_wvalid = (state == WR_DATA);
     assign m_axi_bready = (state == WR_RESP);
 
@@ -188,11 +188,21 @@ module dma_engine #(
                 WR_READ_SRAM: state <= WR_CAPTURE_SRAM;
                 WR_CAPTURE_SRAM: begin
                     beat_buffer[8*lane +: 8] <= 8'(sram_rdata);
-                    if (last_byte) state <= WR_ADDR;
+                    // First beat must establish the address transaction;
+                    // later beats reuse it and issue only W.
+                    if (last_byte) state <= burst_remaining != 0 ? WR_DATA : WR_ADDR;
                     else byte_index <= byte_index + 1'b1;
                 end
-                WR_ADDR: if (m_axi_awready) state <= WR_DATA;
-                WR_DATA: if (m_axi_wready) state <= WR_RESP;
+                WR_ADDR: if (m_axi_awready) begin
+                    burst_remaining <= requested_beats;
+                    state <= WR_DATA;
+                end
+                WR_DATA: if (m_axi_wready) begin
+                    burst_remaining <= burst_remaining - 5'd1;
+                    // Only the final beat awaits the burst response.
+                    // After each earlier beat, gather the next SRAM bytes.
+                    state <= burst_remaining == 5'd1 ? WR_RESP : ADVANCE;
+                end
                 WR_RESP: if (m_axi_bvalid) begin
                     if (m_axi_bresp != 2'b00) begin
                         fault <= 1'b1;

@@ -11,11 +11,11 @@ struct AxiMemory {
     std::map<uint32_t, uint8_t> mem;
     std::vector<uint32_t> reads, writes;
     std::optional<uint32_t> read_addr, write_addr;
-    unsigned read_size=1, write_size=1, read_remaining=0;
+    unsigned read_size=1, write_size=1, read_remaining=0, write_remaining=0;
     // Record address transactions separately from accepted data beats.
-    std::vector<std::tuple<uint32_t,unsigned,unsigned>> read_transactions;
+    std::vector<std::tuple<uint32_t,unsigned,unsigned>> read_transactions, write_transactions;
     std::optional<uint32_t> early_last_addr, late_last_addr;
-    unsigned read_backpressure=0;
+    unsigned read_backpressure=0, write_backpressure=0, write_responses=0;
     std::vector<std::pair<uint32_t,unsigned>> read_beats, write_beats;
     std::optional<uint32_t> read_error_addr, write_error_addr;
     bool b_error=false;
@@ -89,28 +89,39 @@ struct AxiMemory {
             r_valid=false;
         }
         if (top.m_axi_awvalid && top.m_axi_awready) {
-            if (top.m_axi_awlen || top.m_axi_awburst != 1 ||
-                (top.m_axi_awsize!=0 && (top.m_axi_awsize!=3 || (top.m_axi_awaddr&7))))
-                fail("Expected one byte or an aligned 64-bit write");
-            write_addr = top.m_axi_awaddr;
             write_size=top.m_axi_awsize==3 ? 8 : 1;
+            write_remaining=unsigned(top.m_axi_awlen)+1;
+            if (top.m_axi_awburst!=1 || write_remaining>16 ||
+                (top.m_axi_awsize==0 && write_remaining!=1) ||
+                (top.m_axi_awsize!=0 && (top.m_axi_awsize!=3 || (top.m_axi_awaddr&7))) ||
+                (top.m_axi_awaddr&0xfff)+write_size*write_remaining>4096)
+                fail("Invalid aligned write burst or narrow byte write");
+            write_addr = top.m_axi_awaddr;
+            write_transactions.emplace_back(*write_addr,write_remaining,write_size);
+            b_error=false;
         }
+        if(top.m_axi_wvalid && !top.m_axi_wready) ++write_backpressure;
         if (top.m_axi_wvalid && top.m_axi_wready) {
-            if (!write_addr) { fail("Write data without address"); return; }
+            if (!write_addr || !write_remaining) { fail("Write data without address"); return; }
             unsigned lane = *write_addr & 7;
             const unsigned strobe=write_size==8 ? 0xff : 1U<<lane;
-            if (top.m_axi_wstrb != strobe || !top.m_axi_wlast)
+            if (top.m_axi_wstrb != strobe || bool(top.m_axi_wlast)!=(write_remaining==1))
                 fail("Incorrect byte strobe or WLAST");
             write_beats.emplace_back(*write_addr,write_size);
             for(unsigned i=0;i<write_size;++i) {
                 mem[*write_addr+i] = static_cast<uint8_t>(top.m_axi_wdata >> (8 * ((lane+i)&7)));
                 writes.push_back(*write_addr+i);
             }
-            b_error=write_error || (write_error_addr && write_addr==write_error_addr);
-            write_addr.reset(); b_pending = true;
+            // A B response describes the entire burst. In this model all
+            // accepted W data is committed even if the response is an error.
+            b_error |= write_error || (write_error_addr && write_addr==write_error_addr);
+            if(--write_remaining==0) {
+                write_addr.reset();
+                b_pending=true;
+            } else *write_addr+=write_size;
         }
         if (top.m_axi_bvalid && top.m_axi_bready) {
-            b_valid = false; b_pending = false;
+            b_valid = false; b_pending = false; ++write_responses;
         }
     }
 };

@@ -1,6 +1,6 @@
 // DMA Engine
 // Transfers data between external DDR and on-chip SRAM
-// Functional baseline: one AXI narrow byte transaction at a time.
+// One AXI transaction outstanding; aligned 64-bit beats with exact byte tails.
 
 `timescale 1ns/1ps
 
@@ -65,8 +65,9 @@ module dma_engine #(
     input  logic [DATA_WIDTH-1:0]      sram_rdata
 );
 
-    // A one-byte AXI transfer avoids partial wide beats, boundary crossing,
-    // and lossy buffering with the byte-wide SRAM. Burst optimization is future work.
+    // Aligned interior spans use a full AXI beat. Unaligned heads and
+    // short tails use narrow byte beats, without accessing adjacent data.
+    // Buffer the beat while moving bytes through the synchronous SRAM.
     typedef enum logic [3:0] {
         IDLE, RD_ADDR, RD_DATA, RD_WRITE_SRAM,
         WR_READ_SRAM, WR_CAPTURE_SRAM, WR_ADDR, WR_DATA, WR_RESP,
@@ -78,32 +79,38 @@ module dma_engine #(
     logic [SRAM_ADDR_WIDTH-1:0] current_sram_addr;
     logic [ADDR_WIDTH-1:0] current_ddr_addr;
     logic write_direction;
-    logic [7:0] byte_buffer;
+    logic [63:0] beat_buffer;
+    logic [2:0] byte_index;
+    logic wide_beat, last_byte;
+    logic [3:0] beat_bytes;
     logic fault;
     logic [2:0] lane;
 
-    assign lane = current_ddr_addr[2:0];
+    assign wide_beat = current_ddr_addr[2:0] == 3'd0 && bytes_remaining >= 32'd8;
+    assign beat_bytes = wide_beat ? 4'd8 : 4'd1;
+    assign lane = wide_beat ? byte_index : current_ddr_addr[2:0];
+    assign last_byte = !wide_beat || byte_index == 3'd7;
     assign m_axi_araddr = current_ddr_addr;
     assign m_axi_arlen = 8'd0;
-    assign m_axi_arsize = 3'd0;
+    assign m_axi_arsize = wide_beat ? 3'd3 : 3'd0;
     assign m_axi_arburst = 2'b01;
     assign m_axi_arvalid = (state == RD_ADDR);
     assign m_axi_rready = (state == RD_DATA);
 
     assign m_axi_awaddr = current_ddr_addr;
     assign m_axi_awlen = 8'd0;
-    assign m_axi_awsize = 3'd0;
+    assign m_axi_awsize = wide_beat ? 3'd3 : 3'd0;
     assign m_axi_awburst = 2'b01;
     assign m_axi_awvalid = (state == WR_ADDR);
     // Hold captured data, address and strobe stable under write backpressure.
-    assign m_axi_wdata = 64'(byte_buffer) << (8 * lane);
-    assign m_axi_wstrb = 8'b1 << lane;
+    assign m_axi_wdata = beat_buffer;
+    assign m_axi_wstrb = wide_beat ? 8'hff : 8'b1 << current_ddr_addr[2:0];
     assign m_axi_wlast = 1'b1;
     assign m_axi_wvalid = (state == WR_DATA);
     assign m_axi_bready = (state == WR_RESP);
 
-    assign sram_addr_out = current_sram_addr;
-    assign sram_wdata = DATA_WIDTH'(byte_buffer);
+    assign sram_addr_out = current_sram_addr + SRAM_ADDR_WIDTH'(byte_index);
+    assign sram_wdata = DATA_WIDTH'(beat_buffer[8*lane +: 8]);
     assign sram_we = (state == RD_WRITE_SRAM);
     assign sram_re = (state == WR_READ_SRAM);
     assign busy = (state != IDLE);
@@ -117,7 +124,8 @@ module dma_engine #(
             current_sram_addr <= '0;
             current_ddr_addr <= '0;
             write_direction <= 1'b0;
-            byte_buffer <= '0;
+            beat_buffer <= '0;
+            byte_index <= '0;
             fault <= 1'b0;
         end else begin
             case (state)
@@ -126,6 +134,8 @@ module dma_engine #(
                     current_sram_addr <= sram_addr;
                     current_ddr_addr <= ddr_addr;
                     write_direction <= direction;
+                    byte_index <= '0;
+                    beat_buffer <= '0;
                     fault <= 1'b0;
                     if (byte_count == 0) state <= DONE_STATE;
                     else state <= direction ? WR_READ_SRAM : RD_ADDR;
@@ -136,16 +146,23 @@ module dma_engine #(
                         fault <= 1'b1;
                         state <= DONE_STATE;
                     end else begin
-                        byte_buffer <= m_axi_rdata[8*lane +: 8];
+                        beat_buffer <= m_axi_rdata;
                         state <= RD_WRITE_SRAM;
                     end
                 end
-                RD_WRITE_SRAM: state <= ADVANCE;
+                RD_WRITE_SRAM: begin
+                    if (last_byte) state <= ADVANCE;
+                    else byte_index <= byte_index + 1'b1;
+                end
                 // Read request at one edge, capture registered SRAM data next.
                 WR_READ_SRAM: state <= WR_CAPTURE_SRAM;
                 WR_CAPTURE_SRAM: begin
-                    byte_buffer <= 8'(sram_rdata);
-                    state <= WR_ADDR;
+                    beat_buffer[8*lane +: 8] <= 8'(sram_rdata);
+                    if (last_byte) state <= WR_ADDR;
+                    else begin
+                        byte_index <= byte_index + 1'b1;
+                        state <= WR_READ_SRAM;
+                    end
                 end
                 WR_ADDR: if (m_axi_awready) state <= WR_DATA;
                 WR_DATA: if (m_axi_wready) state <= WR_RESP;
@@ -156,10 +173,12 @@ module dma_engine #(
                     end else state <= ADVANCE;
                 end
                 ADVANCE: begin
-                    bytes_remaining <= bytes_remaining - 32'd1;
-                    current_ddr_addr <= current_ddr_addr + ADDR_WIDTH'(1);
-                    current_sram_addr <= current_sram_addr + SRAM_ADDR_WIDTH'(1);
-                    if (bytes_remaining == 32'd1) state <= DONE_STATE;
+                    bytes_remaining <= bytes_remaining - 32'(beat_bytes);
+                    current_ddr_addr <= current_ddr_addr + ADDR_WIDTH'(beat_bytes);
+                    current_sram_addr <= current_sram_addr + SRAM_ADDR_WIDTH'(beat_bytes);
+                    byte_index <= '0;
+                    beat_buffer <= '0;
+                    if (bytes_remaining == 32'(beat_bytes)) state <= DONE_STATE;
                     else state <= write_direction ? WR_READ_SRAM : RD_ADDR;
                 end
                 DONE_STATE: state <= IDLE;

@@ -1,0 +1,133 @@
+# Tiny NPU: first physical SKY130 implementation
+
+The first OpenROAD silicon-layout milestone is a real routed **4×4
+compute tile**, not a diagram of an imagined ASIC. It uses the existing
+parameterized systolic-array RTL with 16 signed INT8 MACs and 32-bit
+accumulators. Separately, the full 16×16 core is mapped with real
+dual-port SRAM macros; physical implementation of that wider design
+remains an ongoing feasibility run.
+
+![Actual routed 4×4 compute tile, selected metal layers](images/tiny-npu-tile4-layout.jpg)
+
+## Verified first layout: 16 MACs, 75.1 MHz typical-corner extracted Fmax
+
+| Quantity | Measured result |
+|---|---:|
+| Process and library | SKY130 HD, typical 25°C, 1.8 V |
+| GDS geometry extent | 531.245 × 531.245 µm |
+| Die area | 0.282221 mm² |
+| Mapped standard-cell count before physical optimization | 14,492 |
+| Post-route active standard-cell instance area | 0.123346 mm² |
+| Clock constraint | 40 ns (25 MHz) |
+| Extracted STA Fmax | 75.1467 MHz |
+| Setup / hold violating endpoints | 0 / 0 |
+| Final OpenROAD detailed-router violations | 0 |
+| Final router antenna net / pin violations | 0 / 0 |
+
+OpenRCX extracted the routed interconnect and the OpenROAD final report
+provided the timing/area metrics. KLayout read the merged GDS with a
+single non-empty top, 102 cell definitions and 39 layers, and the stream
+merge reported matching GDS/OAS geometry for every used LEF cell. These
+are open-tool feasibility results, not measured silicon or foundry
+signoff DRC/LVS. The block has no pad ring, host interface or SRAM macro.
+The portable script's synthesis-only variant reproduced the original
+mapped Verilog byte for byte (SHA-256
+`f98b995e58f2eff5824bbba740dc3e226b7dd3a8fba0d71331b9d6b1ff7ebd29`).
+
+## Full macro-backed NPU
+
+The full default 256-MAC accelerator requires 64 KiB of main SRAM,
+with independent read port B and a read-or-masked-write port A. Public
+OpenRAM 2 KiB macros supply 512 × 32 bits per 1RW1R instance with four
+byte write enables. Two 32-bit macros in parallel make each 64-bit word;
+16 depth banks give exactly 8192 words (64 KiB).
+
+The dedicated feasibility wrapper preserves the existing one-cycle
+consumer interface: bank/byte selectors capture accepted addresses and
+a holding register retains the last valid word when the macro invalidates
+its raw read outputs. The physical SRAM does not support simultaneous
+same-word read/write on opposite ports; the serial arbiter and disjoint
+word overlap contract must be preserved. It is uninitialized on silicon.
+The actual public OpenRAM behavioral models passed 2,052 sampled/held
+byte and full-word checks across all 32 macro instances, including 512
+back-to-back transactions and masked/concurrent disjoint accesses.
+This is not yet an end-to-end macro-backed trained-model verification.
+
+Full gate synthesis retained exactly 32 real SRAM macro instances and
+passed Yosys structural checks:
+
+| Quantity | Value |
+|---|---:|
+| One macro outline | 683.100 × 416.540 µm |
+| Raw summed SRAM macro footprints | 9.105231 mm² |
+| Sum of mapped macro and standard-cell area | 11.852116 mm² |
+| Initial spacious feasibility die target | 6,400 × 4,100 µm (26.24 mm²) |
+
+All 32 SRAM macros have been placed by OpenROAD at their actual
+physical coordinates. This image is a **macro placement preview** only;
+it does not substitute for the final full-core routed stream.
+
+![Full-core actual SRAM macro placement preview](images/tiny-npu-memory-floorplan.jpg)
+
+The summed cell area is **not** a final die-size claim. Routing channels,
+power distribution, placement utilization and I/O count matter. The
+initial spacious target is not a demonstrated shuttle-compatible design.
+The full configuration deliberately skips aggressive pre-placement
+wire-load timing repair, CTS timing repair and post-global-route
+incremental timing repair to obtain a first physical baseline. Final
+extracted setup/hold results must be evaluated before claiming closure.
+
+## Reproduce
+
+Use Linux, Python 3 with KLayout 0.30.14, sv2v v0.0.13, Yosys 0.52 and
+matching ABC, and the official OpenROAD release
+`26Q4-4762-g07f88e8e60`. The exact original tool source and model views
+are pinned by the following public repositories:
+
+- [OpenROAD release](https://github.com/The-OpenROAD-Project/OpenROAD/releases/tag/26Q4-4762-g07f88e8e60)
+- [OpenROAD Flow Scripts](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts)
+  at commit `6db6cc307fd04ad079d3a15853842e99ec4704bf`. A sparse install
+  must include `flow/platforms/sky130hd`, `sky130hs` (HD uses an RCX
+  rules symlink into HS), common platform files, and flow scripts/util.
+- [VLSIDA SKY130 SRAM macros](https://github.com/VLSIDA/sky130_sram_macros)
+  at commit `965df150c754fe2b3f93a0bd1f9883eb114279b2`. GDS/LEF/Liberty
+  and behavioral views are fetched from upstream, not vendored here.
+
+From the repository root (paths without spaces):
+
+```bash
+export ORFS_ROOT=/path/to/OpenROAD-flow-scripts
+export OPENROAD=/path/to/openroad
+export YOSYS=/path/to/yosys
+export SV2V=/path/to/sv2v
+# Full path to the public macro checkout for the full core.
+export OPENRAM_ROOT=/path/to/sky130_sram_macros
+
+# Standalone real macro model regression:
+bash scripts/asic/test_bank.sh
+
+# Reproduce first tile synthesis or complete physical run:
+ASIC_SYNTH_ONLY=1 bash scripts/asic/run_sky130.sh tile4
+bash scripts/asic/run_sky130.sh tile4
+
+# Full core experimental physical run (not yet established as closed):
+bash scripts/asic/run_sky130.sh full
+```
+
+Each invocation creates a fresh run directory with provenance, RTL
+hashes, synthesis, ORFS results, stream and render. The image is native
+KLayout actual GDS geometry. All intermediate route/timing/merge outputs
+are kept for inspection. Do not infer a valid GDS or timing result if
+the corresponding output/check fails.
+
+## What's still needed before actual fabrication
+
+A chip must boot from an uninitialized SRAM. Current RTL simulation
+preloads the program image; a host-writable microcode and SRAM loading
+mechanism is still needed. The full AXI ports are an internal system
+interface, not a pad-ring pinout or DDR PHY. Select a compatible
+fabrication harness only after the full design's area/route fit is
+established; add the physical memory/host interface, pad ring,
+macro-backed inference tests, timing closure across relevant corners,
+signoff DRC/LVS and power/IR/EM analysis. No fabrication order or
+shuttle submission has been made.

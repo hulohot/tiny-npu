@@ -1,0 +1,87 @@
+`timescale 1ns/1ps
+module bank_tb;
+ logic clk=0;
+ always #20 clk=~clk;
+ logic [15:0] addr_a=0,addr_b=0;
+ logic [63:0] wdata_a=0;
+ logic [7:0] wstrb_a=0;
+ logic re_a=0,re_b=0;
+ logic [7:0] rdata_a,rdata_b;
+ logic [63:0] word_b;
+ sram_word_bank dut(.*);
+ logic [63:0] expected[0:8191];
+ logic [63:0] previous_a,previous_b;
+ logic [2:0] lane_a,lane_b;
+ logic known_a=0,known_b=0;
+ integer checks=0;
+ task automatic cycle(input logic [15:0] a,b,input logic ra,rb,
+     input logic [7:0] mask,input logic [63:0] data);
+   // Drive 5 ns after the edge that consumes the last transaction.
+   @(posedge clk); #5;
+   addr_a=a;addr_b=b;re_a=ra;re_b=rb;wstrb_a=mask;wdata_a=data;
+   if(ra && mask!=0) $fatal(1,"invalid simultaneous RW on port A");
+   if(rb && mask!=0 && a[15:3]==b[15:3]) $fatal(1,"invalid same-word collision");
+   if(ra) begin previous_a=expected[a[15:3]];lane_a=a[2:0];known_a=1;end
+   if(rb) begin previous_b=expected[b[15:3]];lane_b=b[2:0];known_b=1;end
+   for(int i=0;i<8;i++) if(mask[i]) expected[a[15:3]][8*i+:8]=data[8*i+:8];
+   @(posedge clk); @(negedge clk); #12;
+   if(known_a) begin
+     if(rdata_a!==previous_a[8*lane_a+:8]) $fatal(1,"A mismatch a=%h expected=%h actual=%h",a,previous_a[8*lane_a+:8],rdata_a);
+     checks++;
+   end
+   if(known_b) begin
+     if(rdata_b!==previous_b[8*lane_b+:8] || word_b!==previous_b)
+      $fatal(1,"B mismatch b=%h expected=%h actual=%h",b,previous_b,word_b);
+     checks++;
+   end
+   // Avoid replaying writes between checks; preserve accepted read until E+1.
+   @(posedge clk); #5; re_a=0;re_b=0;wstrb_a=0;
+ endtask
+ // Back-to-back read requests and overlapping writes without idle cycles.
+ // Sample before driving the next transaction; prior request was sampled
+ // by the macro on the immediately preceding rising edge.
+ task automatic stream(input logic [15:0] a,b,input logic ra,rb,
+     input logic [7:0] mask,input logic [63:0] data);
+   @(negedge clk); #12;
+   if(known_a) begin
+     if(rdata_a!==previous_a[8*lane_a+:8]) $fatal(1,"stream A mismatch");
+     checks++;
+   end
+   if(known_b) begin
+     if(rdata_b!==previous_b[8*lane_b+:8] || word_b!==previous_b)
+       $fatal(1,"stream B mismatch");
+     checks++;
+   end
+   addr_a=a;addr_b=b;re_a=ra;re_b=rb;wstrb_a=mask;wdata_a=data;
+   if(ra && mask!=0) $fatal(1,"invalid simultaneous RW on port A");
+   if(rb && mask!=0 && a[15:3]==b[15:3]) $fatal(1,"invalid same-word collision");
+   if(ra) begin previous_a=expected[a[15:3]];lane_a=a[2:0];known_a=1;end
+   if(rb) begin previous_b=expected[b[15:3]];lane_b=b[2:0];known_b=1;end
+   for(int i=0;i<8;i++) if(mask[i]) expected[a[15:3]][8*i+:8]=data[8*i+:8];
+ endtask
+ initial begin
+   repeat(2) @(posedge clk);
+   for(int bank=0;bank<16;bank++) begin
+     cycle(16'(bank*4096),0,0,0,8'hff,64'h0123456789abcdef ^ 64'(bank));
+     cycle(16'(bank*4096+4088),0,0,0,8'hff,64'hf0e1d2c3b4a59687 ^ 64'(bank));
+   end
+   for(int bank=0;bank<16;bank++) begin
+     for(int lane=0;lane<8;lane++) begin
+       cycle(16'(bank*4096+lane),16'(bank*4096+4088+lane),1,1,0,0);
+       cycle(16'(bank*4096),16'(bank*4096+4088+lane),0,1,8'(1<<lane),64'hfedcba9876543210);
+       cycle(16'(bank*4096+lane),16'(bank*4096+lane),1,1,0,0);
+       cycle(0,0,0,0,0,0);
+     end
+   end
+   for(int i=0;i<512;i++) begin
+     if(i%3==0)
+       stream(16'((i%16)*4096),16'((i%16)*4096+4088+i%8),0,1,8'(1<<(i%8)),64'hcafef00d01234567^64'(i));
+     else
+       stream(16'((i%16)*4096+i%8),16'(((i+7)%16)*4096+4088+i%8),1,1,0,0);
+   end
+   stream(0,0,0,0,0,0);
+   stream(0,0,0,0,0,0);
+   $display("PASS: %0d sampled and held byte/word checks across all 32 real macro instances",checks);
+   $finish;
+ end
+endmodule

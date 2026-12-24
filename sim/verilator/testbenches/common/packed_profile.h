@@ -22,7 +22,7 @@ struct PackedProfile {
     // Cycles blocked at each channel (includes memory response latency).
     std::array<uint64_t, 5> waits{};
     // GEMM state histogram identifies SRAM/tile overhead vs array work.
-    std::array<uint64_t,16> gemm_states{};
+    std::array<uint64_t,32> gemm_states{};
 
     template <typename Top>
     void observe(Top& top) {
@@ -82,11 +82,26 @@ struct PackedProfile {
     bool validate(const std::vector<uint8_t>& program, unsigned measured,
                   size_t expected_reads, size_t expected_writes) const {
         std::array<uint64_t,NUM_ENGINES> expected{};
+        uint64_t expected_fast=0, expected_fast_a=0, expected_fast_b=0;
         for(size_t i=0;i<program.size();i+=16) {
             switch(program[i]) {
                 case 0x01: ++expected[DMA_LOAD]; break;
                 case 0x02: ++expected[DMA_STORE]; break;
-                case 0x03: ++expected[GEMM]; break;
+                case 0x03: {
+                    ++expected[GEMM];
+                    // Eligible aligned greedy commands must really take the
+                    // streaming path, not just pass the token via fallback.
+                    const auto u16=[&](unsigned o){ return unsigned(program[i+o]) | (unsigned(program[i+o+1])<<8); };
+                    const unsigned flags=program[i+1], a=u16(4), b=u16(6),
+                                   m=u16(8), n=u16(10), k=u16(12);
+                    if ((flags&0xf)==0x9 && m==1 && n!=0 && k>=8 && k<=64 &&
+                        k%8==0 && a%8==0 && b%8==0) {
+                        ++expected_fast;
+                        expected_fast_a+=k/8;
+                        expected_fast_b+=uint64_t(n)*(k/8);
+                    }
+                    break;
+                }
                 case 0x04: case 0x08: case 0x09: case 0x0a: case 0x0b: ++expected[VECTOR]; break;
                 case 0x05: ++expected[SOFTMAX]; break;
                 case 0x06: ++expected[LAYERNORM]; break;
@@ -98,6 +113,9 @@ struct PackedProfile {
         for(auto cycles:busy) sum+=cycles;
         return total==measured && sum==total+overlap && !unexpected_overlap && overlap==gemm_dma_overlap+gemm_fetch_overlap &&
             fetch_requests==program.size()/16 && starts==expected &&
+            gemm_states[15]==expected_fast && gemm_states[16]==expected_fast_a &&
+            gemm_states[17]>=expected_fast && gemm_states[18]==expected_fast_b &&
+            gemm_states[19]==expected_fast &&
             read_bytes==expected_reads && write_bytes==expected_writes &&
             expected_r==r && ar==rlast && aw==b && expected_w==w && aw==wlast;
     }

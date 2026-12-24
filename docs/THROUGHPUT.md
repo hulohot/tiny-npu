@@ -765,3 +765,48 @@ The actual trained entry point with default aligned prefetch also generates
 run. Its two launches take 2,010,640 and 1,976,748 cycles.
 The separately sv2v-converted RTL produces the identical context-9
 aligned cycle profile, token and cache bytes.
+
+## Streaming GEMV and 100 tokens/s goal
+
+The same aligned 15-position cached-decode workload as the preceding
+milestone returns token 257 and matches all eight layer audits and sixteen
+cache tensors byte-for-byte. The new RTL has eight parallel signed product
+lanes, registered dot delta, and lowest-ID tie-breaking for eligible
+aligned transposed raw token-selection commands only. The original tiled
+array handles all other commands. Word-wide instruction fetch and explicit
+read-port yielding preserve microcode/DDR overlap.
+
+| Profile | #80 default stalled AXI | New default stalled AXI | New continuous eligible R beats |
+|---|---:|---:|---:|
+| Total cycles | 2,041,916 | 1,696,780 | 901,672 |
+| GEMM active cycles | 1,722,332 | 615,644 | 615,644 |
+| Fetch cycles | 61,020 | 10,872 | 10,872 |
+| DMA LOAD active cycles | 1,363,535 | 1,364,447 | 568,263 |
+| GEMM / DMA overlap cycles | 1,201,298 | 400,925 | 399,781 |
+| DDR read bytes | 3,630,848 | 3,630,848 | 3,630,848 |
+
+The first two columns are directly comparable: 16.9% additional cycle
+reduction, 82.9% fewer cycles than the original cached decode at the same
+clock and stall pattern. The third is an expressly different memory
+model, not an architectural speedup against the stalled columns.
+TINY_NPU_STREAM_READS=1 opts into continuous eligible R beats on the
+packed simulator; leave it unset for the unchanged original deterministic
+AXI backpressure. AR/AW/W/B behavior remains deterministic.
+
+At the 4×4 compute tile's 75.1467 MHz extracted typical-corner Fmax,
+the new stalled and continuous-read cases would project 44.3 and
+83.3 tokens/s *if the full accelerator achieved that frequency*.
+100 tok/s needs 751,467 cycles/token or fewer at that clock, or 90.1672
+MHz with the observed 901,672-cycle continuous-read sensitivity. The
+full accelerator's routed clock, actual DDR controller, and silicon
+performance are unverified; no measured chip-speed claim is made.
+
+The 9-position context reproduces the #80 default baseline of 2,009,380
+cycles. The revised stalled and separately labeled continuous-read runs
+take 1,664,184 and 870,508 cycles with identical actual tokens and cache
+bytes. All 23 local CTest cases and targeted FSM checks passed, including
+the negative tied one-word GEMV across a partial vocabulary tile, the
+winning partial tail under DDR overlap, and all seven unaligned
+instruction byte lanes. Target-independent synthesis lowering preserved
+the 64 KiB synchronous SRAM and reported 7,770 coarse cells with no
+blackboxes or latches. This is not area, timing or technology mapping.

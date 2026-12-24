@@ -517,6 +517,22 @@ int main(int argc, char** argv) {
             return ok;
         },3000,[&](Vnpu_dma&top,unsigned cycle){program_load.step(top,cycle);});
     if(result)return result;
+    // Exercise word-assembled instructions crossing both SRAM-word
+    // boundaries at every nonzero byte lane. The public compiler remains
+    // aligned; RTL must not assemble the wrong opcode/operand on a host
+    // supplied unaligned instruction base.
+    for(unsigned lane=1;lane<8;++lane) {
+        const std::string name="unaligned_ucode_lane_"+std::to_string(lane);
+        result=run_npu_program_test<Vnpu_dma>(
+            name.c_str(), {{OP_VEC_COPY,0,out,in,0,0,1},{OP_END}},
+            {{in,0x42},{out,sentinel}},
+            [&](Vnpu_dma& top) {
+                const SramByteView sram{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
+                return sram[out]==0x42;
+            },1000,{}, {},0xf600+lane);
+        if(result)return result;
+    }
+    std::cout<<"PASS: exact instructions at all seven unaligned SRAM byte lanes\n";
     if(int rc=streaming_load_cases())return rc;
     return overlap_cases();
 }

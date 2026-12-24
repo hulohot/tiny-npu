@@ -40,6 +40,7 @@ module gemm_engine #(
     output logic [SRAM_ADDR_WIDTH-1:0] sram_rd_addr,
     input  logic [DATA_WIDTH-1:0]      sram_rd_data,
     input  logic [63:0]                sram_rd_word,
+    input  logic                       ucode_port_request, // yield streaming B read when code fetch is waiting
     output logic                       sram_rd_en,
     
     // SRAM interface (write)
@@ -60,10 +61,11 @@ module gemm_engine #(
     localparam int TIME_W = $clog2(2*ARRAY_SIZE+1);
     localparam logic [IDX_W-1:0] LAST = IDX_W'(ARRAY_SIZE-1);
 
-    typedef enum logic [3:0] {
+    typedef enum logic [4:0] {
         IDLE, TILE_INIT, B_REQ, B_CAPTURE, B_ROW,
         A_REQ, A_CAPTURE, ARRAY_START, ARRAY_FEED, ARRAY_COLLECT,
-        PREV_REQ, PREV_CAPTURE, STORE_RESULT, DONE_STATE, STORE_TOKEN
+        PREV_REQ, PREV_CAPTURE, STORE_RESULT, DONE_STATE, STORE_TOKEN,
+        FAST_A_REQ, FAST_A_CAP, FAST_B_REQ, FAST_B_CAP, FAST_DRAIN
     } state_t;
     state_t state;
 
@@ -99,6 +101,48 @@ module gemm_engine #(
     logic more_m_tiles, more_n_tiles, more_k_tiles;
     logic [SRAM_ADDR_WIDTH-1:0] a_offset, b_offset, c_offset;
     logic [31:0] store_bits;
+    // Token selection is a matrix-vector product, not a 16x16 matrix
+    // multiply. An aligned, transposed [N,K] weight tile with K<=64
+    // can stream one SRAM word per cycle through an eight-lane dot tree.
+    // All other commands retain the original tiled path, including
+    // unaligned rows, arbitrary K, accumulation, and full-logit stores.
+    logic [63:0] fast_activation [0:7];
+    logic [2:0] fast_word_idx;
+    logic [3:0] fast_words;
+    logic [15:0] fast_n;
+    logic [SRAM_ADDR_WIDTH-1:0] fast_ptr;
+    logic fast_last_word, fast_last_row, fast_eligible;
+    logic signed [15:0] fast_products [0:7];
+    logic signed [16:0] fast_pair [0:3];
+    logic signed [17:0] fast_quad [0:1];
+    logic signed [18:0] fast_delta, fast_delta_pipe;
+    logic signed [ACC_WIDTH-1:0] fast_partial, fast_total;
+    logic fast_valid, fast_end_pipe;
+    logic [31:0] fast_token_pipe;
+
+    assign fast_eligible = DATA_WIDTH==8 && ACC_WIDTH==32 &&
+        select_token && dim_m==1 && transpose_b && !requant_en && !accumulate &&
+        dim_n!=0 && dim_k>=8 && dim_k<=64 && dim_k[2:0]==0 &&
+        src_a_addr[2:0]==0 && src_b_addr[2:0]==0;
+    assign fast_last_word = {1'b0,fast_word_idx}+4'd1==fast_words;
+    assign fast_last_row = {1'b0,fast_n}+17'd1>={1'b0,n_dim};
+
+    // Signed 8x8 products followed by a balanced tree. The registered
+    // delta separates the SRAM/multiplier tree from accumulator/argmax.
+    // A stream has no bubble at a row boundary.
+    for (genvar i=0; i<8; i++) begin : gen_fast_products
+        assign fast_products[i] =
+            $signed(fast_activation[fast_word_idx][8*i+:8]) *
+            $signed(sram_rd_word[8*i+:8]);
+    end
+    for (genvar i=0; i<4; i++) begin : gen_fast_pair
+        assign fast_pair[i] = 17'(fast_products[2*i])+17'(fast_products[2*i+1]);
+    end
+    for (genvar i=0; i<2; i++) begin : gen_fast_quad
+        assign fast_quad[i] = 18'(fast_pair[2*i])+18'(fast_pair[2*i+1]);
+    end
+    assign fast_delta = 19'(fast_quad[0])+19'(fast_quad[1]);
+    assign fast_total = fast_partial + ACC_WIDTH'(fast_delta_pipe);
 
     assign global_m = {1'b0,m_base} + 17'(row_idx);
     assign global_n = {1'b0,n_base} + 17'(col_idx);
@@ -194,6 +238,22 @@ module gemm_engine #(
                 // Request only the next chunk of the same logical row.
                 sram_rd_en = valid_a && !last_a_chunk;
                 sram_rd_addr = a_addr + SRAM_ADDR_WIDTH'(a_count);
+            end
+            FAST_A_REQ: begin
+                sram_rd_en = 1'b1;
+                sram_rd_addr = a_base;
+            end
+            FAST_A_CAP: begin
+                sram_rd_en = !fast_last_word;
+                sram_rd_addr = a_base + (SRAM_ADDR_WIDTH'({1'b0,fast_word_idx}+4'd1)<<3);
+            end
+            FAST_B_REQ: begin
+                sram_rd_en = !ucode_port_request;
+                sram_rd_addr = fast_ptr;
+            end
+            FAST_B_CAP: begin
+                sram_rd_en = !ucode_port_request && !(fast_last_word && fast_last_row);
+                sram_rd_addr = fast_ptr + SRAM_ADDR_WIDTH'(8);
             end
             PREV_REQ: begin
                 sram_rd_en = 1'b1;
@@ -293,7 +353,25 @@ module gemm_engine #(
             best_valid <= 1'b0; best_score <= '0; best_token <= '0;
             row_idx <= '0; col_idx <= '0; feed_cycle <= '0;
             byte_idx <= '0; previous <= '0;
+            fast_word_idx <= '0; fast_words <= '0; fast_n <= '0;
+            fast_ptr <= '0; fast_partial <= '0;
+            fast_delta_pipe <= '0; fast_valid <= 1'b0; fast_end_pipe <= 1'b0; fast_token_pipe <= '0;
         end else begin
+            // Consume the registered dot contribution before accepting
+            // the next. Addition uses the same ACC_WIDTH modulo arithmetic
+            // as the tiled array; ties choose the lowest token ID.
+            fast_valid <= 1'b0;
+            if (fast_valid) begin
+                if (fast_end_pipe) begin
+                    fast_partial <= '0;
+                    if (!best_valid || fast_total > best_score ||
+                        (fast_total == best_score && fast_token_pipe < best_token)) begin
+                        best_valid <= 1'b1;
+                        best_score <= fast_total;
+                        best_token <= fast_token_pipe;
+                    end
+                end else fast_partial <= fast_total;
+            end
             case (state)
                 IDLE: if (start) begin
                     m_dim <= dim_m; n_dim <= dim_n; k_dim <= dim_k;
@@ -305,7 +383,46 @@ module gemm_engine #(
                     token_offset <= token_base;
                     if (select_token && select_first) best_valid <= 1'b0;
                     m_base <= '0; n_base <= '0; k_base <= '0;
-                    state <= (dim_m == 0 || dim_n == 0) ? DONE_STATE : TILE_INIT;
+                    if (fast_eligible) begin
+                        fast_word_idx <= '0;
+                        fast_words <= 4'(dim_k>>3);
+                        fast_n <= '0;
+                        fast_ptr <= src_b_addr;
+                        fast_partial <= '0;
+                        byte_idx <= '0;
+                        state <= FAST_A_REQ;
+                    end else state <= (dim_m == 0 || dim_n == 0) ? DONE_STATE : TILE_INIT;
+                end
+                FAST_A_REQ: state <= FAST_A_CAP;
+                FAST_A_CAP: begin
+                    fast_activation[fast_word_idx] <= sram_rd_word;
+                    if (fast_last_word) begin
+                        fast_word_idx <= '0;
+                        state <= FAST_B_REQ;
+                    end else fast_word_idx <= fast_word_idx + 1'b1;
+                end
+                FAST_B_REQ: if (!ucode_port_request) state <= FAST_B_CAP;
+                FAST_B_CAP: begin
+                    fast_delta_pipe <= fast_delta;
+                    fast_valid <= 1'b1;
+                    fast_end_pipe <= fast_last_word;
+                    fast_token_pipe <= {16'd0,token_offset}+32'(fast_n);
+                    fast_ptr <= fast_ptr + SRAM_ADDR_WIDTH'(8);
+                    if (fast_last_word) begin
+                        fast_word_idx <= '0;
+                        if (fast_last_row) state <= FAST_DRAIN;
+                        else fast_n <= fast_n+1'b1;
+                    end else fast_word_idx <= fast_word_idx+1'b1;
+                    // Consume the previous accepted weight word, but when
+                    // microcode needs port B don't issue the next read.
+                    // Retry that exact next word in FAST_B_REQ. This lets
+                    // the controller dispatch overlapped DDR prefetches.
+                    if (ucode_port_request && !(fast_last_word && fast_last_row))
+                        state <= FAST_B_REQ;
+                end
+                FAST_DRAIN: begin
+                    byte_idx <= '0;
+                    state <= last_selection ? STORE_TOKEN : DONE_STATE;
                 end
                 TILE_INIT: begin
                     row_idx <= '0; col_idx <= '0; byte_idx <= '0;

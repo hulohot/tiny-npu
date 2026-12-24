@@ -1,5 +1,6 @@
 // Execute Python-compiled raw program bytes with DDR payload, no C++ instruction construction.
 #include <cstdint>
+#include <cstdlib>
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -66,6 +67,13 @@ static int run(const fs::path&path){
     size_t write_count=count;
     for(const auto& t:audits)write_count+=t.bytes.size();
     AxiMemory bus;
+    // Keep regression memory stalls unchanged. A deliberate opt-in
+    // sensitivity run measures the same workload with continuous R beats.
+    if (const char* stream = std::getenv("TINY_NPU_STREAM_READS")) {
+        if (std::string(stream) != "1") throw std::runtime_error("TINY_NPU_STREAM_READS must be 1 when set");
+        bus.stream_reads = true;
+        std::cout << "MEMORY MODEL: continuous eligible R beats (not default stalled regression)\n";
+    }
     for(unsigned i=0;i<ddr.size();++i)bus.mem[base+i]=ddr[i];
     std::vector<std::pair<uint16_t,uint8_t>> initial;
     for(unsigned i=0;i<ucode_base;++i)if(sram[i])initial.emplace_back(i,sram[i]);
@@ -153,5 +161,5 @@ int main(int argc,char**argv){
     Verilated::commandArgs(argc,argv);
     if(argc==2) return run(fs::absolute(argv[1]));
     fs::path root=fs::absolute(PACKED_FIXTURE_DIR);
-    return run(root/"single")||run(root/"stack")||run(root/"multihead")||run(root/"tinyshape")||run(root/"scaled")||run(root/"mixed")||run(root/"mixed10")||run(root/"head")||run(root/"relocated")||run(root/"greedy")||run(root/"greedy_tie")||run(root/"greedy_last")||run(root/"greedy_single")||run(root/"reuse_deep")||run(root/"reuse_logits")||run(root/"reuse_greedy")||run(root/"compact_wide")||run(root/"compact_hidden")||run(root/"strided_wide")||run(root/"strided_small")||run(root/"prefetch_vocab")||run(root/"prefetch_tail")||run(root/"aligned_logits")||run(root/"aligned_odd");
+    return run(root/"single")||run(root/"stack")||run(root/"multihead")||run(root/"tinyshape")||run(root/"scaled")||run(root/"mixed")||run(root/"mixed10")||run(root/"head")||run(root/"relocated")||run(root/"greedy")||run(root/"greedy_tie")||run(root/"greedy_last")||run(root/"greedy_single")||run(root/"reuse_deep")||run(root/"reuse_logits")||run(root/"reuse_greedy")||run(root/"compact_wide")||run(root/"compact_hidden")||run(root/"strided_wide")||run(root/"strided_small")||run(root/"prefetch_vocab")||run(root/"prefetch_tail")||run(root/"aligned_logits")||run(root/"aligned_odd")||run(root/"fast_select_tie");
 }

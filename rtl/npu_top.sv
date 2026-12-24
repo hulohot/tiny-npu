@@ -117,6 +117,7 @@ module npu_top #(
     // GEMM
     logic [15:0] gemm_rd_addr /* verilator public_flat_rd */;
     logic [DATA_WIDTH-1:0] gemm_rd_data;
+    logic [63:0] gemm_rd_word;
     logic gemm_rd_en /* verilator public_flat_rd */;
     logic [15:0] gemm_wr_addr;
     logic [DATA_WIDTH-1:0] gemm_wr_data;
@@ -311,6 +312,7 @@ module npu_top #(
         .rst_n(rst_n),
         .gemm_rd_addr(gemm_rd_addr),
         .gemm_rd_data(gemm_rd_data),
+        .gemm_rd_word(gemm_rd_word),
         .gemm_rd_en(gemm_rd_en),
         .gemm_wr_addr(gemm_wr_addr),
         .gemm_wr_data(gemm_wr_data),
@@ -383,6 +385,7 @@ module npu_top #(
         .requant_en(gemm_requant),
         .sram_rd_addr(gemm_rd_addr),
         .sram_rd_data(gemm_rd_data),
+        .sram_rd_word(gemm_rd_word),
         .sram_rd_en(gemm_rd_en),
         .sram_wr_addr(gemm_wr_addr),
         .sram_wr_data(gemm_wr_data),

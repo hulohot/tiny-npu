@@ -2,7 +2,7 @@
 // Weight-stationary interface, deterministic functional core.
 //
 // Notes:
-// - Weights are pre-loaded row-by-row via load_weights/weight_row/weight_in.
+// - Weights are pre-loaded by rows or columns via load_weights, load_columns, weight_row, weight_in.
 // - During COMPUTE, activation_in is expected to be skewed by row (as in testbench).
 // - Results are emitted column-by-column on result_out[row] with result_valid high
 //   for ARRAY_SIZE cycles.
@@ -19,6 +19,7 @@ module systolic_array #(
 
     // Control
     input  logic                          load_weights,   // Load weight matrix
+    input  logic                          load_columns,   // weight_row indexes a column when set
     input  logic                          start_compute,  // Start computation
     input  logic                          clear_acc,      // Clear accumulators
 
@@ -76,7 +77,9 @@ module systolic_array #(
                 if (!rst_n) weight_col[c] <= '0;
                 else if (load_weights) begin
                     for (int k = 0; k < ARRAY_SIZE; k++) begin
-                        if (weight_row == IDX_WIDTH'(k))
+                        if (load_columns && weight_row == IDX_WIDTH'(c))
+                            weight_col[c][k*DATA_WIDTH +: DATA_WIDTH] <= weight_in[k];
+                        else if (!load_columns && weight_row == IDX_WIDTH'(k))
                             weight_col[c][k*DATA_WIDTH +: DATA_WIDTH] <= weight_in[c];
                     end
                 end

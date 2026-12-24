@@ -66,10 +66,11 @@ module sram_word_bank #(
     input logic [63:0] wdata_a,
     input logic [7:0] wstrb_a,
     input logic re_a, re_b,
-    output logic [7:0] rdata_a, rdata_b
+    output logic [7:0] rdata_a, rdata_b,
+    output logic [63:0] word_a
 );
     logic [63:0] mem [0:8191] /* verilator public_flat_rd */;
-    logic [63:0] word_a, word_b;
+    logic [63:0] word_b;
     logic [2:0] lane_a, lane_b;
     initial if (INIT_FILE != "") $readmemh(INIT_FILE, mem);
 
@@ -104,6 +105,7 @@ module sram_top #(
     // GEMM engine
     input  logic [15:0]               gemm_rd_addr,
     output logic [DATA_WIDTH-1:0]     gemm_rd_data,
+    output logic [63:0]               gemm_rd_word,
     input  logic                      gemm_rd_en,
     input  logic [15:0]               gemm_wr_addr,
     input  logic [DATA_WIDTH-1:0]     gemm_wr_data,
@@ -271,6 +273,7 @@ module sram_top #(
         .addr_a(sram0_addr_a),
         .wdata_a(sram0_word_wdata),
         .rdata_a(sram0_rdata_a),
+        .word_a(gemm_rd_word),
         .wstrb_a(sram0_wstrb),
         .re_a(sram0_re_a),
         

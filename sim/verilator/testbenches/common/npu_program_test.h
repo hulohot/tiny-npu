@@ -11,6 +11,24 @@
 #include <vector>
 #include "npu_utils.h"
 
+// Simulation-only little-endian byte view of actual packed SRAM words.
+template<class Words> struct SramByteView {
+    const Words& words;
+    uint8_t operator[](unsigned address) const {
+        return uint8_t(words[address>>3] >> (8*(address&7)));
+    }
+};
+template<class Words> SramByteView(const Words&) -> SramByteView<Words>;
+
+inline void write_sram0_words(std::ostream& out, const std::vector<uint8_t>& image) {
+    if (image.size()!=65536) throw std::runtime_error("Invalid SRAM0 byte image");
+    for(size_t i=0;i<image.size();i+=8) {
+        uint64_t word=0;
+        for(unsigned lane=0;lane<8;++lane) word|=uint64_t(image[i+lane])<<(8*lane);
+        out<<std::hex<<std::setw(16)<<std::setfill('0')<<word<<'\n';
+    }
+}
+
 // Keep generated SRAM images separate from other tests (including parallel CTest).
 template <typename Top>
 int run_npu_program_test(const char* name, const std::vector<Instruction>& program,
@@ -48,8 +66,7 @@ int run_npu_program_test(const char* name, const std::vector<Instruction>& progr
     {
         std::ofstream sram0("sram0_init.hex");
         std::ofstream sram1("sram1_init.hex");
-        for (uint8_t b : image)
-            sram0 << std::hex << std::setw(2) << std::setfill('0') << unsigned(b) << '\n';
+        write_sram0_words(sram0,image);
         for (unsigned i = 0; i < 8192; ++i) sram1 << "00\n";
         if (!sram0 || !sram1) throw std::runtime_error("Could not write SRAM images");
     }

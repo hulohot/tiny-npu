@@ -18,7 +18,7 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 - `test_gpt2_block`: `dea8e5f8c9f47f7764ffe1baba3226e5510b31de7ae497b1f49e274f74ef0d4b`
 - `test_microcode_controller`: `bd127a9375827f477be43c08a787c8963b4acb8697172c6d3708f687877d10fe`
 - `test_npu_vector`: `9cdd52af658922ad6500ccd2ab2986ffdc694a955a01c18983b040af1131d508`
-- `test_npu_dma`: `23749c25066661c831209d5307a96964fa2b188c9774110a2443dfb53faeb679`
+- `test_npu_dma`: `7244b700e6afa849d2da530852b35e7d061031b6944cc6e5cf18b35778d8caf9`
 - `test_npu_gemm`: `29f1aab32e0d33638e803b8c95b498177df0495ffc44bed6fcdea5cd34028e56`
 
 - `test_npu_gelu`: `0e4a7e1ea06aa7f5ba884e0fa1700e3a640c6eae8c1c4cf825c197bfba4d7bad`
@@ -27,9 +27,9 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 
 - `test_npu_softmax`: `296d12d677fb7a7659696be22a65802be3058361827e91bc510e6e812265552a`
 
-- `test_npu_transformer`: `ad56dcbb9ee13e796fe9762465b1cbbbc6a1771cb9fdf014459846076c8c2d96`
+- `test_npu_transformer`: `cdd16ea6d4d2d9360bb4b6ad73ccda6688f95ec3d2bcfc1136c973cf5fc6c9c0`
 
-- `test_npu_packed`: `1594da8f830ff119ce8ff6eba3fd8133013a1b328b27bc63f773888721050128`
+- `test_npu_packed`: `81567531a49fb3973933a9bb51a1ae32ad6c291c77f8dfb569d3cf0e9bea879d`
 
 The instruction fetch now serializes sixteen synchronous SRAM bytes and waits for engine completion before each fetch. Cycle counts in top-level test output change intentionally; the controller and DMA tests also add response-delay, launch-window, and DMA-written instruction regressions. Numerical golden checks are unchanged and all deterministic hashes are stable across repeated runs. Isolated SRAM and controller Yosys checks pass, not full-chip mapped synthesis.
 
@@ -62,5 +62,7 @@ Workspace reuse adds three packed fixtures (deep audited stack, audited full log
 Compact workspace adds two packed fixtures (8-layer 16-head audited greedy and smaller multihead hidden output). The prior 16 fixture output bytes are unchanged; only the packed benchmark hash changes.
 
 COPY2D adds a direct strided-copy regression and two batched-head packed fixtures. All 18 prior packed fixture output bytes are bit-identical; only vector and packed test hashes change.
+
+Masked 64-bit SRAM writes accelerate DDR loads; DMA, transformer and packed profile hashes change intentionally while the other hashes and independent numerical checks remain unchanged.
 
 If outputs change, update this file in the same PR and explain why.

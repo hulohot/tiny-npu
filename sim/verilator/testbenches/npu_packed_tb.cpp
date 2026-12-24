@@ -70,7 +70,7 @@ static int run(const fs::path&path){
     PackedProfile profile;
     unsigned measured=0;
     int status=run_npu_program_test<Vnpu_packed>(path.filename().string().c_str(),{},initial,[&](Vnpu_packed&top){
-        const auto&mem=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+        const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
         unsigned errors=0;
         for(const auto&t:expected){
             for(unsigned i=0;i<t.bytes.size();++i)if(mem[t.addr+i]!=t.bytes[i]){

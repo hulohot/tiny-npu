@@ -8,7 +8,7 @@
 #include <vector>
 #include <verilated.h>
 #include "Vnpu_axil.h"
-#include "common/npu_utils.h"
+#include "common/npu_program_test.h"
 #include "common/axi_memory.h"
 
 static void require(bool ok, const char* msg) {
@@ -30,7 +30,7 @@ int main(int argc, char** argv) {
     Instruction{OP_END}.pack(image.data()+0x1410);
     {
         std::ofstream a("sram0_init.hex"),b("sram1_init.hex");
-        for(auto v:image) a<<std::hex<<std::setw(2)<<std::setfill('0')<<unsigned(v)<<'\n';
+        write_sram0_words(a,image);
         for(unsigned i=0;i<8192;++i) b<<"00\n";
     }
     Vnpu_axil t;

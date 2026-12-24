@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
                        store(out, external_out, n), load(external_in, guard, 0),
                        store(guard, external_out, 0), {OP_END}}, initial,
         [&](Vnpu_dma& top) {
-            const auto& sram = top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+            const SramByteView sram{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
             bool ok = !mem.failed && mem.reads.size() == n && mem.writes.size() == n &&
                       (status(top) & 4) == 0;
             for (unsigned i = 0; i < n; ++i)
@@ -112,17 +112,21 @@ int main(int argc, char** argv) {
         std::vector<uint32_t> reads,writes;
         std::vector<uint16_t> expected_sram_reads,sram_reads;
         std::vector<unsigned> sram_read_cycles;
+        std::vector<std::pair<uint16_t,uint8_t>> expected_sram_writes,sram_writes;
         std::vector<std::pair<uint32_t,unsigned>> read_beats,write_beats;
         std::vector<std::tuple<uint32_t,unsigned,unsigned>> read_transactions,write_transactions;
         unsigned ci=0;
         for(unsigned count:{0u,1u,7u,8u,9u,15u,16u,17u,31u,32u,37u,127u,128u,129u,256u,273u}) {
             uint32_t src=0x4321FFF8u+offset+ci*0x10000u;
             uint32_t dst=0x7654FFF8u+(7-offset)+ci*0x10000u;
-            uint16_t local=uint16_t(0x1000+ci*320+offset);
-            init.emplace_back(local-1,sentinel);
-            init.emplace_back(local+count,sentinel);
-            golden.emplace_back(local-1,sentinel);
-            golden.emplace_back(local+count,sentinel);
+            uint16_t local=uint16_t(0x1000+ci*320+((offset+ci)%8));
+            // Check every neighbouring lane, not just the nearest guard.
+            for(unsigned g=1;g<=8;++g) {
+                init.emplace_back(local-g,sentinel);
+                init.emplace_back(local+count+g-1,sentinel);
+                golden.emplace_back(local-g,sentinel);
+                golden.emplace_back(local+count+g-1,sentinel);
+            }
             wide.mem[src-1]=wide.mem[src+count]=sentinel;
             wide.mem[dst-1]=wide.mem[dst+count]=sentinel;
             for(unsigned i=0;i<count;++i) {
@@ -135,6 +139,18 @@ int main(int argc, char** argv) {
                 expected_sram_reads.push_back(local+i);
             }
             auto rb=beats_for(src,count),wb=beats_for(dst,count);
+            unsigned addr=local;
+            for(auto [ddr,size]:rb) {
+                (void)ddr;
+                const unsigned lane=addr&7;
+                const unsigned first=std::min(size,8-lane);
+                expected_sram_writes.emplace_back(addr&~7u,
+                    uint8_t(((1u<<first)-1)<<lane));
+                if(size>first)
+                    expected_sram_writes.emplace_back((addr&~7u)+8,
+                        uint8_t((1u<<(size-first))-1));
+                addr+=size;
+            }
             auto tx=bursts_for(src,count),wt=bursts_for(dst,count);
             read_transactions.insert(read_transactions.end(),tx.begin(),tx.end());
             write_transactions.insert(write_transactions.end(),wt.begin(),wt.end());
@@ -148,14 +164,15 @@ int main(int argc, char** argv) {
         std::string name="dma_width_"+std::to_string(offset);
         result=run_npu_program_test<Vnpu_dma>(name.c_str(),ops,init,
             [&](Vnpu_dma& top) {
-                const auto& sram=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+                const SramByteView sram{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
                 bool ok=!wide.failed && (status(top)&4)==0 &&
                     wide.reads==reads && wide.writes==writes &&
                     wide.read_beats==read_beats && wide.write_beats==write_beats &&
                     wide.read_transactions==read_transactions && !wide.read_addr && wide.read_backpressure>0 &&
                     wide.write_transactions==write_transactions && !wide.write_addr && !wide.b_pending &&
                     wide.write_responses==write_transactions.size() && wide.write_backpressure>0 &&
-                    sram_reads==expected_sram_reads && sram_read_cycles.size()==expected_sram_reads.size();
+                    sram_reads==expected_sram_reads && sram_read_cycles.size()==expected_sram_reads.size() &&
+                    sram_writes==expected_sram_writes;
                 // A full-width beat must read its eight SRAM bytes on
                 // consecutive edges; each byte is requested exactly once.
                 size_t sample=0;
@@ -181,10 +198,13 @@ int main(int argc, char** argv) {
                     sram_reads.push_back(top.rootp->npu_top__DOT__dma_rd_addr);
                     sram_read_cycles.push_back(cycle);
                 }
+                if(top.rootp->npu_top__DOT__dma_wr_en)
+                    sram_writes.emplace_back(top.rootp->npu_top__DOT__dma_wr_addr,
+                                             top.rootp->npu_top__DOT__dma_wr_strb);
             });
         if(result) return result;
     }
-    std::cout<<"PASS: all DDR offsets, exact byte heads/tails and bounded aligned read/write bursts, SRAM guards, consecutive SRAM reads and boundary crossings\n";
+    std::cout<<"PASS: all DDR offsets, exact byte heads/tails and bounded aligned read/write bursts, exact masked SRAM word writes, SRAM guards, consecutive SRAM reads and boundary crossings\n";
 
     // Wide response faults: a failed read beat must write no bytes from
     // that beat; a write B error may already have committed its entire
@@ -203,7 +223,7 @@ int main(int argc, char** argv) {
         result=run_npu_program_test<Vnpu_dma>(writing?"dma_wide_write_fault":"dma_wide_read_fault",
             {writing?store(in,addr,count):load(addr,in,count),{OP_VEC_COPY,0,out,in,0,0,1},{OP_END}},init,
             [&](Vnpu_dma& top) {
-                const auto& sram=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+                const SramByteView sram{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
                 const std::vector<std::tuple<uint32_t,unsigned,unsigned>> expected_tx={{addr,16,8}};
                 bool ok=!fault.failed && (status(top)&4) && sram[out]==sentinel &&
                     sram[in-1]==sentinel && sram[in+count]==sentinel;
@@ -239,7 +259,7 @@ int main(int argc, char** argv) {
         result=run_npu_program_test<Vnpu_dma>(early?"dma_early_last":"dma_late_last",
             {load(addr,in,24),{OP_VEC_COPY,0,out,in,0,0,1},{OP_END}},init,
             [&](Vnpu_dma&top) {
-                const auto& sram=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+                const SramByteView sram{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
                 bool ok=!bad.failed && !bad.read_addr && (status(top)&4) && sram[out]==sentinel &&
                     sram[in-1]==sentinel && sram[in+24]==sentinel &&
                     bad.read_transactions==std::vector<std::tuple<uint32_t,unsigned,unsigned>>{{addr,3,8}} &&
@@ -260,7 +280,7 @@ int main(int argc, char** argv) {
         "dma_read_error", {load(external_in, in, 1), {OP_VEC_COPY, 0, out, in, 0, 0, 1}, {OP_END}},
         {{in, sentinel}, {out, 0x5A}},
         [&](Vnpu_dma& top) {
-            const auto& sram = top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+            const SramByteView sram{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
             bool ok = !read_fault.failed && read_fault.reads.size() == 1 &&
                       (status(top) & 4) && sram[in] == sentinel && sram[out] == 0x5A;
             if (!ok) std::cerr << "FAIL: read fault was not reported/aborted\n";
@@ -275,7 +295,7 @@ int main(int argc, char** argv) {
         "dma_write_error", {store(in, external_out, 2), {OP_VEC_COPY, 0, out, in, 0, 0, 1}, {OP_END}},
         {{in, 0x42}, {in + 1, 0x43}, {out, sentinel}},
         [&](Vnpu_dma& top) {
-            const auto& sram = top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+            const SramByteView sram{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
             bool ok = !write_fault.failed && write_fault.writes.size() == 1 &&
                       (status(top) & 4) && sram[out] == sentinel;
             if (!ok) std::cerr << "FAIL: write fault was not reported/aborted\n";
@@ -295,7 +315,7 @@ int main(int argc, char** argv) {
         "dma_instruction", {load(0x12350000,0xF610,16), {OP_END}, {OP_END}},
         {{in,0x42},{out,sentinel}},
         [&](Vnpu_dma& top){
-            const auto& sram=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+            const SramByteView sram{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
             bool ok=!program_load.failed&&program_load.reads.size()==16&&program_load.read_transactions==std::vector<std::tuple<uint32_t,unsigned,unsigned>>{{0x12350000,2,8}}&&sram[out]==0x42;
             if(ok)std::cout<<"PASS: DMA-written instruction fetched after engine completion\n";
             else std::cerr<<"FAIL: stale instruction fetched before preceding DMA completed\n";

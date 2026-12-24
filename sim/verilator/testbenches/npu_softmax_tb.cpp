@@ -53,7 +53,7 @@ int main(int argc,char** argv){
     program.push_back({OP_GEMM,0,o,p,v,2,1,3,0});
     program.push_back({OP_END});
     return run_npu_program_test<Vnpu_softmax>("softmax",program,initial,[&](Vnpu_softmax& top){
-        auto& mem=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+        const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
         unsigned errors=0;for(auto [a,v]:expected)if(mem[a]!=v){if(++errors<=8)std::cerr<<"FAIL: SRAM["<<std::hex<<a<<"] expected "<<unsigned(v)<<" got "<<unsigned(mem[a])<<'\n';}
         if(errors)std::cerr<<std::dec<<errors<<" softmax byte mismatches\n";
         else std::cout<<"PASS: causal/unmasked Q4 softmax, 16x16, extrema, in-place, guards, GEMM -> softmax -> GEMM\n";

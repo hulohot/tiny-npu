@@ -34,12 +34,12 @@ cd "$out"
 # zero-filled smoke images, never load or publish model/test weights.
 python3 - <<'PY'
 from pathlib import Path
-Path("sram0_init.hex").write_text("00\n" * 65536)
+Path("sram0_init.hex").write_text("0000000000000000\n" * 8192)
 Path("sram1_init.hex").write_text("00\n" * 8192)
 PY
 # Stop at coarse RTL cells and collected memories: no flatten/memory_map,
 # technology library, clock constraints, timing, area, or physical signoff.
-if ! "$YOSYS" -Q -T -p 'read_verilog npu.v; hierarchy -check -top npu_top; proc; opt; memory_dff; memory_collect; opt_clean; check -assert; stat; write_json npu.json' > yosys.log 2>&1; then
+if ! "$YOSYS" -Q -T -p 'read_verilog npu.v; hierarchy -check -top npu_top; proc; opt; memory_dff; memory_share; memory_collect; opt_clean; check -assert; stat; write_json npu.json' > yosys.log 2>&1; then
     tail -40 yosys.log >&2
     exit 1
 fi

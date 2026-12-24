@@ -310,10 +310,10 @@ target_compile_definitions(test_npu_packed PRIVATE PACKED_FIXTURE_DIR="${PACKED_
 # Generate SRAM init files
 # =============================================================================
 
-# Generate sram0_init.hex (64KB of zeros)
+# Generate sram0_init.hex (8192 packed 64-bit zero words)
 add_custom_command(
     OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/sram0_init.hex
-    COMMAND ${CMAKE_COMMAND} -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR} -DFILE_NAME=sram0_init.hex -DFILE_SIZE=65536 -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/generate_sram_init.cmake
+    COMMAND ${CMAKE_COMMAND} -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR} -DFILE_NAME=sram0_init.hex -DFILE_SIZE=8192 -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/generate_sram_init.cmake
     COMMENT "Generating SRAM0 initialization file"
 )
 

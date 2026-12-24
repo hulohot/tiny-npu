@@ -49,7 +49,7 @@ int main(int argc,char** argv) {
     program.push_back({OP_LAYERNORM,0,0x6000,0x1000,0x1600,1,65,0,0x1700});
     program.push_back({OP_END});
     return run_npu_program_test<Vnpu_layernorm>("layernorm",program,initial,[&](Vnpu_layernorm& top){
-        const auto& mem=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+        const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
         unsigned errors=0;
         for(auto [a,v]:expected)if(mem[a]!=v){
             if(++errors<=8) std::cerr<<"FAIL: SRAM["<<std::hex<<a<<"] expected "<<unsigned(v)<<" got "<<unsigned(mem[a])<<'\n';

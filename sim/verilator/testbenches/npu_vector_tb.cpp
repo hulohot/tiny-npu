@@ -60,7 +60,7 @@ int main(int argc, char** argv) {
     int legacy_status=run_npu_program_test<Vnpu_vector>(
         "vector", program, initial,
         [&](Vnpu_vector& top) {
-            const auto& mem = top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+            const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
             unsigned errors = 0;
             for (const auto& [addr, value] : expected) {
                 if (mem[addr] != value) {
@@ -114,7 +114,7 @@ int main(int argc, char** argv) {
     for(unsigned j=0;j<3;++j){initial.emplace_back(0x7b01+j,sentinel);expected.emplace_back(0x7b01+j,uint8_t(23+13*j));}
     return run_npu_program_test<Vnpu_vector>("copy2d",program,initial,
         [&](Vnpu_vector& top) {
-            const auto& mem=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+            const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
             bool ok=true;
             for(const auto& [addr,value]:expected)
                 if(mem[addr]!=value){std::cerr<<"COPY2D mismatch at "<<addr<<'\n';ok=false;}

@@ -164,9 +164,10 @@ module npu_top #(
     logic [15:0] dma_rd_addr;
     logic [DATA_WIDTH-1:0] dma_rd_data;
     logic dma_rd_en /* verilator public_flat_rd */;
-    logic [15:0] dma_wr_addr;
-    logic [DATA_WIDTH-1:0] dma_wr_data;
-    logic dma_wr_en;
+    logic [15:0] dma_wr_addr /* verilator public_flat_rd */;
+    logic [63:0] dma_wr_data;
+    logic [7:0] dma_wr_strb /* verilator public_flat_rd */;
+    logic dma_wr_en /* verilator public_flat_rd */;
     
     // Microcode
     logic [15:0] ucode_rd_addr;
@@ -347,6 +348,7 @@ module npu_top #(
         .dma_rd_en(dma_rd_en),
         .dma_wr_addr(dma_wr_addr),
         .dma_wr_data(dma_wr_data),
+        .dma_wr_strb(dma_wr_strb),
         .dma_wr_en(dma_wr_en),
         .ucode_rd_addr(ucode_rd_addr),
         .ucode_rd_data(ucode_rd_data),
@@ -428,6 +430,7 @@ module npu_top #(
         .m_axi_bready(m_axi_bready),
         .sram_addr_out(dma_rd_addr), // Shared rd/wr port
         .sram_wdata(dma_wr_data),
+        .sram_wstrb(dma_wr_strb),
         .sram_we(dma_wr_en),
         .sram_re(dma_rd_en),
         .sram_rdata(dma_rd_data)

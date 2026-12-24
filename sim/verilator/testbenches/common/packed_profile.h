@@ -82,7 +82,7 @@ struct PackedProfile {
                 case 0x01: ++expected[DMA_LOAD]; break;
                 case 0x02: ++expected[DMA_STORE]; break;
                 case 0x03: ++expected[GEMM]; break;
-                case 0x04: case 0x08: case 0x09: case 0x0a: ++expected[VECTOR]; break;
+                case 0x04: case 0x08: case 0x09: case 0x0a: case 0x0b: ++expected[VECTOR]; break;
                 case 0x05: ++expected[SOFTMAX]; break;
                 case 0x06: ++expected[LAYERNORM]; break;
                 case 0x07: ++expected[GELU]; break;

@@ -524,3 +524,33 @@ previous 513,180-cycle greedy result and all 50,257 raw logits
 bit-identical. The main bottlenecks for the larger checkpoint are GEMM
 and DDR load, not token-output transfer. Further context extension
 requires instruction-capacity work.
+
+## Batched attention-head gather/scatter (COPY2D)
+
+Opcode 0x0B copies a byte rectangle with independent source and
+destination row strides. In optional `strided_heads` compiler mode,
+four strided instructions replace four contiguous copies per token
+per head. A direct registered SRAM byte read/write takes two cycles
+per byte plus command completion; older vector commands are unchanged.
+No weights or tensor layout change.
+
+An audited synthetic 8-token, 64-hidden, FFN256, 16-head, 8-layer
+stack with 257 vocabulary rows now runs in 1,764,212 cycles, 1,180
+instructions, peak data address 36,129 bytes, and hardware token 23.
+The eight layer snapshots match the independent golden; original and
+sv2v-converted RTL profiles match. At 8 tokens the old compiler would
+emit 4,764 instructions (76,224 bytes, exceeding even all SRAM).
+With the full 50,257 vocabulary, the compiler now fits both:
+greedy 1,372 instructions / 21,952 bytes at 0xA800 with 512-row
+tiles; full-logit 1,566 instructions / 25,056 bytes at 0x9C00 with
+384-row tiles. Those longer full-vocabulary cases are compile-only
+until actual trained-model generation testing. As an additional
+actual trained-model check, the existing two-token audited program
+was lowered from its exact contiguous COPY pairs to COPY2D
+without changing DDR bytes or any golden tensor. All eight audited
+residuals and token 257 still match the previous run; 1,884 instructions
+become 1,372 and cycles fall from 9,900,972 to 9,874,860.
+
+Target-independent synthesis retains synchronous 64 KiB SRAM, no
+latches or blackboxes; 5,993 coarse cells versus 5,952 before this
+operation. These are not technology-mapped gate counts or frequency.

@@ -104,6 +104,7 @@ module npu_top #(
     
     logic [2:0] vec_op;
     logic [15:0] vec_count;
+    logic [15:0] vec_rows, vec_src_stride;
     logic [15:0] vec_imm;
     logic [15:0] vec_src_a, vec_src_b, vec_dst;
     
@@ -283,6 +284,7 @@ module npu_top #(
         .vec_busy(vec_busy),
         .vec_op(vec_op),
         .vec_count(vec_count),
+        .vec_rows(vec_rows), .vec_src_stride(vec_src_stride),
         .vec_imm(vec_imm),
         .vec_src_a(vec_src_a),
         .vec_src_b(vec_src_b),
@@ -436,6 +438,7 @@ module npu_top #(
         .start(vec_start), .busy(vec_busy), .done(vec_done),
         .operation(vec_op), .num_elements(vec_count),
         .immediate(vec_imm[DATA_WIDTH-1:0]),
+        .num_rows(vec_rows), .src_stride(vec_src_stride), .dst_stride(vec_imm),
         .src_a_addr(vec_src_a), .src_b_addr(vec_src_b), .dst_addr(vec_dst),
         .rd_addr(vec_rd_addr), .rd_data(vec_rd_data), .rd_en(vec_rd_en),
         .rd_addr_b(vec_rd_addr_b), .rd_data_b(vec_rd_data_b), .rd_en_b(vec_rd_en_b),

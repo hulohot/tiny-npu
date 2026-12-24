@@ -18,7 +18,7 @@ void run_array_index_checks() {
         top.clk=0; top.eval(); top.clk=1; top.eval();
     };
     auto reset=[&] {
-        top.rst_n=0; top.load_weights=0; top.start_compute=0;
+        top.rst_n=0; top.load_weights=0; top.load_columns=0; top.start_compute=0;
         top.clear_acc=0; top.activation_valid=0; top.weight_row=0;
         for(unsigned r=0;r<N;++r) {
             top.weight_in[r]=0; top.activation_in[r]=0; top.partial_sum_in[r]=0;
@@ -33,7 +33,8 @@ void run_array_index_checks() {
     auto set_row=[&](unsigned r) {
         top.weight_row=r; top.load_weights=1;
         for(unsigned c=0;c<N;++c) {
-            B[r][c]=byte(); top.weight_in[c]=uint8_t(B[r][c]);
+            int& v=top.load_columns?B[c][r]:B[r][c];
+            v=byte(); top.weight_in[c]=uint8_t(v);
         }
         tick(); top.load_weights=0;
     };
@@ -89,7 +90,10 @@ void run_array_index_checks() {
     };
 
     reset();
-    for(unsigned trial=0;trial<8;++trial) run(trial%2,trial%3==0,true);
+    for(unsigned trial=0;trial<8;++trial) {
+        top.load_columns=(trial>=4);
+        run(trial%2,trial%3==0,true);
+    }
     // Reuse the loaded weights and start again without implicit reset.
     run(true,false,false);
     // Reset during a computation, then prove all weights were cleared.
@@ -101,5 +105,5 @@ void run_array_index_checks() {
     for(unsigned r=0;r<N;++r)
         require(top.result_out[r]==0,"idle clear did not clear accumulators");
     top.final();
-    std::cout<<"PASS: "<<N<<"x"<<N<<" signed random array, partial sums, bubbles, overlapping load, reset and ordered output\n";
+    std::cout<<"PASS: "<<N<<"x"<<N<<" signed random row/column-loaded array, partial sums, bubbles, overlapping load, reset and ordered output\n";
 }

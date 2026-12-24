@@ -41,6 +41,7 @@ void test_systolic_16x16x16() {
     array->clk = 0;
     array->rst_n = 0;
     array->load_weights = 0;
+    array->load_columns = 0;
     array->start_compute = 0;
     array->clear_acc = 0;
     array->activation_valid = 0;
@@ -90,6 +91,7 @@ void test_systolic_16x16x16() {
     }
     
     array->load_weights = 0;
+    array->load_columns = 0;
     tick(array);
     
     // Clear accumulators
@@ -206,6 +208,7 @@ void test_systolic_small() {
     }
     
     // Load weights
+    array->load_columns = 0;
     array->load_weights = 1;
     for (int row = 0; row < 16; row++) {
         array->weight_row = row;
@@ -216,6 +219,7 @@ void test_systolic_small() {
         tick(array);
     }
     array->load_weights = 0;
+    array->load_columns = 0;
     tick(array);
     
     // Clear and start

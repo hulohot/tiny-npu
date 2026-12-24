@@ -39,6 +39,7 @@ module gemm_engine #(
     // SRAM interface (read)
     output logic [SRAM_ADDR_WIDTH-1:0] sram_rd_addr,
     input  logic [DATA_WIDTH-1:0]      sram_rd_data,
+    input  logic [63:0]                sram_rd_word,
     output logic                       sram_rd_en,
     
     // SRAM interface (write)
@@ -52,7 +53,7 @@ module gemm_engine #(
     output logic [DATA_WIDTH-1:0]      array_weight_in [0:ARRAY_SIZE-1]
 );
 
-    // Functional tiled GEMM: byte-wide SRAM reads fill zero-padded tiles,
+    // Functional tiled GEMM: word-wide SRAM reads fill zero-padded tiles,
     // the weight-stationary array consumes the skewed activation stream,
     // and 32-bit tile partials are accumulated before writing C.
     localparam int IDX_W = $clog2(ARRAY_SIZE);
@@ -90,30 +91,61 @@ module gemm_engine #(
     logic [ARRAY_SIZE*ACC_WIDTH-1:0] accum_column;
     logic signed [ACC_WIDTH-1:0] selected_accum;
 
-    logic [16:0] global_m, global_n, global_k_row, global_k_col;
-    logic valid_b, valid_a, last_a_col, last_a_row, last_c_col, last_c_row;
+    logic [16:0] global_m, global_n, global_k_col;
+    logic [16:0] b_outer,b_inner,b_outer_dim,b_inner_dim;
+    logic valid_b, valid_a, last_b_chunk, last_a_chunk, last_a_row, last_c_col, last_c_row;
+    logic [IDX_W:0] a_count,b_count;
+    logic [SRAM_ADDR_WIDTH-1:0] a_addr,b_addr;
     logic more_m_tiles, more_n_tiles, more_k_tiles;
     logic [SRAM_ADDR_WIDTH-1:0] a_offset, b_offset, c_offset;
     logic [31:0] store_bits;
 
     assign global_m = {1'b0,m_base} + 17'(row_idx);
     assign global_n = {1'b0,n_base} + 17'(col_idx);
-    assign global_k_row = {1'b0,k_base} + 17'(row_idx);
+    // Transposed B is physically [N,K]. Read its contiguous K rows and
+    // load them as columns of the logical array weight tile. This removes
+    // strided byte accesses without any software-side transpose.
+    assign b_outer = (transpose ? {1'b0,n_base} : {1'b0,k_base}) + 17'(row_idx);
+    assign b_inner = (transpose ? {1'b0,k_base} : {1'b0,n_base}) + 17'(col_idx);
+    assign b_outer_dim = transpose ? {1'b0,n_dim} : {1'b0,k_dim};
+    assign b_inner_dim = transpose ? {1'b0,k_dim} : {1'b0,n_dim};
     assign global_k_col = {1'b0,k_base} + 17'(col_idx);
-    assign valid_b = global_k_row < {1'b0,k_dim} && global_n < {1'b0,n_dim};
+    assign valid_b = b_outer < b_outer_dim && b_inner < b_inner_dim;
     assign valid_a = global_m < {1'b0,m_dim} && global_k_col < {1'b0,k_dim};
     assign more_m_tiles = {1'b0,m_base}+17'(ARRAY_SIZE) < {1'b0,m_dim};
     assign more_n_tiles = {1'b0,n_base}+17'(ARRAY_SIZE) < {1'b0,n_dim};
     assign more_k_tiles = {1'b0,k_base}+17'(ARRAY_SIZE) < {1'b0,k_dim};
-    assign last_a_col = col_idx == LAST || global_k_col+17'd1 >= {1'b0,k_dim};
+    // Only lanes in the current tile and logical row are consumed.
+    // A synchronous aligned word can contain other bytes; they are ignored.
+    function automatic logic [IDX_W:0] chunk_count(
+        input logic [2:0] lane,
+        input logic [16:0] index, limit,
+        input logic [IDX_W-1:0] tile_col
+    );
+        logic [16:0] count;
+        begin
+            count = 17'd8 - 17'(lane);
+            if (index >= limit) count = '0;
+            else if (count > limit-index) count=limit-index;
+            if (count > 17'(ARRAY_SIZE)-17'(tile_col))
+                count=17'(ARRAY_SIZE)-17'(tile_col);
+            chunk_count=(IDX_W+1)'(count);
+        end
+    endfunction
+    assign a_addr = a_base+a_offset;
+    assign b_addr = b_base+b_offset;
+    assign a_count = chunk_count(a_addr[2:0],global_k_col,{1'b0,k_dim},col_idx);
+    assign b_count = chunk_count(b_addr[2:0],b_inner,b_inner_dim,col_idx);
+    assign last_a_chunk = 17'(col_idx)+17'(a_count)>=17'(ARRAY_SIZE) ||
+                          global_k_col+17'(a_count)>={1'b0,k_dim};
+    assign last_b_chunk = 17'(col_idx)+17'(b_count)>=17'(ARRAY_SIZE) ||
+                          b_inner+17'(b_count)>=b_inner_dim;
     assign last_a_row = row_idx == LAST || global_m+17'd1 >= {1'b0,m_dim};
     assign last_c_col = col_idx == LAST || global_n+17'd1 >= {1'b0,n_dim};
     assign last_c_row = row_idx == LAST || global_m+17'd1 >= {1'b0,m_dim};
 
     assign a_offset = SRAM_ADDR_WIDTH'(32'(global_m)*32'(k_dim) + 32'(global_k_col));
-    assign b_offset = SRAM_ADDR_WIDTH'(transpose ?
-        32'(global_n)*32'(k_dim) + 32'(global_k_row) :
-        32'(global_k_row)*32'(n_dim) + 32'(global_n));
+    assign b_offset = SRAM_ADDR_WIDTH'(32'(b_outer)*32'(b_inner_dim) + 32'(b_inner));
     assign c_offset = SRAM_ADDR_WIDTH'((32'(global_m)*32'(n_dim) + 32'(global_n)) *
                       (quantize ? 32'd1 : 32'd4));
 
@@ -147,24 +179,21 @@ module gemm_engine #(
         case (state)
             B_REQ: begin
                 sram_rd_en = valid_b;
-                sram_rd_addr = b_base + SRAM_ADDR_WIDTH'(b_offset);
+                sram_rd_addr = b_addr;
             end
             B_CAPTURE: begin
-                // Capture the previous byte while issuing the next column.
-                // Transposed B advances by the stored row stride.
-                sram_rd_en = valid_b && !last_c_col;
-                sram_rd_addr = b_base + b_offset +
-                               (transpose ? SRAM_ADDR_WIDTH'(k_dim) : SRAM_ADDR_WIDTH'(1));
+                // Capture the previous word while issuing the next chunk.
+                sram_rd_en = valid_b && !last_b_chunk;
+                sram_rd_addr = b_addr + SRAM_ADDR_WIDTH'(b_count);
             end
             A_REQ: begin
                 sram_rd_en = valid_a;
-                sram_rd_addr = a_base + SRAM_ADDR_WIDTH'(a_offset);
+                sram_rd_addr = a_addr;
             end
             A_CAPTURE: begin
-                // Within a row, A is contiguous. At the end of a row
-                // return to A_REQ to prime the next row independently.
-                sram_rd_en = valid_a && !last_a_col;
-                sram_rd_addr = a_base + a_offset + SRAM_ADDR_WIDTH'(1);
+                // Request only the next chunk of the same logical row.
+                sram_rd_en = valid_a && !last_a_chunk;
+                sram_rd_addr = a_addr + SRAM_ADDR_WIDTH'(a_count);
             end
             PREV_REQ: begin
                 sram_rd_en = 1'b1;
@@ -211,8 +240,9 @@ module gemm_engine #(
                 a_row[r] <= '0;
             end else if (state == A_CAPTURE && row_idx == IDX_W'(r)) begin
                 for (int c=0;c<ARRAY_SIZE;c++) begin
-                    if (col_idx == IDX_W'(c))
-                        a_row[r][c*DATA_WIDTH +: DATA_WIDTH] <= valid_a ? sram_rd_data : '0;
+                    if (valid_a && c>=int'(col_idx) && c<int'(col_idx)+int'(a_count))
+                        a_row[r][c*DATA_WIDTH +: DATA_WIDTH] <=
+                            DATA_WIDTH'(sram_rd_word[8*3'(c-int'(col_idx)+int'(a_addr[2:0]))+:8]);
                 end
             end
         end
@@ -243,6 +273,7 @@ module gemm_engine #(
     systolic_array #(.DATA_WIDTH(DATA_WIDTH), .ACC_WIDTH(ACC_WIDTH),
                      .ARRAY_SIZE(ARRAY_SIZE)) array (
         .clk(clk), .rst_n(rst_n), .load_weights(array_load_weights),
+        .load_columns(transpose),
         .start_compute(array_start), .clear_acc(1'b0),
         .weight_in(array_weight_in), .weight_row(array_weight_row),
         .activation_in(array_act_in), .activation_valid(array_act_valid),
@@ -286,13 +317,17 @@ module gemm_engine #(
                 end
                 B_REQ: state <= B_CAPTURE;
                 B_CAPTURE: begin
-                    weight_row_buffer[col_idx] <= valid_b ? sram_rd_data : '0;
-                    if (last_c_col) state <= B_ROW;
-                    else col_idx <= col_idx + 1'b1;
+                    for (int c=0;c<ARRAY_SIZE;c++) begin
+                        if (valid_b && c>=int'(col_idx) && c<int'(col_idx)+int'(b_count))
+                            weight_row_buffer[c] <=
+                                DATA_WIDTH'(sram_rd_word[8*3'(c-int'(col_idx)+int'(b_addr[2:0]))+:8]);
+                    end
+                    if (last_b_chunk) state <= B_ROW;
+                    else col_idx <= col_idx + IDX_W'(b_count);
                 end
                 B_ROW: begin
                     // The array samples this row before the buffer clears.
-                    // Padded columns and subsequent padded K rows are zero.
+                    // Padded inner lanes and subsequent padded outer rows are zero.
                     for (int c=0; c<ARRAY_SIZE; c++) weight_row_buffer[c] <= '0;
                     col_idx <= '0;
                     if (row_idx == LAST) begin
@@ -301,12 +336,12 @@ module gemm_engine #(
                     end else begin
                         row_idx <= row_idx + 1'b1;
                         // No SRAM request/capture for out-of-range K rows.
-                        state <= global_k_row+17'd1 < {1'b0,k_dim} ? B_REQ : B_ROW;
+                        state <= b_outer+17'd1 < b_outer_dim ? B_REQ : B_ROW;
                     end
                 end
                 A_REQ: state <= A_CAPTURE;
                 A_CAPTURE: begin
-                    if (last_a_col) begin
+                    if (last_a_chunk) begin
                         col_idx <= '0;
                         if (last_a_row) begin
                             row_idx <= '0;
@@ -315,7 +350,7 @@ module gemm_engine #(
                             row_idx <= row_idx + 1'b1;
                             state <= A_REQ;
                         end
-                    end else col_idx <= col_idx + 1'b1;
+                    end else col_idx <= col_idx + IDX_W'(a_count);
                 end
                 ARRAY_START: if (!array_busy) begin
                     feed_cycle <= '0;

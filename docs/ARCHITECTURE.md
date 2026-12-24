@@ -250,7 +250,10 @@ output = clamp(round((accumulator * scale) >> shift), -128, 127)
 **Implemented numerical RTL subset:** signed INT8 row-major A[M,K] and
 B[K,N] (or stored as B[N,K] when TRANSPOSE_B is set), addressing SRAM0
 using the decoded src0/src1/dst. The controller loads one zero-padded
-16×16 weight and activation tile through synchronous byte reads, streams
+16×16 weight and activation tile through synchronous 64-bit word reads,
+consuming only the valid lanes within each logical row and tile. For
+transposed B, contiguous physical K rows are loaded as array weight
+columns, avoiding strided byte accesses and software-side transpose. It streams
 skewed activations into the existing functional weight-stationary array,
 captures each result column, and accumulates INT32 partials across K
 tiles. M and N are tiled too, including non-multiple edge dimensions.
@@ -265,15 +268,15 @@ previous dual-edge simulation workaround.
   to zero. M=0/N=0 writes nothing; K=0 produces zero or accumulated C.
 - All operands/results must be in valid nonwrapping SRAM0 ranges;
   destructive overlap of C with A/B is not supported.
-- This is a numerical baseline using the existing array interface,
-  not a physically optimized MAC-to-MAC systolic mesh or throughput claim.
-  Tile loads and output stores are byte-serial; synthesis and performance
-  optimization are future work.
+- This is a numerical baseline using the existing weight-stationary array,
+  not a physically optimized MAC-to-MAC systolic mesh. Tile loads consume
+  up to eight valid bytes per registered word; output stores and prior-C
+  accumulation reads remain byte-serial. Physical timing is unverified.
 
 The NPU_GEMM regression compares actual SRAM bytes to an independent
 golden matrix multiply, including signed extrema, 17×19×18 tiling,
-transposed weights, raw/requantized output, accumulation, zero dimensions
-and guard bytes.
+transposed weights, raw/requantized output, accumulation, zero dimensions,
+unaligned operands, exact word-chunk request order/count and guard bytes.
 
 ### 5.2 Softmax Engine
 
@@ -774,7 +777,7 @@ program capacity. Generation stops at EOS or the 16-token context
 limit. Host feedback, ties, signed values and invalid bases are covered
 by offline unit tests and relocated raw-image execution by Verilator.
 
-### Instruction fetch through the byte-wide SRAM
+### Instruction fetch through the SRAM byte interface
 
 The controller issues a 128-bit instruction request only when all
 engines are idle and the scoreboard (including the just-issued start
@@ -789,7 +792,7 @@ fetch, so a DMA-written future instruction is visible. END, length
 bounds, response faults and variable memory response timing have
 directed regressions.
 
-The shared byte SRAM implementation and explicit controller fetch
+The shared byte-addressed SRAM implementation and explicit controller fetch
 interface pass isolated Yosys front-end, process lowering and check
 with zero reported problems. Full top-level Yosys built-in SystemVerilog
 front-end stops at the existing unpacked constant GELU ROM syntax;

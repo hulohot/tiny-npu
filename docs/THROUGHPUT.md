@@ -622,3 +622,35 @@ Legacy byte reads and writes retain their synchronous latency, and
 the AXI read response validation/drain behavior is unchanged. Synthesis
 smoke retains the 64 KiB memory with two synchronous reads and one
 masked write port. This is not a physical SRAM macro mapping.
+
+## Trained cached decoding: word-wide GEMM operands
+
+The same context-9 and context-15 trained fixtures run without any
+program, DDR image, quantization or tensor-layout changes. Both A and
+B gather contiguous chunks of up to eight valid bytes from a synchronous
+SRAM word. For stored transposed B, load columns directly into the
+array's existing column banks. Partial M/N/K tiles and unaligned row
+starts retain exact signed numerical semantics.
+
+| Context | Metric | Original byte SRAM | Masked DMA writes | Word-wide GEMM |
+|---:|---|---:|---:|---:|
+| 9 | Total cycles | 9,866,152 | 7,137,068 | 3,772,988 |
+| 9 | GEMM cycles | 5,081,918 | 5,081,918 | 1,718,394 |
+| 15 | Total cycles | 9,908,916 | 7,174,976 | 3,806,260 |
+| 15 | GEMM cycles | 5,090,366 | 5,090,366 | 1,722,234 |
+
+The two changes together yield about 2.60x equal-clock trained decode
+throughput (61.6% fewer cycles for context 15). GEMM cycles decrease
+66.2%; A/B request and capture cycles decrease from 4,095,576 to
+727,444 for that context. Each launch retains the exact selected token,
+8 layer snapshots, 16 K/V tensors, guards and AXI payload counts.
+Small changes in DMA wait cycles arise from the changed timing of the
+same deterministic bus stall pattern.
+
+The target-independent synthesis smoke collects the same 64 KiB
+synchronous 2R/1W word memory and reports 7,299 reachable coarse cells
+versus 6,039 before the GEMM change (additional operand selection and
+array column-load logic). This is not a mapped area or clock rate.
+After the change, context-15 execution spends roughly half its cycles
+in DDR loads and 45% in GEMM. Further overlap, bandwidth and arithmetic
+utilization improvements should be evaluated against the same fixtures.

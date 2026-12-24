@@ -11,25 +11,25 @@ make benchmark-deterministic
 Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 
 - `test_mac_unit`: `1d5c5c4870c7acae25bc9a05c514895ae03193c695a27fb92d1c98482433f9aa`
-- `test_systolic_array`: `ebbea4f9b10b03354ac38ad673bab162d4a38dd4be12659e58b1bb5d33a9fe87`
-- `test_systolic_small_param`: `1233b404d51bf57cf4c93b3f53777c8182838bb2f23bd04fffc61a743fa98586`
+- `test_systolic_array`: `26de8d5c4107e164b232031c46a8d89e8b66d69eb7a9157008080521b95e4ce4`
+- `test_systolic_small_param`: `ab4eb16ee3691e9e12fa6e8d2c860ebdaa206101ab652013d950391f69f0b830`
 - `test_npu_smoke`: `24df99b0b4144a22819a8878de9e2fa553c114387122b152129c2fdcb6767b6a`
 - `test_integration`: `aa0ae7d64c858a8149b00fbc738a6fc40a22424d7488fa92e17df47f7ea628c8`
 - `test_gpt2_block`: `dea8e5f8c9f47f7764ffe1baba3226e5510b31de7ae497b1f49e274f74ef0d4b`
 - `test_microcode_controller`: `bd127a9375827f477be43c08a787c8963b4acb8697172c6d3708f687877d10fe`
 - `test_npu_vector`: `9cdd52af658922ad6500ccd2ab2986ffdc694a955a01c18983b040af1131d508`
 - `test_npu_dma`: `7244b700e6afa849d2da530852b35e7d061031b6944cc6e5cf18b35778d8caf9`
-- `test_npu_gemm`: `29f1aab32e0d33638e803b8c95b498177df0495ffc44bed6fcdea5cd34028e56`
+- `test_npu_gemm`: `b8f82e554e928636a57fcc4fc063142e6720884afef506f1c69174fb0469d222`
 
-- `test_npu_gelu`: `0e4a7e1ea06aa7f5ba884e0fa1700e3a640c6eae8c1c4cf825c197bfba4d7bad`
+- `test_npu_gelu`: `22fdf61df74ee0fed1a1b1e184fcf42aa79ac2992e3e92c304e55f6ec1f615dc`
 
 - `test_npu_layernorm`: `b027c44856da5fae821cfea4b36a64fbb7a26ae5f8e723869cbdecf487329839`
 
-- `test_npu_softmax`: `296d12d677fb7a7659696be22a65802be3058361827e91bc510e6e812265552a`
+- `test_npu_softmax`: `2c9f6de06ff61f325580c419b3b629cbf0341b54ce048286c1a59b13d430ea61`
 
-- `test_npu_transformer`: `cdd16ea6d4d2d9360bb4b6ad73ccda6688f95ec3d2bcfc1136c973cf5fc6c9c0`
+- `test_npu_transformer`: `3a604e1c4d1e501027ebf282b9f480f3bb49fe83f058e3be5c57155d6498eee2`
 
-- `test_npu_packed`: `81567531a49fb3973933a9bb51a1ae32ad6c291c77f8dfb569d3cf0e9bea879d`
+- `test_npu_packed`: `d98d7e2be8899a43b4e42af6be7997fe6d4c07474425f07b81b9b0eceda0d391`
 
 The instruction fetch now serializes sixteen synchronous SRAM bytes and waits for engine completion before each fetch. Cycle counts in top-level test output change intentionally; the controller and DMA tests also add response-delay, launch-window, and DMA-written instruction regressions. Numerical golden checks are unchanged and all deterministic hashes are stable across repeated runs. Isolated SRAM and controller Yosys checks pass, not full-chip mapped synthesis.
 
@@ -64,5 +64,7 @@ Compact workspace adds two packed fixtures (8-layer 16-head audited greedy and s
 COPY2D adds a direct strided-copy regression and two batched-head packed fixtures. All 18 prior packed fixture output bytes are bit-identical; only vector and packed test hashes change.
 
 Masked 64-bit SRAM writes accelerate DDR loads; DMA, transformer and packed profile hashes change intentionally while the other hashes and independent numerical checks remain unchanged.
+
+Word-wide GEMM operand reads and direct array column loading accelerate both conventional and transposed matrices. Array tests cover both load orientations and the GEMM test checks exact chunk addresses and independently unaligned operands. Changed cycle/profile and expanded test output hashes are intentional; numerical goldens remain bit-exact.
 
 If outputs change, update this file in the same PR and explain why.

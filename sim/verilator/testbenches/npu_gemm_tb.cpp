@@ -29,13 +29,15 @@ int main(int argc, char** argv) {
         // 3 M tiles, 3 K tiles, 2 N tiles and full-range signed input.
         {33,35,17,0x8000,0x9000,0xA000,true,false,true,1,0},
         {4,0,5,0xB000,0xB100,0xB200,false,false,true,1,0},
-        {3,0,7,0xB300,0xB400,0xB500,true,true,true,11,3}
+        {3,0,7,0xB300,0xB400,0xB500,true,true,true,11,3},
+        {3,17,9,0xC003,0xC105,0xC300,true,false,false,1,0},
+        {3,17,9,0xD007,0xD102,0xD300,false,true,false,3,4}
     };
     constexpr uint8_t sentinel = 0xA5;
     std::vector<std::pair<uint16_t,uint8_t>> initial, expected;
     std::vector<Instruction> program;
-    // Each real B byte is loaded once per M tile, each real A byte
-    // once per N tile. Neither request nor capture should walk padding.
+    // Each logical operand region is loaded once per corresponding tile.
+    // Requests consume only valid lanes of their aligned words.
     uint64_t expected_a_reads=0, expected_b_reads=0;
     uint64_t a_captures=0, b_captures=0;
     // Independent expected transaction streams in tile order, with
@@ -51,17 +53,30 @@ int main(int argc, char** argv) {
     };
     for (size_t ci=0; ci<cases.size(); ++ci) {
         const auto& t=cases[ci];
-        expected_a_reads+=uint64_t((unsigned(t.n)+15)/16)*t.m*t.k;
-        expected_b_reads+=uint64_t((unsigned(t.m)+15)/16)*t.k*t.n;
+        // Logical rows are gathered in maximal chunks that never cross
+        // either a word or a tile boundary. Check the first consumed byte
+        // address of each requested word, in order, and every result byte.
+        auto chunks=[&](unsigned addr,unsigned count,bool a) {
+            bool first=true;
+            while(count) {
+                unsigned n=std::min(count,8-(addr&7));
+                read_expected.push_back({uint16_t(addr),a,first});
+                if(a)++expected_a_reads;else++expected_b_reads;
+                first=false;addr+=n;count-=n;
+            }
+        };
         for(unsigned mb=0;mb<t.m;mb+=16)
             for(unsigned nb=0;nb<t.n;nb+=16)
                 for(unsigned kb=0;kb<t.k;kb+=16) {
-                    for(unsigned k=kb;k<std::min<unsigned>(kb+16,t.k);++k)
+                    if(t.transpose) {
                         for(unsigned j=nb;j<std::min<unsigned>(nb+16,t.n);++j)
-                            read_expected.push_back({uint16_t(t.b+(t.transpose?j*t.k+k:k*t.n+j)),false,j==nb});
-                    for(unsigned i=mb;i<std::min<unsigned>(mb+16,t.m);++i)
+                            chunks(t.b+j*t.k+kb,std::min<unsigned>(16,t.k-kb),false);
+                    } else {
                         for(unsigned k=kb;k<std::min<unsigned>(kb+16,t.k);++k)
-                            read_expected.push_back({uint16_t(t.a+i*t.k+k),true,k==kb});
+                            chunks(t.b+k*t.n+nb,std::min<unsigned>(16,t.n-nb),false);
+                    }
+                    for(unsigned i=mb;i<std::min<unsigned>(mb+16,t.m);++i)
+                        chunks(t.a+i*t.k+kb,std::min<unsigned>(16,t.k-kb),true);
                 }
         std::vector<int> a(t.m*t.k), b(t.k*t.n);
         for (unsigned i=0; i<a.size(); ++i) {
@@ -142,7 +157,7 @@ int main(int argc, char** argv) {
         std::cerr<<"FAIL: GEMM operand read address, count, order or within-row timing mismatch\n";
         return 1;
     }
-    std::cout<<"PASS: "<<a_captures<<" A and "<<b_captures<<" B real operand bytes, exact addresses and consecutive within-row reads\n";
+    std::cout<<"PASS: "<<a_captures<<" A and "<<b_captures<<" B operand word chunks, exact addresses and consecutive within-row reads\n";
     // Two separate reductions in one program: the second must reset the
     // earlier positive maximum, and compare signed negative scores.
     // First tile's dst is intentionally untouched until SELECT_LAST.

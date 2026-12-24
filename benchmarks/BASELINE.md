@@ -19,17 +19,17 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 - `test_microcode_controller`: `bd127a9375827f477be43c08a787c8963b4acb8697172c6d3708f687877d10fe`
 - `test_npu_vector`: `04b38d676ab830dbf6de86772cd61f358dd7b72eb8424b911c6a7b534fce5243`
 - `test_npu_dma`: `5e9f4a68ffa0dc6e185b66082926c227504b0ab6bca2a309ccece4bd63420b8a`
-- `test_npu_gemm`: `4199b17c7e3ac53ab04b0a410ba3dee3d03312acb60d2f48b32abf840ff2a618`
+- `test_npu_gemm`: `39fc8c5d3fcccf2d78988a03f485ff9315f6809265233236007c19002338149d`
 
-- `test_npu_gelu`: `1cb1bd34c0cc8047714892cab3d0becbe40c84f0326653503b86401c8667479f`
+- `test_npu_gelu`: `0e4a7e1ea06aa7f5ba884e0fa1700e3a640c6eae8c1c4cf825c197bfba4d7bad`
 
 - `test_npu_layernorm`: `b027c44856da5fae821cfea4b36a64fbb7a26ae5f8e723869cbdecf487329839`
 
-- `test_npu_softmax`: `3ae1cf188917e6659a4a01659807c50eea02954caf9d38597fb1c9d4979202c1`
+- `test_npu_softmax`: `296d12d677fb7a7659696be22a65802be3058361827e91bc510e6e812265552a`
 
-- `test_npu_transformer`: `a03207a3a32f1419daffe1d528e24217d9ab687eedc0dc2dc2cf10b7bd59decb`
+- `test_npu_transformer`: `3c822b3b770a82ca3fe879c23d634246f41894ece031257d69aa555136351082`
 
-- `test_npu_packed`: `4d24c8a53b700970eea27d4b66287a4a86ac6b28838bca1bba8828069831fc59`
+- `test_npu_packed`: `5c221b164ed414ac93186b171bf720d6e1fe993e26b4af29b358467ad665ab18`
 
 The instruction fetch now serializes sixteen synchronous SRAM bytes and waits for engine completion before each fetch. Cycle counts in top-level test output change intentionally; the controller and DMA tests also add response-delay, launch-window, and DMA-written instruction regressions. Numerical golden checks are unchanged and all deterministic hashes are stable across repeated runs. Isolated SRAM and controller Yosys checks pass, not full-chip mapped synthesis.
 
@@ -48,5 +48,7 @@ Partial-tile GEMM loading reduces cycle counts on irregular shapes. The GEMM tes
 DMA now transfers aligned 64-bit beats and exact byte heads/tails. DMA regressions add all DDR offsets, mixed lengths and wide response faults; cycle and profile hashes change intentionally, numerical results are unchanged.
 
 DMA store gathers bytes with consecutive synchronous SRAM reads. The regression independently observes the request addresses and checks one request per byte and adjacent read edges within each full beat. Output hashes change with the measured cycles, not numerical data.
+
+GEMM operand reads now pipeline within each tile row. Exact operand addresses, counts and consecutive read edges are independently checked; numeric goldens are unchanged, and hashes reflect intentional cycle/profile output changes.
 
 If outputs change, update this file in the same PR and explain why.

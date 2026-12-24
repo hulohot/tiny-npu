@@ -122,6 +122,26 @@ length is 16. Reference output is used only for checking, not selection.
 Model and derived weight images stay local. For historical reproduction,
 check out the associated milestone and use its original flags.
 
+## Hardware-oriented arithmetic refinements
+
+LayerNorm and softmax emit signed/unsigned 8-bit values, so they do not
+need general full-width integer division. The bounded divider detects
+saturation, evaluates only seven restoring quotient bits, and rounds
+exactly to nearest-even. LayerNorm's sums, sum-of-squares, centered
+activation and affine numerator are sized for the supported INT8 input
+range and hidden width. This is an area-oriented RTL change with no extra
+engine states; physical resource, frequency and area claims require mapping.
+
+Verification: 212,534 directed/random quotient checks, all 23 RTL regression
+tests, all 16 deterministic benchmark binaries matching on three runs, and
+the FSM coverage check passed. Two actual trained TinyStories cached decode
+fixtures (9- and 15-position contexts, the older identical 512-row serialized
+programs compared on both the #80 baseline and revised RTL) returned
+identical token IDs, all layer/cache snapshots, DMA profiles and cycle
+counts: 3,216,168 and 3,248,660 cycles, respectively. These are deliberate
+apples-to-apples numerical equivalence checks, distinct from the optimized
+prefetch throughput benchmark above. No claim of a new cycle speedup.
+
 ## Remaining work
 
 - Physical SRAM macro/FPGA BRAM mapping, target clock constraints, place

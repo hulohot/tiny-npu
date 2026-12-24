@@ -40,6 +40,7 @@ Validated by CI/tests in `sim/verilator`:
   - `test_npu_dma` (AXI load → vector COPY → AXI store, backpressure and response errors)
   - `test_npu_gemm` (signed tiled matrix multiplication through real SRAM and array RTL)
   - `test_npu_gelu` (fixed-point GELU through SRAM, including GEMM → GELU → DMA store)
+  - `test_bounded_round_div` (exact ties-to-even saturated quotient, directed and randomized checks)
   - `test_npu_layernorm` (multi-row signed Q4 affine LayerNorm through SRAM0)
   - `test_npu_softmax` (causal/unmasked fixed-point softmax and GEMM → softmax → GEMM)
   - `test_npu_transformer` (complete synthetic single-head causal pre-norm block with DMA and independent numerical checks)

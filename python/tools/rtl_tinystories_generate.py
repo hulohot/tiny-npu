@@ -47,7 +47,7 @@ def run_verified_step(simulator, directory, report):
     print(f"RTL token {actual}, FP64 {diagnostic['fp64_argmax']}, cycles {diagnostic['cycles']}",flush=True)
     return raw,diagnostic
 
-def generate(checkpoint_dir, simulator, outdir, prompt, steps, token_ids=None, kv_cache=False,prefetch_vocab=False):
+def generate(checkpoint_dir, simulator, outdir, prompt, steps, token_ids=None, kv_cache=False,prefetch_vocab=False,align_ddr=None):
     from tokenizers import Tokenizer
     checkpoint_dir=Path(checkpoint_dir).resolve(strict=True)
     simulator=Path(simulator).resolve(strict=True)
@@ -63,7 +63,7 @@ def generate(checkpoint_dir, simulator, outdir, prompt, steps, token_ids=None, k
     def execute(prefix,i):
         nonlocal cache
         directory=outdir/f"step_{i:03d}"
-        spec,report=make_packed_spec(model,list(prefix),greedy=True,strided_heads=True,cached_context=kv_cache,prefetch_vocab=prefetch_vocab)
+        spec,report=make_packed_spec(model,list(prefix),greedy=True,strided_heads=True,cached_context=kv_cache,prefetch_vocab=prefetch_vocab,align_ddr=align_ddr)
         if kv_cache:
             if not prefetch_vocab:spec["ucode_base"]=0xa000
             layout=prepare_cached_fixture(directory,spec,cache,require_overlap=prefetch_vocab)
@@ -86,6 +86,7 @@ def generate(checkpoint_dir, simulator, outdir, prompt, steps, token_ids=None, k
     result=greedy_loop(ids,steps,V,50256,execute,context_limit=limit,hardware=True)
     result["kv_cache"]=kv_cache
     result["prefetch_vocab"]=prefetch_vocab
+    result["align_ddr"]=prefetch_vocab if align_ddr is None else align_ddr
     result["decoded_text"]=tokenizer.decode(result["tokens"])
     (outdir/"generation.json").write_text(json.dumps(result,indent=2)+"\n")
     print("Generated:",repr(result["decoded_text"]),"IDs:",result["generated_tokens"],"stop:",result["stop_reason"],flush=True)
@@ -101,8 +102,10 @@ def main():
     p.add_argument("--steps",type=int,default=3)
     p.add_argument("--kv-cache",action="store_true",help="Reuse verified RTL K/V bytes across launches")
     p.add_argument("--prefetch-vocab",action="store_true",help="Overlap greedy vocabulary GEMM with next DDR load")
+    p.add_argument("--align-ddr",action=argparse.BooleanOptionalAction,default=None,
+                   help="Match SRAM/DDR load lanes (default enabled with prefetch)")
     a=p.parse_args()
-    generate(a.checkpoint_dir,a.simulator,a.outdir,a.prompt,a.steps,a.tokens,a.kv_cache,a.prefetch_vocab)
+    generate(a.checkpoint_dir,a.simulator,a.outdir,a.prompt,a.steps,a.tokens,a.kv_cache,a.prefetch_vocab,a.align_ddr)
 
 if __name__=="__main__":
     main()

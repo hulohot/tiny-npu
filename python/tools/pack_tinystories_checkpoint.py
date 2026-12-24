@@ -100,7 +100,7 @@ def fp_reference(embedded,blocks,heads,wte,g,b):
         states.append(x.copy())
     return states,(ln(x[-1:],g,b)@wte.T).ravel()
 
-def make_packed_spec(model,tokens,greedy=True,strided_heads=True,cached_context=False,prefetch_vocab=False):
+def make_packed_spec(model,tokens,greedy=True,strided_heads=True,cached_context=False,prefetch_vocab=False,align_ddr=None):
     if prefetch_vocab and (not greedy or not strided_heads):
         raise ValueError("Vocabulary prefetch requires greedy selection and strided heads")
     if cached_context and not strided_heads:
@@ -137,6 +137,9 @@ def make_packed_spec(model,tokens,greedy=True,strided_heads=True,cached_context=
     if prefetch_vocab:
         spec["ucode_base"]=0x9800
         spec["lm_head"].update(tile_rows=256,prefetch=True)
+    if align_ddr is None:align_ddr=prefetch_vocab
+    if type(align_ddr) is not bool:raise ValueError("align_ddr must be boolean")
+    if align_ddr:spec["align_ddr"]=True
     states,fp=fp_reference(embedded,blocks,H,wte,g,b)
     golden,raw=reference(spec)
     quant=raw.astype(np.float64)*math.ldexp(pair[0],-pair[1])/16
@@ -168,15 +171,19 @@ def main():
     p.add_argument("--prompt",default="Once upon")
     p.add_argument("--full-logits",action="store_true")
     p.add_argument("--legacy-head-copies",action="store_true",help="Use the original 1D copies (maximum two tokens)")
+    p.add_argument("--prefetch-vocab",action="store_true",help="Use double-buffered greedy vocabulary tiles")
+    p.add_argument("--align-ddr",action=argparse.BooleanOptionalAction,default=None,
+                   help="Match SRAM/DDR load lanes (default enabled with prefetch)")
     args=p.parse_args()
     from tokenizers import Tokenizer
     tokenizer=Tokenizer.from_file(str(checked_file(args.checkpoint_dir,"tokenizer.json")))
     tokens=args.tokens if args.tokens is not None else tokenizer.encode(args.prompt).ids
-    spec,report=make_packed_spec(load_model(args.checkpoint_dir),tokens,not args.full_logits,not args.legacy_head_copies)
+    spec,report=make_packed_spec(load_model(args.checkpoint_dir),tokens,not args.full_logits,not args.legacy_head_copies,
+                                 prefetch_vocab=args.prefetch_vocab,align_ddr=args.align_ddr)
     report["decoded_prompt"]=tokenizer.decode(tokens)
     report["quantized_token_text"]=tokenizer.decode([report["quantized_reference_argmax"]])
     report["fp64_token_text"]=tokenizer.decode([report["fp64_argmax"]])
-    generate(args.outdir,spec)
+    generate(args.outdir,spec,require_overlap=args.prefetch_vocab)
     (args.outdir/"checkpoint_report.json").write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps(report,indent=2))
 

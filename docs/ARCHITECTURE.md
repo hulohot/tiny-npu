@@ -419,7 +419,11 @@ its buffered beat, address, and mask until the write is accepted.
 The program stops issuing on DMA fault and drains both outstanding
 engines before done. Already-launched GEMM work may complete; no rollback.
 The compiler uses two disjoint vocabulary slots and only sets the paired
-flags for valid greedy tile pairs. There is no general out-of-order
+flags for valid greedy tile pairs. Optional `align_ddr` packing pads before
+each load payload so the source and destination share the same low three
+address bits; padding is never read. Vocabulary tiles are independently
+aligned even when their lengths are irregular, with addresses recorded in
+the manifest. Tensor codes, dimensions and arithmetic are unchanged. There is no general out-of-order
 scheduler or arbitrary multi-engine overlap.
 
 ### 5.6 DMA Engine
@@ -432,9 +436,17 @@ its W beats in order, and waits for B after WLAST.
 Aligned interior spans of at least eight bytes use a full 64-bit beat
 (`AxSIZE=3`, all eight write strobes); unaligned heads and short tails use
 exact narrow byte beats (`AxSIZE=0`, lane address[2:0], one strobe). A 64-bit
-beat buffer commits an aligned SRAM word in one cycle, or splits an
-unaligned SRAM beat across two byte-masked words. Narrow beats update one
-lane only. SRAM0 retains 64 KiB in 8,192 × 64-bit words, two synchronous
+elastic single-beat buffer commits an aligned SRAM word in one cycle,
+or splits an unaligned SRAM beat across two byte-masked words. Narrow
+beats update one lane only. RREADY is asserted when the buffer is empty
+or its previous beat's final SRAM write commits on that edge; address
+counters advance on accepted valid R beats. The next AR may launch
+after the prior RLAST handshake while its last SRAM write is pending.
+The DMA finishes only after the final buffered word commits.
+An ideal continuous R source and uncontended aligned SRAM can accept
+one 64-bit beat on every data edge within a burst. Independently
+unaligned SRAM addresses require two commits; GEMM write conflicts
+hold data, mask and address until grant. SRAM0 retains 64 KiB in 8,192 × 64-bit words, two synchronous
 read ports and one byte-enabled write port. The byte address space and
 legacy engine read latency are unchanged. Simulation initialization uses
 8,192 little-endian 64-bit hex words (low byte at the lowest address);
@@ -455,7 +467,9 @@ memory traffic. Valid address ranges must
 not wrap or overwrite live microcode. A non-OKAY AXI response or unexpected
 RLAST aborts the command and program. The DMA discards the invalid read beat
 and drains any remaining response through observed RLAST before signaling
-completion; previously successful beats remain committed. The slave must
+completion. RREADY guarantees the immediately preceding accepted beat
+has committed by the invalid handshake, including a split second word;
+previously successful beats remain committed. The slave must
 eventually provide RLAST (no protocol timeout is implemented). The control
 STATUS register (0x04) exposes sticky DMA fault at bit 2, done at bit 1,
 busy at bit 0. Starting a new program clears fault. Bytes already committed

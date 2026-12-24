@@ -302,3 +302,18 @@ if __name__=="__main__":
     # that tile without consuming it in GEMM cannot pass token checking.
     overlap["lm_head"]["weights"][110*64:111*64]=[5]*64
     generate(args.out/"prefetch_tail",overlap,require_overlap=True)
+
+    aligned=make_spec(3,8,13,2,2)
+    aligned.update(reuse_workspace=True,compact_workspace=True,audit_layers=True,
+                   strided_heads=True,align_ddr=True,ucode_base=0xe000)
+    aligned["lm_head"]={"vocab":47,"tile_rows":15,"weights":pattern(47*8,5),
+                        "weight_scale":[7,10],"gamma":[16]*8,"beta":[0]*8}
+    generate(args.out/"aligned_logits",aligned)
+    # An odd hidden width and tile size requires independent per-tile padding.
+    odd=make_spec(2,3,7,2,3)
+    odd.update(reuse_workspace=True,compact_workspace=True,audit_layers=True,
+               strided_heads=True,align_ddr=True,ucode_base=0xe000)
+    odd["lm_head"]={"vocab":13,"tile_rows":5,"weights":pattern(13*3,7),
+                    "weight_scale":[7,10],"gamma":[16]*3,"beta":[0]*3,"greedy":True,"prefetch":True}
+    # Tiny GEMM may finish before fetch; exact outputs matter, not a minimum overlap.
+    generate(args.out/"aligned_odd",odd)

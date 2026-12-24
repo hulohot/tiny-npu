@@ -164,9 +164,20 @@ independent fixed-point reference. The report additionally compares with
 a floating-point NumPy model; matching argmax is not FP32 equivalence.
 `--tokens 7454 2402` gives the same two-token prompt; `--full-logits`
 packs raw vocabulary scores instead. For this larger model, the
-instruction image currently limits the packer to one or two prompt tokens.
-This is a first-next-token experiment, not a longer autoregressive decode
-or a demonstration of production language quality.
+strided-head copy instruction allows up to eight prompt tokens.
+The older 1D copies remain available with `--legacy-head-copies` (two
+tokens maximum). To generate several tokens with the trained model's
+actual on-chip choices, use the host autoregressive driver:
+
+```bash
+python -m python.tools.rtl_tinystories_generate tinystories-local sim/verilator/build/test_npu_packed story-generation --prompt "Once upon" --steps 3
+```
+
+Each step compiles and reruns the complete prefix, verifies all eight
+layer snapshots, and feeds back the actual four-byte RTL token. It
+stops at EOS, eight total context tokens, or the requested count.
+This is host-orchestrated generation, not a KV cache or a demonstration
+of production language quality.
 
 ## What is roadmap (not yet production-complete)
 

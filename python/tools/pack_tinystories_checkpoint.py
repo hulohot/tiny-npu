@@ -100,7 +100,9 @@ def fp_reference(embedded,blocks,heads,wte,g,b):
         states.append(x.copy())
     return states,(ln(x[-1:],g,b)@wte.T).ravel()
 
-def make_packed_spec(model,tokens,greedy=True,strided_heads=True,cached_context=False):
+def make_packed_spec(model,tokens,greedy=True,strided_heads=True,cached_context=False,prefetch_vocab=False):
+    if prefetch_vocab and (not greedy or not strided_heads):
+        raise ValueError("Vocabulary prefetch requires greedy selection and strided heads")
     if cached_context and not strided_heads:
         raise ValueError("Cached context requires strided head copies")
     limit=(CACHE_CONTEXT_LIMIT if cached_context else CONTEXT_LIMIT) if strided_heads else 2
@@ -132,6 +134,9 @@ def make_packed_spec(model,tokens,greedy=True,strided_heads=True,cached_context=
               lm_head=dict(vocab=V,tile_rows=512 if greedy else 384,
                            weights=qhead.astype(int).ravel().tolist(),weight_scale=pair,
                            greedy=greedy,gamma=q4(g,"final.gamma"),beta=q4(b,"final.beta")))
+    if prefetch_vocab:
+        spec["ucode_base"]=0x9800
+        spec["lm_head"].update(tile_rows=256,prefetch=True)
     states,fp=fp_reference(embedded,blocks,H,wte,g,b)
     golden,raw=reference(spec)
     quant=raw.astype(np.float64)*math.ldexp(pair[0],-pair[1])/16

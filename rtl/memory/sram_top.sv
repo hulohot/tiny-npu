@@ -67,10 +67,10 @@ module sram_word_bank #(
     input logic [7:0] wstrb_a,
     input logic re_a, re_b,
     output logic [7:0] rdata_a, rdata_b,
-    output logic [63:0] word_a
+    output logic [63:0] word_b
 );
     logic [63:0] mem [0:8191] /* verilator public_flat_rd */;
-    logic [63:0] word_b;
+    logic [63:0] word_a;
     logic [2:0] lane_a, lane_b;
     initial if (INIT_FILE != "") $readmemh(INIT_FILE, mem);
 
@@ -167,8 +167,10 @@ module sram_top #(
 
     // Priority arbiter
     // SRAM0 (64KB) - Main workspace
-    // Port A: Writes (DMA > GEMM > Softmax > LN > GELU > Vec) + Reads (DMA > GEMM > ...)
-    // Port B: instruction fetch or LayerNorm/vector second operand.
+    // Port A: GEMM writes have priority over DMA LOAD commits (DMA
+    // holds its beat until granted by the top). Other engines stay serial.
+    // Port B: GEMM reads have priority over instruction fetch; fetch
+    // waits before sampling a word. LN/vector second operands stay serial.
     
     // SRAM0 Port A signals
     logic [15:0] sram0_addr_a;
@@ -183,17 +185,18 @@ module sram_top #(
     assign sram0_wstrb = dma_wr_en ? dma_wr_strb :
                          (sram0_we_a ? (8'b1 << sram0_addr_a[2:0]) : 8'b0);
     
-    // Instruction requests are serialized by the controller until every
-    // compute engine is idle. Port B assembles one 128-bit instruction
-    // over sixteen synchronous byte reads; no hierarchical memory access.
+    // Port B assembles one instruction over sixteen synchronous byte
+    // reads. A GEMM request can delay a READ, never an accepted capture.
     typedef enum logic [1:0] {UC_IDLE, UC_READ, UC_CAPTURE} uc_state_t;
     uc_state_t uc_state;
     logic [15:0] uc_base;
     logic [3:0] uc_index;
     logic [15:0] uc_byte_addr;
     logic uc_byte_en;
+    logic uc_byte_grant;
     assign uc_byte_addr = uc_base + 16'(uc_index);
     assign uc_byte_en = (uc_state == UC_READ);
+    assign uc_byte_grant = uc_byte_en && !gemm_rd_en;
 
     // Logic for SRAM0 Muxing
     always_comb begin
@@ -202,7 +205,7 @@ module sram_top #(
         sram0_we_a = 0;
         sram0_re_a = 0;
         
-        // Priority: DMA > GEMM > Engines
+        // DMA write enable represents an accepted commit, not a held request.
         if (dma_wr_en) begin
             sram0_addr_a = dma_wr_addr;
             sram0_wdata_a = '0;
@@ -214,9 +217,6 @@ module sram_top #(
             sram0_addr_a = gemm_wr_addr;
             sram0_wdata_a = gemm_wr_data;
             sram0_we_a = 1;
-        end else if (gemm_rd_en) begin
-            sram0_addr_a = gemm_rd_addr;
-            sram0_re_a = 1;
         end else if (softmax_wr_en) begin
             sram0_addr_a = softmax_wr_addr;
             sram0_wdata_a = softmax_wr_data;
@@ -250,7 +250,7 @@ module sram_top #(
     
     // Read data distribution
     assign dma_rd_data = sram0_rdata_a; // Registered read data remains valid after request
-    assign gemm_rd_data = sram0_rdata_a; // SRAM read data is consumed one cycle later
+    assign gemm_rd_data = sram0_rdata_b; // SRAM read data is consumed one cycle later
 
     assign softmax_rd_data = sram0_rdata_a;
     assign layernorm_rd_data = sram0_rdata_a;
@@ -273,13 +273,14 @@ module sram_top #(
         .addr_a(sram0_addr_a),
         .wdata_a(sram0_word_wdata),
         .rdata_a(sram0_rdata_a),
-        .word_a(gemm_rd_word),
+        .word_b(gemm_rd_word),
         .wstrb_a(sram0_wstrb),
         .re_a(sram0_re_a),
         
-        .addr_b(uc_byte_en ? uc_byte_addr : (layernorm_rd_en_b ? layernorm_rd_addr_b : vec_rd_addr_b)),
+        .addr_b(gemm_rd_en ? gemm_rd_addr : (uc_byte_en ? uc_byte_addr :
+                (layernorm_rd_en_b ? layernorm_rd_addr_b : vec_rd_addr_b))),
         .rdata_b(sram0_rdata_b),
-        .re_b(uc_byte_en || layernorm_rd_en_b || vec_rd_en_b)
+        .re_b(gemm_rd_en || uc_byte_grant || layernorm_rd_en_b || vec_rd_en_b)
     );
     
     // The memory samples the address at the READ edge. Capture the
@@ -299,7 +300,7 @@ module sram_top #(
                     uc_index <= '0;
                     uc_state <= UC_READ;
                 end
-                UC_READ: uc_state <= UC_CAPTURE;
+                UC_READ: if (uc_byte_grant) uc_state <= UC_CAPTURE;
                 UC_CAPTURE: begin
                     ucode_rd_data[8*uc_index +: 8] <= 8'(sram0_rdata_b);
                     if (uc_index == 4'd15) begin

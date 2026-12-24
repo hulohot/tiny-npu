@@ -47,7 +47,7 @@ def run_verified_step(simulator, directory, report):
     print(f"RTL token {actual}, FP64 {diagnostic['fp64_argmax']}, cycles {diagnostic['cycles']}",flush=True)
     return raw,diagnostic
 
-def generate(checkpoint_dir, simulator, outdir, prompt, steps, token_ids=None, kv_cache=False):
+def generate(checkpoint_dir, simulator, outdir, prompt, steps, token_ids=None, kv_cache=False,prefetch_vocab=False):
     from tokenizers import Tokenizer
     checkpoint_dir=Path(checkpoint_dir).resolve(strict=True)
     simulator=Path(simulator).resolve(strict=True)
@@ -63,12 +63,12 @@ def generate(checkpoint_dir, simulator, outdir, prompt, steps, token_ids=None, k
     def execute(prefix,i):
         nonlocal cache
         directory=outdir/f"step_{i:03d}"
-        spec,report=make_packed_spec(model,list(prefix),greedy=True,strided_heads=True,cached_context=kv_cache)
+        spec,report=make_packed_spec(model,list(prefix),greedy=True,strided_heads=True,cached_context=kv_cache,prefetch_vocab=prefetch_vocab)
         if kv_cache:
-            spec["ucode_base"]=0xa000
-            layout=prepare_cached_fixture(directory,spec,cache)
+            if not prefetch_vocab:spec["ucode_base"]=0xa000
+            layout=prepare_cached_fixture(directory,spec,cache,require_overlap=prefetch_vocab)
         else:
-            write_fixture(directory,spec)
+            write_fixture(directory,spec,require_overlap=prefetch_vocab)
         (directory/"checkpoint_report.json").write_text(json.dumps(report,indent=2)+"\n")
         raw,diagnostic=run_verified_step(simulator,directory,report)
         if kv_cache:
@@ -77,9 +77,15 @@ def generate(checkpoint_dir, simulator, outdir, prompt, steps, token_ids=None, k
             cache=read_verified_cache(directory,layout)
             diagnostic.update(cache_tokens=layout["cache_tokens"],computed_tokens=layout["tokens"],
                               cache_bytes=sum(x["nbytes"] for x in layout["cache_outputs"]))
+        if prefetch_vocab:
+            overlap=re.search(r"PROFILE overlap gemm_dma=(\d+)",(directory/"rtl.log").read_text())
+            if not overlap or int(overlap.group(1))==0:
+                raise RuntimeError("Missing measured GEMM/DMA overlap")
+            diagnostic["gemm_dma_overlap_cycles"]=int(overlap.group(1))
         return raw,diagnostic
     result=greedy_loop(ids,steps,V,50256,execute,context_limit=limit,hardware=True)
     result["kv_cache"]=kv_cache
+    result["prefetch_vocab"]=prefetch_vocab
     result["decoded_text"]=tokenizer.decode(result["tokens"])
     (outdir/"generation.json").write_text(json.dumps(result,indent=2)+"\n")
     print("Generated:",repr(result["decoded_text"]),"IDs:",result["generated_tokens"],"stop:",result["stop_reason"],flush=True)
@@ -94,8 +100,9 @@ def main():
     p.add_argument("--tokens",type=int,nargs="+")
     p.add_argument("--steps",type=int,default=3)
     p.add_argument("--kv-cache",action="store_true",help="Reuse verified RTL K/V bytes across launches")
+    p.add_argument("--prefetch-vocab",action="store_true",help="Overlap greedy vocabulary GEMM with next DDR load")
     a=p.parse_args()
-    generate(a.checkpoint_dir,a.simulator,a.outdir,a.prompt,a.steps,a.tokens,a.kv_cache)
+    generate(a.checkpoint_dir,a.simulator,a.outdir,a.prompt,a.steps,a.tokens,a.kv_cache,a.prefetch_vocab)
 
 if __name__=="__main__":
     main()

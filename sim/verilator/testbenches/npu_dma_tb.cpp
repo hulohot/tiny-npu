@@ -33,6 +33,123 @@ static uint32_t status(Vnpu_dma& top) {
     return result;
 }
 
+// Independently verify numeric results and actual simultaneous engine
+// activity. Every accepted DMA write is considered, including a held
+// second masked word when GEMM is writing C.
+static int overlap_cases() {
+    constexpr unsigned M=5,K=32,N=37;
+    constexpr uint16_t a=0x103,b=0x400,c=0x1000,copy=0x3000;
+    constexpr uint32_t ext=0x12370000;
+    constexpr uint8_t sentinel=0xa5;
+    auto data=[](unsigned i,unsigned seed){return uint8_t(i*31+seed*17);};
+    for(unsigned mode=0;mode<7;++mode) {
+        // 0: disjoint; 1: ordinary LOAD; 2/3/4: overlaps A/B/C;
+        // 5: shares the final A word but not its bytes; 6: response error.
+        const bool fault=mode==6, expected_overlap=mode==0||fault;
+        const uint16_t dst=mode==2?a:mode==3?b:mode==4?c:mode==5?a+M*K:0x2003;
+        const unsigned bytes=(mode==0||mode==1||fault)?2048:64;
+        AxiMemory bus;
+        if(fault)bus.read_error_addr=ext+8;
+        std::map<uint16_t,uint8_t> init,golden;
+        for(unsigned i=0;i<bytes;++i)init[dst+i]=sentinel;
+        init[dst-1]=init[dst+bytes]=init[copy]=sentinel;
+        for(unsigned i=0;i<M*K;++i)init[a+i]=data(i,1);
+        for(unsigned i=0;i<N*K;++i)init[b+i]=data(i,2);
+        for(unsigned i=0;i<M*N*4;++i)init[c+i]=sentinel;
+        golden=init;
+        for(unsigned i=0;i<M;++i)for(unsigned j=0;j<N;++j) {
+            int32_t sum=0;
+            for(unsigned k=0;k<K;++k)
+                sum+=int8_t(init[a+i*K+k])*int8_t(init[b+j*K+k]);
+            for(unsigned lane=0;lane<4;++lane)
+                golden[c+4*(i*N+j)+lane]=uint8_t(uint32_t(sum)>>(8*lane));
+        }
+        unsigned committed=fault?8:bytes;
+        for(unsigned i=0;i<bytes;++i) {
+            bus.mem[ext+i]=data(i,3);
+            if(i<committed)golden[dst+i]=data(i,3);
+        }
+        if(!fault)golden[copy]=data(0,3);
+        std::vector<std::pair<uint16_t,uint8_t>> initial(init.begin(),init.end());
+        unsigned overlap=0,held=0,fetch_overlap=0;
+        uint16_t held_addr=0;uint8_t held_strb=0;bool pending=false,stable=true;
+        std::vector<Instruction> ops={
+            {OP_GEMM,0x41,c,a,b,M,N,K},
+            {OP_DMA_LOAD,uint8_t(mode==1?0:1),dst,uint16_t(ext),0,uint16_t(bytes),0,0,uint16_t(ext>>16)},
+            {OP_VEC_COPY,0,copy,dst,0,0,1},{OP_END}
+        };
+        // At completion all bytes including the original matrix must be
+        // correct, and the dependent COPY must not run after a fault.
+        int rc=run_npu_program_test<Vnpu_dma>(("overlap_"+std::to_string(mode)).c_str(),ops,initial,
+            [&](Vnpu_dma&top){
+                const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
+                bool ok=!bus.failed && bool(status(top)&4)==fault && bool(overlap)==expected_overlap &&
+                        fetch_overlap>0 && stable && !pending &&
+                        bus.reads.size()==(fault?128:bytes);
+                if(mode==0)ok &= held>0;
+                for(unsigned i=0;i<bus.reads.size();++i)ok &= bus.reads[i]==ext+i;
+                for(auto [addr,value]:golden)if(mem[addr]!=value){ok=false;break;}
+                if(!ok)std::cerr<<"FAIL: overlap mode "<<mode<<" busy cycles "<<overlap<<" held "<<held<<" fetch "<<fetch_overlap<<'\n';
+                return ok;
+            },30000,[&](Vnpu_dma&top,unsigned cycle){
+                bus.step(top,cycle);
+                auto& r=*top.rootp;
+                bool g=r.npu_top__DOT__gemm__DOT__state!=0;
+                bool d=r.npu_top__DOT__dma__DOT__state!=0;
+                overlap+=g&&d;
+                fetch_overlap+=g&&r.npu_top__DOT__sram__DOT__uc_state!=0;
+                if(pending)stable &= r.npu_top__DOT__dma_wr_request &&
+                    r.npu_top__DOT__dma_wr_addr==held_addr &&
+                    r.npu_top__DOT__dma_wr_strb==held_strb;
+                pending=r.npu_top__DOT__dma_wr_request&&!r.npu_top__DOT__dma_wr_en;
+                if(pending){++held;held_addr=r.npu_top__DOT__dma_wr_addr;held_strb=r.npu_top__DOT__dma_wr_strb;}
+            });
+        if(rc)return rc;
+    }
+    std::cout<<"PASS: disjoint GEMM/LOAD overlap, held writes, serial RAW/WAR/WAW/word hazards, fault drain and dependent COPY\n";
+    // A flagged GEMM targeting future microcode must not fetch it early.
+    // Its zero INT32 result leaves the next NOP encoding unchanged.
+    unsigned early=0;
+    int rc=run_npu_program_test<Vnpu_dma>("overlap_code_gemm",
+        {{OP_GEMM,0x41,0xf610,a,b,1,1,1},{OP_NOP},{OP_END}},
+        {{a,0},{b,1}},[&](Vnpu_dma&top){return !early && !(status(top)&4);},
+        2000,{}, {},0xf600,[&](Vnpu_dma&top){
+            const auto&r=*top.rootp;
+            early+=(r.npu_top__DOT__gemm__DOT__state!=0)&&r.npu_top__DOT__sram__DOT__uc_state!=0;
+        });
+    if(rc)return rc;
+    // A prefetch that changes future microcode must also remain serial.
+    AxiMemory code;
+    uint8_t raw[16];Instruction{OP_VEC_COPY,0,copy,a,0,0,1}.pack(raw);
+    for(unsigned i=0;i<16;++i)code.mem[ext+i]=raw[i];
+    unsigned concurrent=0;
+    rc=run_npu_program_test<Vnpu_dma>("overlap_code_dma",
+        {{OP_GEMM,0x41,c,a,b,1,1,1},{OP_DMA_LOAD,1,0xf620,uint16_t(ext),0,16,0,0,uint16_t(ext>>16)},{OP_NOP},{OP_END}},
+        {{a,42},{b,1},{copy,sentinel}},[&](Vnpu_dma&top){
+            const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
+            return !concurrent&&!code.failed&&mem[copy]==42&&!(status(top)&4);
+        },2000,[&](Vnpu_dma&top,unsigned cycle){
+            code.step(top,cycle);const auto&r=*top.rootp;
+            concurrent+=(r.npu_top__DOT__gemm__DOT__state!=0)&&(r.npu_top__DOT__dma__DOT__state!=0);
+        });
+    if(rc)return rc;
+    std::cout<<"PASS: code-writing GEMM and LOAD retain serialized self-modifying instruction semantics\n";
+    // END or length exhaustion may follow an opted-in GEMM directly;
+    // neither may complete before the outstanding result has committed.
+    for(bool explicit_end:{false,true}) {
+        std::vector<Instruction> ops={{OP_GEMM,0x41,c,a,b,1,1,1}};
+        if(explicit_end)ops.push_back({OP_END});
+        rc=run_npu_program_test<Vnpu_dma>(explicit_end?"overlap_end":"overlap_length",
+            ops,{{a,42},{b,2},{c,sentinel}},[&](Vnpu_dma&top){
+                const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
+                return mem[c]==84&&mem[c+1]==0&&mem[c+2]==0&&mem[c+3]==0&&!(status(top)&4);
+            },2000);
+        if(rc)return rc;
+    }
+    std::cout<<"PASS: flagged GEMM drains before END or length exhaustion\n";
+    return 0;
+}
+
 int main(int argc, char** argv) {
     Verilated::commandArgs(argc, argv);
     constexpr uint16_t in = 0x100, out = 0x200, guard = 0x300;
@@ -321,5 +438,6 @@ int main(int argc, char** argv) {
             else std::cerr<<"FAIL: stale instruction fetched before preceding DMA completed\n";
             return ok;
         },3000,[&](Vnpu_dma&top,unsigned cycle){program_load.step(top,cycle);});
-    return result;
+    if(result)return result;
+    return overlap_cases();
 }

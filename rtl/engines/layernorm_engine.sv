@@ -24,7 +24,19 @@ module layernorm_engine #(
     state_t state;
     logic [CW-1:0] count, dim;
     logic [5:0] epsilon_shift;
-    logic signed [ACC_WIDTH-1:0] sum, sum_sq;
+    // For N <= MAX_HIDDEN_DIM and signed DATA_WIDTH-bit raw codes,
+    // the sum needs DATA_WIDTH+ceil(log2(N)) signed bits, and the
+    // nonnegative square sum needs 2*DATA_WIDTH-1+ceil(log2(N)) bits.
+    localparam int SUM_W = ACC_WIDTH < DATA_WIDTH+$clog2(MAX_HIDDEN_DIM) ?
+                           ACC_WIDTH : DATA_WIDTH+$clog2(MAX_HIDDEN_DIM);
+    localparam int SUMSQ_W = ACC_WIDTH < 2*DATA_WIDTH-1+$clog2(MAX_HIDDEN_DIM) ?
+                             ACC_WIDTH : 2*DATA_WIDTH-1+$clog2(MAX_HIDDEN_DIM);
+    localparam int CENTER_W = SUM_W+1;
+    // Gamma*centered << 16 and beta*positive 32-bit root, plus one bit.
+    localparam int TOTAL_W = (DATA_WIDTH+CENTER_W+16 > DATA_WIDTH+33 ?
+                             DATA_WIDTH+CENTER_W+16 : DATA_WIDTH+33)+1;
+    logic signed [SUM_W-1:0] sum;
+    logic [SUMSQ_W-1:0] sum_sq;
     logic signed [DATA_WIDTH-1:0] x_buf[0:MAX_HIDDEN_DIM-1];
     logic signed [DATA_WIDTH-1:0] gamma_buf[0:MAX_HIDDEN_DIM-1];
     logic signed [DATA_WIDTH-1:0] beta_buf[0:MAX_HIDDEN_DIM-1];
@@ -32,38 +44,28 @@ module layernorm_engine #(
     logic [31:0] root;
     logic [5:0] sqrt_step;
     logic [63:0] rem_next, trial;
-    logic signed [63:0] dim_wide, sum_wide, variance_num, centered, total;
-    logic [63:0] root_wide;
+    logic signed [63:0] dim_wide, sum_wide, variance_num;
+    logic signed [CENTER_W-1:0] centered;
+    logic signed [TOTAL_W-1:0] total;
+    logic [TOTAL_W-1:0] magnitude;
+    logic [7:0] rounded_magnitude;
+    logic [DATA_WIDTH-1:0] rounded_output;
     assign busy=state!=IDLE;
     assign dim_wide=64'($signed({1'b0,dim}));
     assign sum_wide=64'(sum);
     // D = N*sum(x^2) - sum(x)^2, exact in raw-code units.
-    assign variance_num=dim_wide*64'(sum_sq)-sum_wide*sum_wide;
+    assign variance_num=dim_wide*64'($signed({1'b0,sum_sq}))-sum_wide*sum_wide;
     assign rem_next=(remainder<<2)|{62'd0,radicand[63:62]};
     assign trial=({32'd0,root}<<2)|64'd1;
-    assign root_wide={32'd0,root};
-    assign centered=dim_wide*64'(x_buf[count[IW-1:0]])-sum_wide;
-    assign total=(64'(gamma_buf[count[IW-1:0]])*centered<<<16)
-                 +64'(beta_buf[count[IW-1:0]])*$signed(root_wide);
-
-    function automatic logic [DATA_WIDTH-1:0] rounded_sat(
-        input logic signed [63:0] numerator,
-        input logic [63:0] denominator
+    assign centered=CENTER_W'(dim_wide)*CENTER_W'(x_buf[count[IW-1:0]])-CENTER_W'(sum);
+    assign total=(TOTAL_W'(gamma_buf[count[IW-1:0]])*TOTAL_W'(centered)<<<16)
+                 +TOTAL_W'(beta_buf[count[IW-1:0]])*TOTAL_W'($signed({1'b0,root}));
+    assign magnitude=total<0 ? $unsigned(-total) : $unsigned(total);
+    bounded_round_div #(.WIDTH(TOTAL_W),.DEN_WIDTH(32)) ratio (
+        .magnitude(magnitude),.denominator(root),.rounded(rounded_magnitude)
     );
-        logic [63:0] magnitude, quotient, residue;
-        logic signed [63:0] result;
-        begin
-            magnitude=numerator<0 ? $unsigned(-numerator) : $unsigned(numerator);
-            quotient=magnitude/denominator;
-            residue=magnitude%denominator;
-            if ((residue<<1)>denominator ||
-                ((residue<<1)==denominator && quotient[0])) quotient=quotient+1'b1;
-            result=numerator<0 ? -$signed(quotient) : $signed(quotient);
-            if(result>127) rounded_sat=DATA_WIDTH'(127);
-            else if(result< -128) rounded_sat=DATA_WIDTH'(-128);
-            else rounded_sat=DATA_WIDTH'(result);
-        end
-    endfunction
+    assign rounded_output=total<0 ? DATA_WIDTH'(-$signed({1'b0,rounded_magnitude})) :
+                          rounded_magnitude>=8'd128 ? DATA_WIDTH'(127) : DATA_WIDTH'(rounded_magnitude);
 
     always_ff @(posedge clk or negedge rst_n) begin
         if(!rst_n) begin
@@ -85,8 +87,8 @@ module layernorm_engine #(
                     x_buf[count[IW-1:0]]<=$signed(data_in);
                     gamma_buf[count[IW-1:0]]<=$signed(gamma_in);
                     beta_buf[count[IW-1:0]]<=$signed(beta_in);
-                    sum<=sum+ACC_WIDTH'($signed(data_in));
-                    sum_sq<=sum_sq+ACC_WIDTH'($signed(data_in))*ACC_WIDTH'($signed(data_in));
+                    sum<=sum+SUM_W'($signed(data_in));
+                    sum_sq<=sum_sq+SUMSQ_W'($signed(data_in))*SUMSQ_W'($signed(data_in));
                     if(count==dim-1'b1) begin count<='0; state<=STATS; end
                     else count<=count+1'b1;
                 end
@@ -108,7 +110,7 @@ module layernorm_engine #(
                     else sqrt_step<=sqrt_step+1'b1;
                 end
                 OUTPUT_ROW: begin
-                    data_out<=rounded_sat(total,root_wide);
+                    data_out<=rounded_output;
                     out_valid<=1'b1;
                     if(count==dim-1'b1) begin done<=1'b1; state<=IDLE; end
                     else count<=count+1'b1;

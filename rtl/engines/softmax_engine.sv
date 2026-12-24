@@ -64,19 +64,13 @@ module softmax_engine #(
     assign delta=9'($signed(max_val))-9'($signed(row_buf[count[IW-1:0]]));
     assign exp_val=count<valid_count && !delta[8] ? EXP_LUT[delta[7:0]] : 25'd0;
 
-    function automatic logic [DATA_WIDTH-1:0] quantize(input logic [24:0] e,input logic [28:0] s);
-        logic [31:0] numerator,q,r,denom;
-        begin
-            numerator=32'(e)*32'd127;
-            denom=32'(s);
-            if(s==0) quantize='0;
-            else begin
-                q=numerator/denom; r=numerator%denom;
-                if((r<<1)>denom || ((r<<1)==denom && q[0])) q=q+1'b1;
-                quantize=DATA_WIDTH'(q);
-            end
-        end
-    endfunction
+    logic [31:0] numerator;
+    logic [7:0] rounded;
+    assign numerator=32'(exp_val)*32'd127;
+    // e <= sum for a valid row, so the exact rounded quotient is 0..127.
+    bounded_round_div #(.WIDTH(32),.DEN_WIDTH(29)) ratio (
+        .magnitude(numerator),.denominator(sum),.rounded(rounded)
+    );
 
     always_ff @(posedge clk or negedge rst_n) begin
         if(!rst_n) begin
@@ -103,7 +97,7 @@ module softmax_engine #(
                     else count<=count+1'b1;
                 end
                 NORMALIZE: begin
-                    data_out<=quantize(exp_val,sum);out_valid<=1'b1;
+                    data_out<=DATA_WIDTH'(rounded);out_valid<=1'b1;
                     if(count==width-1'b1) begin done<=1'b1;state<=IDLE;end
                     else count<=count+1'b1;
                 end

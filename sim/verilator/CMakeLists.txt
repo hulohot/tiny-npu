@@ -67,11 +67,20 @@ verilate(test_systolic_small_param
 )
 
 # Engine unit tests
+# Exhaustive boundary and randomized bounded ties-to-even quotient checks.
+add_executable(test_bounded_round_div ${TESTBENCH_DIR}/bounded_round_div_tb.cpp)
+verilate(test_bounded_round_div
+    SOURCES ${ENGINES_DIR}/bounded_round_div.sv
+    TOP_MODULE bounded_round_div
+    PREFIX Vbounded_round_div
+    VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
+)
+
 add_executable(test_softmax_engine
     ${TESTBENCH_DIR}/softmax_engine_tb.cpp
 )
 verilate(test_softmax_engine
-    SOURCES ${ENGINES_DIR}/softmax_engine.sv
+    SOURCES ${ENGINES_DIR}/softmax_engine.sv ${ENGINES_DIR}/bounded_round_div.sv
     TOP_MODULE softmax_engine
     PREFIX Vsoftmax_engine
     VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
@@ -81,7 +90,7 @@ add_executable(test_layernorm_engine
     ${TESTBENCH_DIR}/layernorm_engine_tb.cpp
 )
 verilate(test_layernorm_engine
-    SOURCES ${ENGINES_DIR}/layernorm_engine.sv
+    SOURCES ${ENGINES_DIR}/layernorm_engine.sv ${ENGINES_DIR}/bounded_round_div.sv
     TOP_MODULE layernorm_engine
     PREFIX Vlayernorm_engine
     VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
@@ -128,6 +137,7 @@ set(RTL_SOURCES
     ${GEMM_DIR}/gemm_engine.sv
     ${ENGINES_DIR}/softmax_engine.sv
     ${ENGINES_DIR}/layernorm_engine.sv
+    ${ENGINES_DIR}/bounded_round_div.sv
     ${ENGINES_DIR}/gelu_engine.sv
     ${ENGINES_DIR}/vec_engine.sv
     ${ENGINES_DIR}/vec_mem_engine.sv
@@ -340,6 +350,7 @@ add_test(NAME MAC_Unit COMMAND test_mac_unit)
 add_test(NAME Systolic_Array COMMAND test_systolic_array)
 add_test(NAME Systolic_Small_Param COMMAND test_systolic_small_param)
 add_test(NAME Softmax_Engine COMMAND test_softmax_engine)
+add_test(NAME Bounded_Round_Div COMMAND test_bounded_round_div)
 add_test(NAME LayerNorm_Engine COMMAND test_layernorm_engine)
 add_test(NAME GELU_Engine COMMAND test_gelu_engine)
 add_test(NAME Vec_Engine COMMAND test_vec_engine)

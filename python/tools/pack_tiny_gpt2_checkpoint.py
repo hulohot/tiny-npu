@@ -74,7 +74,7 @@ def float_blocks(x,blocks):
     return x
 
 
-def compile_checkpoint(checkpoint: Path, outdir: Path, token_ids: list[int], residual_frac: int=4, logits: bool=False, ucode_base: int=0xF600, greedy: bool=False, reuse_workspace: bool=False, audit_layers: bool=False):
+def compile_checkpoint(checkpoint: Path, outdir: Path, token_ids: list[int], residual_frac: int=4, logits: bool=False, ucode_base: int=0xF600, greedy: bool=False, reuse_workspace: bool=False, audit_layers: bool=False, compact_workspace: bool=False):
     if not 1<=len(token_ids)<=16 or any(type(t) is not int or not 0<=t<50257 for t in token_ids):
         raise ValueError("Use 1..16 valid token IDs within the hardware context limit")
     t=read_checkpoint(checkpoint)
@@ -114,9 +114,9 @@ def compile_checkpoint(checkpoint: Path, outdir: Path, token_ids: list[int], res
         blocks.append(block)
     spec={"tokens":len(token_ids),"hidden":2,"ffn":8,"heads":2,"input_codes":qcodes(x_q),"blocks":blocks,"residual_frac":residual_frac,"ucode_base":ucode_base}
     if reuse_workspace:
-        spec.update(reuse_workspace=True,audit_layers=audit_layers)
-    elif audit_layers:
-        raise ValueError("audit_layers requires reuse_workspace")
+        spec.update(reuse_workspace=True,audit_layers=audit_layers,compact_workspace=compact_workspace)
+    elif audit_layers or compact_workspace:
+        raise ValueError("audit_layers and compact_workspace require reuse_workspace")
     if greedy and not logits: raise ValueError("greedy mode requires logits projection")
     if logits:
         wte=t["wte"]["embedding"]
@@ -169,9 +169,10 @@ def main():
     parser.add_argument("--greedy",action="store_true",help="Return only the hardware-selected token (implies --logits)")
     parser.add_argument("--reuse-workspace",action="store_true")
     parser.add_argument("--audit-layers",action="store_true")
+    parser.add_argument("--compact-workspace",action="store_true",help="Reuse matrix and head scratch (requires --reuse-workspace)")
     parser.add_argument("--ucode-base",type=lambda x:int(x,0),default=0xF600)
     args=parser.parse_args()
-    compile_checkpoint(args.checkpoint,args.outdir,args.tokens,args.residual_frac,args.logits or args.greedy,args.ucode_base,args.greedy,args.reuse_workspace,args.audit_layers)
+    compile_checkpoint(args.checkpoint,args.outdir,args.tokens,args.residual_frac,args.logits or args.greedy,args.ucode_base,args.greedy,args.reuse_workspace,args.audit_layers,args.compact_workspace)
 
 if __name__=="__main__":
     main()

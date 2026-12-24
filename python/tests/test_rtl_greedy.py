@@ -64,6 +64,45 @@ class GreedyTest(unittest.TestCase):
             with self.assertRaises(ValueError):compile_blocks(**make_spec(4,4,8,1),**invalid)
         with self.assertRaisesRegex(ValueError,"instruction program exceeds"):
             compile_blocks(**s,ucode_base=0xfff0,reuse_workspace=True)
+    def test_compact_workspace(self):
+        s=make_spec(2,64,256,8,16)
+        with self.assertRaises(ValueError):
+            compile_blocks(**s,reuse_workspace=True,ucode_base=0x8000)
+        with self.assertRaises(ValueError):
+            compile_blocks(**make_spec(4,4,8,1),compact_workspace=True)
+        p=compile_blocks(**s,reuse_workspace=True,compact_workspace=True,ucode_base=0x8000)
+        m=p.manifest
+        self.assertEqual(m["matrix_slot_bytes"],16384)
+        self.assertLess(m["workspace_peak_end"],0x8000)
+        records=m["tensors"]
+        # At most one matrix is live. Every matrix LOAD is followed by
+        # its matching GEMM; no matrix slot aliases affine or activation.
+        import struct
+        ins=list(struct.iter_unpack("<BB7H",p.program))
+        for i in range(8):
+            pre=f"block{i}."
+            mat=[r for name,r in records.items() if name.startswith(pre) and r.get("temporary")=="matrix"]
+            self.assertEqual(len(mat),6)
+            self.assertEqual(len({r["sram"] for r in mat}),1)
+            slot=mat[0]["sram"]
+            for r in mat:
+                matches=[j for j,z in enumerate(ins) if z[0]==1 and z[2]==slot and ((z[8]<<16)|z[3])==r["ddr"]]
+                self.assertEqual(len(matches),1)
+                nxt=ins[matches[0]+1]
+                self.assertEqual((nxt[0],nxt[4]),(3,slot))
+            for name,r in records.items():
+                if name.startswith(pre) and r.get("temporary")!="matrix":
+                    self.assertTrue(r["sram"]+r["nbytes"]<=slot or r["sram"]>=slot+m["matrix_slot_bytes"])
+            for name in ("Q","K","V","logits","prob","context"):
+                self.assertEqual(len({records[f"{pre}head{h}.{name}"]["sram"] for h in range(16)}),1)
+        for r in records.values():
+            if r.get("temporary"):self.assertFalse(r["retained"])
+        small=make_spec(3,8,12,2,2)
+        a=compile_blocks(**small,reuse_workspace=True)
+        b=compile_blocks(**small,reuse_workspace=True,compact_workspace=True)
+        self.assertEqual(a.ddr,b.ddr)
+        self.assertEqual(len(a.program),len(b.program))
+        self.assertLess(b.manifest["workspace_peak_end"],a.manifest["workspace_peak_end"])
     def test_invalid_base(self):
         s=make_spec(4,4,8,1)
         for base in (0,0xE001,65536):

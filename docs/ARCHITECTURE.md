@@ -712,6 +712,18 @@ per layer (independent golden comparison), useful for debugging without
 retaining all scratch. This adds DMA traffic only in audit mode.
 Default disjoint allocation and full-tensor inspection remain unchanged.
 
+Optional `compact_workspace=true` (requires reuse_workspace) further
+shares one matrix scratch slot of max(hidden², hidden×FFN) bytes across
+the six projections. The compiler emits a matrix DMA load immediately
+before the corresponding GEMM; serialized dispatch guarantees its last
+use precedes the next matrix load. LayerNorm gamma/beta and projection
+biases do not share this slot. All heads reuse their gather, score,
+probability and context scratch after each scatter into the persistent
+concatenated context. No instruction or DDR payload changes are needed.
+Manifests mark these historical tensor instances as `temporary` and
+non-retained. Independent snapshots and final live tensors are checked;
+outer guards, not expired temporary payloads, remain invariant.
+
 The instruction stream still resides in SRAM and must fit its reserved
 region, so deeper/multihead models also face instruction capacity.
 This mode does not yet split a matrix that is too large for one layer,

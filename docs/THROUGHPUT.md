@@ -447,3 +447,40 @@ and 4 DDR bytes. With audit enabled it also emits all logits
 bit-identically (unchanged SHA-256) plus two six-byte residual snapshots,
 in 1,024,740 cycles. Original retained mode is unchanged, including
 the output of all 13 existing packed fixtures.
+
+## Shared matrix and per-head scratch
+
+Optional `compact_workspace` with layer reuse overlays the six
+projection matrices in one 16,384-byte slot for hidden 64 / FFN 256.
+Per-head gather, score, probability and context scratch are also
+reused after the corresponding scatter. No added instructions or
+production DMA payload. Affine and bias storage is separate.
+
+The 2-token synthetic GPT-2-shaped 8-layer, hidden-64, FFN-256,
+16-head (width 4) test with 257 vocabulary rows and explicit small
+weight scales verifies eight independent layer snapshots and hardware
+token selection. The preceding layer-only allocator rejects the first
+layer at the 0x8000 program base; compact mode has peak exclusive
+workspace address 22,049 bytes, 1,692 instructions (27,072 bytes)
+and 1,311,732 cycles including debug snapshots. Selected token 14
+matches the independent golden. The small two-layer multihead hidden
+output test reduces peak address from 1,881 to 1,353 bytes.
+The pinned 50,257-row toy checkpoint keeps the same 513,180-cycle
+hardware token and exact full-logit SHA-256, including two audited
+layer snapshots. No RTL or synthesis netlist changes.
+
+For 50,257 synthetic vocabulary rows, the same 8-layer two-token
+shape compiles into:
+- Greedy mode: 512-row tiles, base 0x8600, peak 33,429 bytes,
+  1,884 instructions (30,144 bytes), with room below SRAM0 end.
+- Full logits: 384-row tiles, base 0x7d00, peak 26,769 bytes,
+  2,078 instructions (33,248 bytes), with room below SRAM0 end.
+
+The full-vocabulary **greedy** variant was additionally executed locally
+in actual RTL: 9,900,972 cycles, 3,621,184 DDR read bytes, 1,028
+DDR write bytes (eight 128-byte debug residuals plus one 4-byte token),
+all eight independent snapshots and selected token 14 correct.
+The full-logit variant above is compile-only at this larger shape.
+These are synthetic-weight results, not yet trained-model validation.
+Three or more tokens with this 16-head, 8-layer shape require further
+instruction capacity work in addition to workspace compaction.

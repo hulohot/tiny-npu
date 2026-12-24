@@ -29,7 +29,7 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 
 - `test_npu_transformer`: `ad56dcbb9ee13e796fe9762465b1cbbbc6a1771cb9fdf014459846076c8c2d96`
 
-- `test_npu_packed`: `50301a23729dd730d590ed4c468b81d3b71f0afdf9cf34c22edbc514602225b9`
+- `test_npu_packed`: `69ec8c9619f5bd01aae4e52779b839d1925e4f6a7e1c497c7fb63fda7b2fdba9`
 
 The instruction fetch now serializes sixteen synchronous SRAM bytes and waits for engine completion before each fetch. Cycle counts in top-level test output change intentionally; the controller and DMA tests also add response-delay, launch-window, and DMA-written instruction regressions. Numerical golden checks are unchanged and all deterministic hashes are stable across repeated runs. Isolated SRAM and controller Yosys checks pass, not full-chip mapped synthesis.
 
@@ -58,5 +58,7 @@ DMA stores now use bounded aligned write bursts with strict beat order, WLAST, r
 Hardware token selection adds signed cross-tile argmax fixtures, including ties, single-token vocabularies, partial tiles, high token IDs and reset between reductions. Only GEMM and packed test output hashes change; all existing full-logit cycles remain intact.
 
 Workspace reuse adds three packed fixtures (deep audited stack, audited full logits, production greedy). The prior 13 packed fixtures retain byte-identical output; only the packed benchmark hash changes.
+
+Compact workspace adds two packed fixtures (8-layer 16-head audited greedy and smaller multihead hidden output). The prior 16 fixture output bytes are unchanged; only the packed benchmark hash changes.
 
 If outputs change, update this file in the same PR and explain why.

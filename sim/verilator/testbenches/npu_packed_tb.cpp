@@ -136,5 +136,5 @@ int main(int argc,char**argv){
     Verilated::commandArgs(argc,argv);
     if(argc==2) return run(fs::absolute(argv[1]));
     fs::path root=fs::absolute(PACKED_FIXTURE_DIR);
-    return run(root/"single")||run(root/"stack")||run(root/"multihead")||run(root/"tinyshape")||run(root/"scaled")||run(root/"mixed")||run(root/"mixed10")||run(root/"head")||run(root/"relocated")||run(root/"greedy")||run(root/"greedy_tie")||run(root/"greedy_last")||run(root/"greedy_single")||run(root/"reuse_deep")||run(root/"reuse_logits")||run(root/"reuse_greedy");
+    return run(root/"single")||run(root/"stack")||run(root/"multihead")||run(root/"tinyshape")||run(root/"scaled")||run(root/"mixed")||run(root/"mixed10")||run(root/"head")||run(root/"relocated")||run(root/"greedy")||run(root/"greedy_tie")||run(root/"greedy_last")||run(root/"greedy_single")||run(root/"reuse_deep")||run(root/"reuse_logits")||run(root/"reuse_greedy")||run(root/"compact_wide")||run(root/"compact_hidden");
 }

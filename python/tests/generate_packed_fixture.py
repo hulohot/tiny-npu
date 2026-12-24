@@ -253,3 +253,17 @@ if __name__=="__main__":
     reuse_head["lm_head"]["greedy"]=True
     reuse_head["audit_layers"]=False
     generate(args.out/"reuse_greedy",reuse_head)
+
+    # Target shape of a 64-wide, 8-layer GPT-2 style research model.
+    # This intentionally uses synthetic weights and a small vocabulary.
+    compact=make_spec(2,64,256,8,16)
+    compact.update(reuse_workspace=True,compact_workspace=True,audit_layers=True,ucode_base=0x8000)
+    for block in compact["blocks"]:
+        block["weight_scales"]={w:[1,8] for w in ("wq","wk","wv","wo","w1","w2")}
+    compact["lm_head"]={"vocab":257,"tile_rows":97,"weights":pattern(257*64,9),
+                        "weight_scale":[7,10],"gamma":[16]*64,"beta":[0]*64,"greedy":True}
+    generate(args.out/"compact_wide",compact)
+    # Contrast with audit-free, final-live scratch checks on small multihead.
+    small=make_spec(3,8,12,2,2)
+    small.update(reuse_workspace=True,compact_workspace=True,ucode_base=0xe000)
+    generate(args.out/"compact_hidden",small)

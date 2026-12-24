@@ -116,7 +116,9 @@ recompiles the complete prefix at each step.
 
 For deeper stacks, use `--reuse-workspace` with either checkpoint
 packing or generation. This reuses layer scratch and retains only the
-latest residual and final live tensors. For debugging checkpoint packing,
+latest residual and final live tensors. Add `--compact-workspace` (requires `--reuse-workspace`) to share
+matrix and per-attention-head scratch within each layer.
+For debugging checkpoint packing,
 `--audit-layers` additionally writes each layer's residual into guarded
 DDR output storage, verified by the test runner.
 

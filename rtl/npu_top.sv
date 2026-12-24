@@ -93,6 +93,7 @@ module npu_top #(
     logic [15:0] gemm_dim_m, gemm_dim_k, gemm_dim_n;
     logic gemm_transpose_b, gemm_accumulate, gemm_requant;
     logic [15:0] gemm_imm;
+    logic [2:0] gemm_select;
     logic [15:0] gemm_src_a, gemm_src_b, gemm_dst;
     
     logic softmax_causal;
@@ -255,6 +256,7 @@ module npu_top #(
         .gemm_dim_n(gemm_dim_n),
         .gemm_transpose_b(gemm_transpose_b),
         .gemm_accumulate(gemm_accumulate),
+        .gemm_select(gemm_select),
         .gemm_requant(gemm_requant),
         .gemm_imm(gemm_imm),
         .gemm_src_a(gemm_src_a), .gemm_src_b(gemm_src_b), .gemm_dst(gemm_dst),
@@ -368,6 +370,10 @@ module npu_top #(
         .dim_n(gemm_dim_n),
         .transpose_b(gemm_transpose_b),
         .accumulate(gemm_accumulate),
+        .select_token(gemm_select[0]),
+        .select_first(gemm_select[1]),
+        .select_last(gemm_select[2]),
+        .token_base(gemm_imm),
         .scale(gemm_imm[15:8]),
         .shift(gemm_imm[7:0]),
         .requant_en(gemm_requant),

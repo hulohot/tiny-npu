@@ -374,3 +374,44 @@ A different useful inference milestone would be on-chip greedy argmax
 instead of transferring all raw logits (while keeping optional full-logit
 readback for debug). The toy checkpoint has hidden size 2 and therefore
 does not establish full-sized GPT-2 performance or a measured clock rate.
+
+## On-chip greedy token selection (optional output mode)
+
+The final raw GEMM can reduce signed INT32 scores as it emits each
+completed cell, carrying the best score and token ID across vocabulary
+tiles. No intermediate logit SRAM writes or DDR output transfers are
+needed; the final tile writes only the winning uint32 ID. Full-logit
+mode is unchanged, including all 50,257 bit-exact logits.
+
+Pinned tiny-GPT2 checkpoint, prompt IDs [15496, 995, 0], Q11 residual,
+Verilator 5.032, same DDR model and equal assumed clock:
+
+| Output mode | Cycles | GEMM cycles | DDR write bytes | Selected ID |
+|---|---:|---:|---:|---:|
+| Full logits | 1,024,584 | 526,515 | 201,028 | 16046 |
+| On-chip selection | 513,180 | 375,748 | 4 | 16046 |
+
+1.997x lower cycle count for greedy selection, with 50,257x fewer
+output bytes. This is not a comparison of identical output payloads:
+use full logits for inspection or sampling. Both modes read 100,744
+DDR bytes and agree with the independent signed quantized golden.
+The target-independent synthesis smoke retains synchronous 64 KiB SRAM
+and reports 5,952 coarse cells versus 5,904 before this feature, not
+mapped area. The full-logit SHA-256 is unchanged
+(`45115ba06d340838a7fdfabe5cc188bea0afeb0c2bc252845f3ca56410168767`).
+Original and sv2v converted RTL agree on the score bytes, token and
+cycle profiles. This retains host prefix recomputation, not KV caching.
+
+Additional independent synthetic greedy-output checks (257-token
+vocabulary):
+
+| Context | Hidden | FFN | Layers | Heads | Cycles |
+|---:|---:|---:|---:|---:|---:|
+| 16 | 16 | 64 | 2 | 1 | 85,164 |
+| 8 | 32 | 128 | 1 | 2 | 93,052 |
+| 8 | 32 | 128 | 2 | 2 | 161,136 |
+| 16 | 64 | 128 | 1 | 1 | 211,752 |
+
+The vocabulary matrices use deterministic synthetic weights, not a
+trained larger model. Next scaling work must reuse per-layer SRAM
+workspace and stream weights rather than retaining every intermediate.

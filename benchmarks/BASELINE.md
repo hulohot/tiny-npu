@@ -19,7 +19,7 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 - `test_microcode_controller`: `bd127a9375827f477be43c08a787c8963b4acb8697172c6d3708f687877d10fe`
 - `test_npu_vector`: `04b38d676ab830dbf6de86772cd61f358dd7b72eb8424b911c6a7b534fce5243`
 - `test_npu_dma`: `23749c25066661c831209d5307a96964fa2b188c9774110a2443dfb53faeb679`
-- `test_npu_gemm`: `39fc8c5d3fcccf2d78988a03f485ff9315f6809265233236007c19002338149d`
+- `test_npu_gemm`: `29f1aab32e0d33638e803b8c95b498177df0495ffc44bed6fcdea5cd34028e56`
 
 - `test_npu_gelu`: `0e4a7e1ea06aa7f5ba884e0fa1700e3a640c6eae8c1c4cf825c197bfba4d7bad`
 
@@ -29,7 +29,7 @@ Current expected output hashes (`benchmarks/results/deterministic_summary.csv`):
 
 - `test_npu_transformer`: `ad56dcbb9ee13e796fe9762465b1cbbbc6a1771cb9fdf014459846076c8c2d96`
 
-- `test_npu_packed`: `44d790e8140264e698a511a57036b0faea02dcc3e620fd238adb694e0a27a6e9`
+- `test_npu_packed`: `31f7310f98719dbd00e2d12965d77949c7360bebb217f5e9a2e01c6ae3c9f0a5`
 
 The instruction fetch now serializes sixteen synchronous SRAM bytes and waits for engine completion before each fetch. Cycle counts in top-level test output change intentionally; the controller and DMA tests also add response-delay, launch-window, and DMA-written instruction regressions. Numerical golden checks are unchanged and all deterministic hashes are stable across repeated runs. Isolated SRAM and controller Yosys checks pass, not full-chip mapped synthesis.
 
@@ -54,5 +54,7 @@ GEMM operand reads now pipeline within each tile row. Exact operand addresses, c
 DMA load aligned bursts now coalesce address requests while preserving accepted byte/beat order. Expanded DMA regressions verify bounds, response draining, malformed last markers and status/relaunch; cycle and profile hashes change intentionally.
 
 DMA stores now use bounded aligned write bursts with strict beat order, WLAST, response and fault/relaunch checks. The profile checks AW/W/B counts separately; numerical goldens remain unchanged, and hashes reflect intended cycle/profile output changes.
+
+Hardware token selection adds signed cross-tile argmax fixtures, including ties, single-token vocabularies, partial tiles, high token IDs and reset between reductions. Only GEMM and packed test output hashes change; all existing full-logit cycles remain intact.
 
 If outputs change, update this file in the same PR and explain why.

@@ -36,6 +36,7 @@ module microcode_controller #(
     output logic [15:0]               gemm_dim_n,
     output logic                      gemm_transpose_b,
     output logic                      gemm_accumulate,
+    output logic [2:0]                gemm_select,
     output logic                      gemm_requant,
     output logic [15:0]               gemm_imm,
     output logic [15:0]               gemm_src_a,
@@ -215,7 +216,7 @@ module microcode_controller #(
             
             // Output registers reset
             gemm_dim_m <= '0; gemm_dim_k <= '0; gemm_dim_n <= '0;
-            gemm_transpose_b <= '0; gemm_accumulate <= '0; gemm_requant <= '0; gemm_imm <= '0;
+            gemm_transpose_b <= '0; gemm_accumulate <= '0; gemm_requant <= '0; gemm_select <= '0; gemm_imm <= '0;
             gemm_src_a <= '0; gemm_src_b <= '0; gemm_dst <= '0;
             softmax_m <= '0; softmax_n <= '0; softmax_causal <= '0;
             softmax_src <= '0; softmax_dst <= '0;
@@ -285,6 +286,7 @@ module microcode_controller #(
                                     gemm_transpose_b <= current_instr.flags[0];
                                     gemm_requant <= current_instr.flags[1];
                                     gemm_accumulate <= current_instr.flags[2];
+                                    gemm_select <= current_instr.flags[5:3];
                                     gemm_imm <= current_instr.imm;
                                     gemm_src_a <= current_instr.src0;
                                     gemm_src_b <= current_instr.src1;

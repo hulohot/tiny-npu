@@ -107,8 +107,12 @@ context limit rather than silently truncating. The output directory must
 be new; per-step program images, RTL logs and verified actual logits are
 saved locally along with `generation.json`. Each step compares against
 the independent quantized and float references conditioned on the **same
-RTL-selected prefix**. It is not a KV cache, on-chip argmax, or an
-optimized token-generation engine.
+RTL-selected prefix**. It is not a KV cache or an
+optimized token-generation engine. For on-chip greedy selection, add
+`--hardware` to the generation command. The fused GEMM reduction
+returns exactly one little-endian uint32 token ID instead of all logits;
+the runner verifies and saves `actual_token.bin`. The host still
+recompiles the complete prefix at each step.
 
 The compiler accepts an optional aligned `ucode_base` to make room for
 longer programs (generation defaults to 0xE000); it verifies data/program

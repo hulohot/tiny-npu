@@ -30,6 +30,12 @@ module gemm_engine #(
     input  logic [7:0]                shift,         // Requantization shift
     input  logic                      requant_en,    // Enable requantization
     
+    // Raw, non-accumulating, single-row GEMM token reduction mode.
+    input  logic                      select_token,
+    input  logic                      select_first,
+    input  logic                      select_last,
+    input  logic [15:0]               token_base,
+
     // SRAM interface (read)
     output logic [SRAM_ADDR_WIDTH-1:0] sram_rd_addr,
     input  logic [DATA_WIDTH-1:0]      sram_rd_data,
@@ -56,13 +62,20 @@ module gemm_engine #(
     typedef enum logic [3:0] {
         IDLE, TILE_INIT, B_REQ, B_CAPTURE, B_ROW,
         A_REQ, A_CAPTURE, ARRAY_START, ARRAY_FEED, ARRAY_COLLECT,
-        PREV_REQ, PREV_CAPTURE, STORE_RESULT, DONE_STATE
+        PREV_REQ, PREV_CAPTURE, STORE_RESULT, DONE_STATE, STORE_TOKEN
     } state_t;
     state_t state;
 
     logic [15:0] m_dim, n_dim, k_dim, m_base, n_base, k_base;
     logic [SRAM_ADDR_WIDTH-1:0] a_base, b_base, c_base;
     logic transpose, add_previous, quantize;
+    logic selecting, last_selection;
+    logic best_valid;
+    logic signed [ACC_WIDTH-1:0] best_score;
+    logic [31:0] best_token;
+    logic [15:0] token_offset;
+    logic [31:0] candidate_token;
+    assign candidate_token = {16'd0, token_offset} + 32'(global_n);
     logic [7:0] q_scale, q_shift;
     logic [IDX_W-1:0] row_idx, col_idx;
     logic [TIME_W-1:0] feed_cycle;
@@ -161,9 +174,9 @@ module gemm_engine #(
             default: begin end
         endcase
     end
-    assign sram_wr_en = (state == STORE_RESULT);
-    assign sram_wr_addr = c_base + SRAM_ADDR_WIDTH'(c_offset) + SRAM_ADDR_WIDTH'(byte_idx);
-    assign sram_wr_data = DATA_WIDTH'(store_bits[8*byte_idx +: 8]);
+    assign sram_wr_en = (state == STORE_RESULT && !selecting) || state == STORE_TOKEN;
+    assign sram_wr_addr = c_base + (state == STORE_TOKEN ? SRAM_ADDR_WIDTH'(0) : c_offset) + SRAM_ADDR_WIDTH'(byte_idx);
+    assign sram_wr_data = DATA_WIDTH'(state == STORE_TOKEN ? best_token[8*byte_idx +: 8] : store_bits[8*byte_idx +: 8]);
     assign busy = (state != IDLE);
     assign done = (state == DONE_STATE);
 
@@ -245,6 +258,8 @@ module gemm_engine #(
             a_base <= '0; b_base <= '0; c_base <= '0;
             transpose <= 1'b0; add_previous <= 1'b0; quantize <= 1'b0;
             q_scale <= '0; q_shift <= '0;
+            selecting <= 1'b0; last_selection <= 1'b0; token_offset <= '0;
+            best_valid <= 1'b0; best_score <= '0; best_token <= '0;
             row_idx <= '0; col_idx <= '0; feed_cycle <= '0;
             byte_idx <= '0; previous <= '0;
         end else begin
@@ -254,6 +269,10 @@ module gemm_engine #(
                     a_base <= src_a_addr; b_base <= src_b_addr; c_base <= dst_addr;
                     transpose <= transpose_b; add_previous <= accumulate;
                     quantize <= requant_en; q_scale <= scale; q_shift <= shift;
+                    selecting <= select_token && dim_m == 1 && !requant_en && !accumulate;
+                    last_selection <= select_last;
+                    token_offset <= token_base;
+                    if (select_token && select_first) best_valid <= 1'b0;
                     m_base <= '0; n_base <= '0; k_base <= '0;
                     state <= (dim_m == 0 || dim_n == 0) ? DONE_STATE : TILE_INIT;
                 end
@@ -338,7 +357,15 @@ module gemm_engine #(
                     end
                 end
                 STORE_RESULT: begin
-                    if (!quantize && byte_idx != 2'd3)
+                    // Compare each complete signed INT32 once, before serialization.
+                    // An explicit valid bit permits the most negative possible score.
+                    if (selecting && (!best_valid || output_sum > best_score ||
+                        (output_sum == best_score && candidate_token < best_token))) begin
+                        best_valid <= 1'b1;
+                        best_score <= output_sum;
+                        best_token <= candidate_token;
+                    end
+                    if (!selecting && !quantize && byte_idx != 2'd3)
                         byte_idx <= byte_idx + 1'b1;
                     else begin
                         byte_idx <= '0; previous <= '0;
@@ -354,8 +381,12 @@ module gemm_engine #(
                         end else if (more_m_tiles) begin
                             n_base <= '0; m_base <= m_base + 16'(ARRAY_SIZE);
                             state <= TILE_INIT;
-                        end else state <= DONE_STATE;
+                        end else state <= (selecting && last_selection) ? STORE_TOKEN : DONE_STATE;
                     end
+                end
+                STORE_TOKEN: begin
+                    if (byte_idx == 2'd3) state <= DONE_STATE;
+                    else byte_idx <= byte_idx + 1'b1;
                 end
                 DONE_STATE: state <= IDLE;
                 default: state <= IDLE;

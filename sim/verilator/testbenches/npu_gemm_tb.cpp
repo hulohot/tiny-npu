@@ -143,5 +143,30 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::cout<<"PASS: "<<a_captures<<" A and "<<b_captures<<" B real operand bytes, exact addresses and consecutive within-row reads\n";
-    return 0;
+    // Two separate reductions in one program: the second must reset the
+    // earlier positive maximum, and compare signed negative scores.
+    // First tile's dst is intentionally untouched until SELECT_LAST.
+    std::vector<Instruction> selection={
+        {OP_GEMM,0x19,0x380,0x100,0x200,1,2,1,40000},
+        {OP_GEMM,0x29,0x380,0x100,0x210,1,2,1,40002},
+        {OP_GEMM,0x39,0x388,0x100,0x220,1,2,1,50000},
+        {OP_END}
+    };
+    std::vector<std::pair<uint16_t,uint8_t>> seed={
+        {0x100,1},{0x200,4},{0x201,9},{0x210,9},{0x211,1},
+        {0x220,uint8_t(-8)},{0x221,uint8_t(-2)}
+    };
+    for(uint16_t a=0x37F;a<=0x38C;++a)seed.emplace_back(a,0xA5);
+    return run_npu_program_test<Vnpu_gemm>("selection",selection,seed,
+        [&](Vnpu_gemm& top){
+            const auto& mem=top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem;
+            bool ok=true;
+            for(unsigned i=0;i<4;++i){
+                ok &= mem[0x380+i]==uint8_t(40001u>>(8*i));
+                ok &= mem[0x388+i]==uint8_t(50001u>>(8*i));
+            }
+            for(unsigned a:{0x37F,0x384,0x385,0x386,0x387,0x38C})ok &= mem[a]==0xA5;
+            if(ok)std::cout<<"PASS: repeated selection reset, signed scores, ties and high token IDs\n";
+            return ok;
+        },200000);
 }

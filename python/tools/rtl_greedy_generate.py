@@ -1,8 +1,8 @@
-"""Host-orchestrated greedy autoregressive generation using actual RTL logits.
+"""Host-orchestrated greedy autoregressive generation using actual RTL output.
 
-The entire sequence is recompiled and rerun each step; no KV cache or hardware
-argmax. Only a successful simulator run's raw signed INT32 logits may choose
-the next token. The independent reference is a verifier, never the selector.
+The entire prefix is recompiled and rerun per step; no KV cache. Default mode
+selects from raw signed INT32 logits; optional hardware mode reads a token ID.
+The independent reference is a verifier, never the selector.
 """
 from __future__ import annotations
 
@@ -23,7 +23,16 @@ def select_token(raw: bytes, vocab: int) -> int:
     return int(np.argmax(np.frombuffer(raw,dtype="<i4")))
 
 
-def greedy_loop(initial, steps, vocab, eos, execute, context_limit=16):
+def select_hardware_token(raw: bytes,vocab: int) -> int:
+    if len(raw)!=4 or vocab<=0:
+        raise ValueError("Wrong byte count for hardware token")
+    token=int.from_bytes(raw,"little")
+    if token>=vocab:
+        raise ValueError("Hardware token outside vocabulary")
+    return token
+
+
+def greedy_loop(initial, steps, vocab, eos, execute, context_limit=16, hardware=False):
     """execute(prefix, index) returns actual raw logits bytes and diagnostics."""
     if type(steps) is not int or steps<0 or not 1<=len(initial)<=context_limit:
         raise ValueError("Invalid prompt length or generation count")
@@ -39,7 +48,7 @@ def greedy_loop(initial, steps, vocab, eos, execute, context_limit=16):
             reason="context_limit"
             break
         raw, diagnostic=execute(tuple(tokens),i)
-        token=select_token(raw,vocab)
+        token=(select_hardware_token if hardware else select_token)(raw,vocab)
         records.append({"prefix":list(tokens),"selected_token":token,**diagnostic})
         tokens.append(token)
         if token==eos:
@@ -50,15 +59,15 @@ def greedy_loop(initial, steps, vocab, eos, execute, context_limit=16):
 
 
 def generate(checkpoint: Path, simulator: Path, outdir: Path, prompt_tokens: list[int],
-             steps: int, residual_frac: int=11, ucode_base: int=0xE000):
+             steps: int, residual_frac: int=11, ucode_base: int=0xE000, hardware: bool=False):
     checkpoint=checkpoint.resolve(strict=True)
     simulator=simulator.resolve(strict=True)
     outdir=outdir.resolve()
     outdir.mkdir(parents=True,exist_ok=False)
     def execute(prefix, i):
         directory=outdir/f"step_{i:03d}"
-        report=compile_checkpoint(checkpoint,directory,list(prefix),residual_frac,True,ucode_base)
-        actual_logits=directory/"actual_logits.bin"
+        report=compile_checkpoint(checkpoint,directory,list(prefix),residual_frac,True,ucode_base,hardware)
+        actual_logits=directory/("actual_token.bin" if hardware else "actual_logits.bin")
         if actual_logits.exists():
             raise RuntimeError("Refusing stale RTL output")
         begin=time.monotonic()
@@ -69,7 +78,7 @@ def generate(checkpoint: Path, simulator: Path, outdir: Path, prompt_tokens: lis
         if run.returncode or not actual_logits.is_file():
             raise RuntimeError(f"RTL verification failed at step {i}; see {directory/'rtl.log'}")
         raw=actual_logits.read_bytes()
-        actual=select_token(raw,50257)
+        actual=(select_hardware_token if hardware else select_token)(raw,50257)
         comparison=report["logits"]
         if actual!=comparison["quantized_reference_argmax"]:
             raise RuntimeError("RTL token disagrees with independent quantized reference")
@@ -81,7 +90,7 @@ def generate(checkpoint: Path, simulator: Path, outdir: Path, prompt_tokens: lis
                     "fp64_match":actual==comparison["fp64_argmax"],
                     "logit_mae":comparison["mae"],"cycles":int(match.group(1)),
                     "wall_seconds":elapsed}
-    result=greedy_loop(prompt_tokens,steps,50257,50256,execute)
+    result=greedy_loop(prompt_tokens,steps,50257,50256,execute,hardware=hardware)
     (outdir/"generation.json").write_text(json.dumps(result,indent=2)+"\n")
     print("Generated token IDs:",result["generated_tokens"],"stop:",result["stop_reason"])
     return result
@@ -95,9 +104,10 @@ def main():
     parser.add_argument("--tokens",nargs="+",type=int,default=[15496,995,0])
     parser.add_argument("--steps",type=int,default=3)
     parser.add_argument("--residual-frac",type=int,choices=[4,10,11],default=11)
+    parser.add_argument("--hardware",action="store_true",help="Use on-chip token selection")
     parser.add_argument("--ucode-base",type=lambda v:int(v,0),default=0xE000)
     args=parser.parse_args()
-    generate(args.checkpoint,args.simulator,args.outdir,args.tokens,args.steps,args.residual_frac,args.ucode_base)
+    generate(args.checkpoint,args.simulator,args.outdir,args.tokens,args.steps,args.residual_frac,args.ucode_base,args.hardware)
 
 if __name__=="__main__":
     main()

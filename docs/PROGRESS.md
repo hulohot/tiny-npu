@@ -154,6 +154,20 @@ No board bitstream, FPGA timing closure, or ASIC physical area is claimed.
 The flow includes a mapping-only mode and rejects impossible routing
 when the LUT capacity bound is exceeded.
 
+## First open-PDK silicon layout
+
+The [OpenROAD SKY130 physical design milestone](ASIC.md) generated a
+real routed GDS of the existing 4×4 compute partition: 16 MACs,
+0.282221 mm² die geometry, 75.1467 MHz extracted typical-corner Fmax,
+zero setup/hold violations at a 25 MHz constraint, and zero final
+OpenROAD detailed-router violations. This is a partition result, not
+the full 16×16 NPU's frequency or foundry signoff. The full 256-MAC
+core has been mapped with exactly 32 real 2 KiB dual-port SRAM macros
+and has 11.852116 mm² summed cell area; the physical implementation is
+still in progress. The verified memory-wrapper regression exercises
+all macros and back-to-back transactions. See the linked document for
+reproduction commands, layout images, and fabrication prerequisites.
+
 ## Remaining work
 
 - Physical SRAM macro/FPGA BRAM mapping, target clock constraints, place

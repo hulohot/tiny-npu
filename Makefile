@@ -193,3 +193,14 @@ help:
 	@echo "    make check-fsm-case - Fail on CASEINCOMPLETE/CASEOVERLAP warnings"
 	@echo "    make lint-summary   - Produce warning-class summary CSV"
 	@echo "    make help           - Show this help"
+
+# Reproducible open-PDK ASIC feasibility; see docs/ASIC.md for setup.
+.PHONY: asic-sky130 asic-sky130-full asic-bank-test
+asic-sky130:
+	@bash scripts/asic/run_sky130.sh tile4
+
+asic-sky130-full:
+	@bash scripts/asic/run_sky130.sh full
+
+asic-bank-test:
+	@bash scripts/asic/test_bank.sh

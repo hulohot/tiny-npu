@@ -27,6 +27,10 @@ measurements and reproduction details.
 
 See the [representative ECP5 FPGA mapping](docs/FPGA.md) for the actual SRAM, DSP and logic resource baseline and device-fit limit.
 
+The [first physical SKY130 implementation](docs/ASIC.md) contains a real routed 4×4 compute tile (75.1 MHz typical-corner extracted Fmax) and the full 16×16 macro-backed ASIC feasibility work.
+
+![Real routed Tiny NPU compute tile](docs/images/tiny-npu-tile4-layout.jpg)
+
 ## What is implemented today
 
 Validated by CI/tests in `sim/verilator`:

@@ -25,6 +25,8 @@ verification, and separate historical toy-checkpoint benchmark.
 See [throughput and profiling](docs/THROUGHPUT.md) for same-workload
 measurements and reproduction details.
 
+See the [representative ECP5 FPGA mapping](docs/FPGA.md) for the actual SRAM, DSP and logic resource baseline and device-fit limit.
+
 ## What is implemented today
 
 Validated by CI/tests in `sim/verilator`:

@@ -142,6 +142,18 @@ counts: 3,216,168 and 3,248,660 cycles, respectively. These are deliberate
 apples-to-apples numerical equivalence checks, distinct from the optimized
 prefetch throughput benchmark above. No claim of a new cycle speedup.
 
+## Physical mapping: first FPGA resource baseline
+
+The [ECP5 mapping flow](FPGA.md) preserves the complete default 16×16
+array, 64 KiB SRAM and live core interfaces. It infers 64 block RAM
+primitives and maps 128 of the 256 array multipliers to hard DSPs.
+The full design needs 120,848 pre-pack logic + carry LUTs versus 83,640
+available on the representative ECP5-85F (144%). This is a useful mapped
+resource result, **not a fitting implementation or routed frequency**.
+No board bitstream, FPGA timing closure, or ASIC physical area is claimed.
+The flow includes a mapping-only mode and rejects impossible routing
+when the LUT capacity bound is exceeded.
+
 ## Remaining work
 
 - Physical SRAM macro/FPGA BRAM mapping, target clock constraints, place

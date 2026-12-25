@@ -50,6 +50,10 @@ jobs:
       - name: Verify real macro bank and generate mapped full core
         run: |
           set -euo pipefail
+          # The checked-out workspace is mounted from the host into the container.
+          # Trust only this specific, explicitly checked-out project directory.
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
           source "$RUNNER_TEMP/asic-tools/env.sh"
           bash scripts/asic/test_bank.sh "$RUNNER_TEMP/bank-test"
           mkdir -p artifacts

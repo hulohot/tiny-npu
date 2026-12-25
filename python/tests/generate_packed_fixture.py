@@ -313,6 +313,11 @@ if __name__=="__main__":
                          "weight_scale":[7,10],"gamma":[0]*8,"beta":[16]*8,"greedy":True}
     generate(args.out/"fast_select_tie",fast_tie)
 
+    proj_fast=make_spec(1,8,16,2,2)
+    proj_fast.update(reuse_workspace=True,compact_workspace=True,audit_layers=True,
+                     strided_heads=True,align_ddr=True,stream_projections=True,ucode_base=0xa000)
+    generate(args.out/"fast_projection",proj_fast)
+
     aligned=make_spec(3,8,13,2,2)
     aligned.update(reuse_workspace=True,compact_workspace=True,audit_layers=True,
                    strided_heads=True,align_ddr=True,ucode_base=0xe000)

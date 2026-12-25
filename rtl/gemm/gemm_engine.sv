@@ -65,7 +65,7 @@ module gemm_engine #(
         IDLE, TILE_INIT, B_REQ, B_CAPTURE, B_ROW,
         A_REQ, A_CAPTURE, ARRAY_START, ARRAY_FEED, ARRAY_COLLECT,
         PREV_REQ, PREV_CAPTURE, STORE_RESULT, DONE_STATE, STORE_TOKEN,
-        FAST_A_REQ, FAST_A_CAP, FAST_B_REQ, FAST_B_CAP, FAST_DRAIN
+        FAST_A_REQ, FAST_A_CAP, FAST_B_REQ, FAST_B_CAP, FAST_DRAIN, FAST_WRITE_DRAIN
     } state_t;
     state_t state;
 
@@ -104,8 +104,9 @@ module gemm_engine #(
     // Token selection is a matrix-vector product, not a 16x16 matrix
     // multiply. An aligned, transposed [N,K] weight tile with K<=64
     // can stream one SRAM word per cycle through an eight-lane dot tree.
-    // All other commands retain the original tiled path, including
-    // unaligned rows, arbitrary K, accumulation, and full-logit stores.
+    // Also support non-accumulating requantized one-row projections with
+    // physically transposed weights. Other commands retain the tiled
+    // path, including unaligned rows, arbitrary K and full raw-logit stores.
     logic [63:0] fast_activation [0:7];
     logic [2:0] fast_word_idx;
     logic [3:0] fast_words;
@@ -119,9 +120,13 @@ module gemm_engine #(
     logic signed [ACC_WIDTH-1:0] fast_partial, fast_total;
     logic fast_valid, fast_end_pipe;
     logic [31:0] fast_token_pipe;
+    logic fast_store_valid;
+    logic [SRAM_ADDR_WIDTH-1:0] fast_store_addr;
+    logic [DATA_WIDTH-1:0] fast_store_data;
 
     assign fast_eligible = DATA_WIDTH==8 && ACC_WIDTH==32 &&
-        select_token && dim_m==1 && transpose_b && !requant_en && !accumulate &&
+        dim_m==1 && transpose_b && !accumulate &&
+        ((select_token && !requant_en) || (!select_token && requant_en)) &&
         dim_n!=0 && dim_k>=8 && dim_k<=64 && dim_k[2:0]==0 &&
         src_a_addr[2:0]==0 && src_b_addr[2:0]==0;
     assign fast_last_word = {1'b0,fast_word_idx}+4'd1==fast_words;
@@ -263,9 +268,11 @@ module gemm_engine #(
             default: begin end
         endcase
     end
-    assign sram_wr_en = (state == STORE_RESULT && !selecting) || state == STORE_TOKEN;
-    assign sram_wr_addr = c_base + (state == STORE_TOKEN ? SRAM_ADDR_WIDTH'(0) : c_offset) + SRAM_ADDR_WIDTH'(byte_idx);
-    assign sram_wr_data = DATA_WIDTH'(state == STORE_TOKEN ? best_token[8*byte_idx +: 8] : store_bits[8*byte_idx +: 8]);
+    assign sram_wr_en = fast_store_valid || (state == STORE_RESULT && !selecting) || state == STORE_TOKEN;
+    assign sram_wr_addr = fast_store_valid ? fast_store_addr :
+        c_base + (state == STORE_TOKEN ? SRAM_ADDR_WIDTH'(0) : c_offset) + SRAM_ADDR_WIDTH'(byte_idx);
+    assign sram_wr_data = fast_store_valid ? fast_store_data :
+        DATA_WIDTH'(state == STORE_TOKEN ? best_token[8*byte_idx +: 8] : store_bits[8*byte_idx +: 8]);
     assign busy = (state != IDLE);
     assign done = (state == DONE_STATE);
 
@@ -356,19 +363,30 @@ module gemm_engine #(
             fast_word_idx <= '0; fast_words <= '0; fast_n <= '0;
             fast_ptr <= '0; fast_partial <= '0;
             fast_delta_pipe <= '0; fast_valid <= 1'b0; fast_end_pipe <= 1'b0; fast_token_pipe <= '0;
+            fast_store_valid <= 1'b0; fast_store_addr <= '0; fast_store_data <= '0;
         end else begin
             // Consume the registered dot contribution before accepting
             // the next. Addition uses the same ACC_WIDTH modulo arithmetic
             // as the tiled array; ties choose the lowest token ID.
             fast_valid <= 1'b0;
+            fast_store_valid <= 1'b0;
             if (fast_valid) begin
                 if (fast_end_pipe) begin
                     fast_partial <= '0;
-                    if (!best_valid || fast_total > best_score ||
-                        (fast_total == best_score && fast_token_pipe < best_token)) begin
-                        best_valid <= 1'b1;
-                        best_score <= fast_total;
-                        best_token <= fast_token_pipe;
+                    if (selecting) begin
+                        if (!best_valid || fast_total > best_score ||
+                            (fast_total == best_score && fast_token_pipe < best_token)) begin
+                            best_valid <= 1'b1;
+                            best_score <= fast_total;
+                            best_token <= fast_token_pipe;
+                        end
+                    end else begin
+                        // The ordinary quantized projection writes one
+                        // signed byte per complete dot to SRAM port A.
+                        // GEMM writes have priority in the top-level arbiter.
+                        fast_store_valid <= 1'b1;
+                        fast_store_addr <= c_base + SRAM_ADDR_WIDTH'(fast_token_pipe);
+                        fast_store_data <= DATA_WIDTH'(requantize(fast_total,q_scale,q_shift));
                     end
                 end else fast_partial <= fast_total;
             end
@@ -406,7 +424,7 @@ module gemm_engine #(
                     fast_delta_pipe <= fast_delta;
                     fast_valid <= 1'b1;
                     fast_end_pipe <= fast_last_word;
-                    fast_token_pipe <= {16'd0,token_offset}+32'(fast_n);
+                    fast_token_pipe <= selecting ? {16'd0,token_offset}+32'(fast_n) : 32'(fast_n);
                     fast_ptr <= fast_ptr + SRAM_ADDR_WIDTH'(8);
                     if (fast_last_word) begin
                         fast_word_idx <= '0;
@@ -422,8 +440,11 @@ module gemm_engine #(
                 end
                 FAST_DRAIN: begin
                     byte_idx <= '0;
-                    state <= last_selection ? STORE_TOKEN : DONE_STATE;
+                    state <= !selecting ? FAST_WRITE_DRAIN : (last_selection ? STORE_TOKEN : DONE_STATE);
                 end
+                // The final quantized byte is registered by FAST_DRAIN.
+                // Commit it on this edge, before announcing completion.
+                FAST_WRITE_DRAIN: state <= DONE_STATE;
                 TILE_INIT: begin
                     row_idx <= '0; col_idx <= '0; byte_idx <= '0;
                     previous <= '0; k_base <= '0;

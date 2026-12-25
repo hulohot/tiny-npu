@@ -837,3 +837,37 @@ The actual full-chip Fmax, external memory controller, and silicon
 throughput are still unverified. Directed DMA tests exercise ARLEN=255,
 4 KiB and 64 KiB crossings, unaligned heads/tails, and mid-long-burst
 fault draining with committed-byte and guard checks.
+
+
+## Streamed quantized single-token projections
+
+The fast GEMV path now handles eligible non-accumulating requantized
+single-row projections with aligned weights and K=8..64 in multiples
+of eight. The compact compiler opt-in physically transposes the
+weight payload, never the independent logical reference or scales.
+A registered quantized result commits one output byte at a time, and
+the final output write drains before completion. Larger K, multiple
+rows, unaligned and accumulating cases retain the original path.
+
+| Context | Prior stalled | New stalled | Prior continuous-read | New continuous-read |
+|---|---:|---:|---:|---:|
+| 9 | 1,664,128 | 1,574,140 | 764,724 | 674,944 |
+| 15 | 1,696,704 | 1,606,712 | 795,720 | 705,784 |
+
+Forty eligible trained projection matrices use the new layout.
+Context 15 still executes 1,616 instructions and reads 3,630,848 bytes
+in 453,856 accepted data beats across 2,111 read-address requests.
+Both contexts return the exact original token and actual K/V bytes,
+with every independent layer and cache check matching. The default
+stalled-memory result is 83.8% fewer cycles than the initial cached
+baseline (9,908,916). Continuous-read sensitivity improves 11.3%
+relative to the prior implementation under the same continuous model.
+
+**Conditional 100 tokens/s threshold crossed:** 705,784 cycles/token
+would project 106.5 tokens/s at the 4×4 tile's 75.1467 MHz extracted
+typical-corner frequency. The full core needs at least 70.5784 MHz
+and sufficient sustained DDR service (at least 363 MB/s read payload
+for 100 tokens/s, before overhead). The default stalled benchmark
+projects 46.8 tokens/s at that reference clock. The full physical
+accelerator, DDR controller and measured silicon throughput are
+not established by this cycle benchmark.

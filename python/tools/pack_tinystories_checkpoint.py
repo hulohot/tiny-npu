@@ -135,6 +135,7 @@ def make_packed_spec(model,tokens,greedy=True,strided_heads=True,cached_context=
                            weights=qhead.astype(int).ravel().tolist(),weight_scale=pair,
                            greedy=greedy,gamma=q4(g,"final.gamma"),beta=q4(b,"final.beta")))
     if prefetch_vocab:
+        if cached_context: spec["stream_projections"]=True
         spec["ucode_base"]=0x9800
         spec["lm_head"].update(tile_rows=256,prefetch=True)
     if align_ddr is None:align_ddr=prefetch_vocab

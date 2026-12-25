@@ -7,7 +7,7 @@ set -euo pipefail
 : "${YOSYS:?Set YOSYS}"
 : "${1:?Pass a synthesis-only run directory}"
 stage="${2:-finish}"
-case "$stage" in floorplan|place|cts|route|finish) ;; *) echo "Unknown stage $stage" >&2; exit 2;; esac
+case "$stage" in floorplan|place|cts|grt|route|finish) ;; *) echo "Unknown stage $stage" >&2; exit 2;; esac
 out="$(realpath "$1")"
 test -s "$out/mapped.v"
 test -s "$out/config.mk"

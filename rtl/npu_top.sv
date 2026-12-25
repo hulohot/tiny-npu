@@ -119,7 +119,7 @@ module npu_top #(
     logic [DATA_WIDTH-1:0] gemm_rd_data;
     logic [63:0] gemm_rd_word;
     logic gemm_rd_en /* verilator public_flat_rd */;
-    logic [15:0] gemm_wr_addr;
+    logic [15:0] gemm_wr_addr /* verilator public_flat_rd */;
     logic [DATA_WIDTH-1:0] gemm_wr_data;
     logic gemm_wr_en;
     

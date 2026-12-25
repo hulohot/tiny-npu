@@ -116,7 +116,9 @@ struct PackedProfile {
             fetch_requests==program.size()/16 && starts==expected &&
             gemm_states[15]==expected_fast && gemm_states[16]==expected_fast_a &&
             gemm_states[17]>=expected_fast && gemm_states[18]==expected_fast_b &&
-            gemm_states[19]==expected_fast && gemm_states[20]==expected_fast_write &&
+            // Six drain edges per selection, plus one for the final
+            // quantized SRAM write to commit. Keep exact stream counts.
+            gemm_states[19]==6*expected_fast+expected_fast_write && gemm_states[20]==expected_fast_write &&
             read_bytes==expected_reads && write_bytes==expected_writes &&
             expected_r==r && ar==rlast && aw==b && expected_w==w && aw==wlast;
     }

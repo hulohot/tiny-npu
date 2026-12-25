@@ -225,3 +225,47 @@ numerical audits and exact token/cache outputs verified. The clock
 needed for conditional 100 tokens/s is now 72.9628 MHz with at
 least 363 MB/s sustained DDR read payload. New physical improvement
 requires measurement; no timing-closure claim.
+
+### SRAM feedback repair placement and pipelined GEMV
+
+The exact SRAM repair placement [physical run](https://github.com/hulohot/tiny-npu/actions/runs/51712461722)
+(`76bf8553bfbb941aa775ef907281c88eeefba8b2`) reports a 26.3443 MHz
+estimated typical-corner Fmax, up from 25.1731 MHz. At the 40 ns
+constraint WNS improved from -1.83346 to -0.111754 ns, TNS from
+-63.0821 to -0.12151 ns, and setup violations from 79 to 2; there
+are still zero hold or placement violations. The same die/macro
+capacity has 12.7001 mm² placed instance area. Estimated wirelength
+falls from 20.8909 to 18.1603 m (-13.1%). At 729,628 continuous-read
+cycles the conditional placed estimate is 36.1 tok/s, not silicon
+or full-route throughput.
+
+Reproduced placement STA using its actual ODB and constraints
+identifies macro bank 3 half 1 Port B dout1[17] through the global
+word mux, the eight-lane streamed GEMV products/reduction and
+`gemm.fast_delta_pipe[17]`. It arrives at 39.92 ns on a 20 ns
+falling-edge launch; the second violation is the neighboring delta
+bit. The old macro-to-macro feedback path is no longer critical.
+
+The next timing experiment captures both SRAM weight and selected
+activation words before the signed products, registers all eight
+products, four pair sums, and final signed delta, then captures
+the completed row sum before requantization/argmax. Valid, row-end
+and full token tags advance together through the computation.
+The input still accepts one word per cycle, including adjacent
+single-word rows; the engine drains all accepted words and final
+writes before reporting done. No new physical clock claim until
+the complete design is placed/routed again.
+
+Because the previous physical runs spend hours in the combined
+route phase, the workflow now explicitly invokes the pinned ORFS
+`cts`, `grt`, and `route` targets in sequence, preserving separate
+CTS and global-route logs and ODB/SDC plus route guides before the
+long detailed route. This does not change physical constraints or
+claim routing completion; it allows recovery from a later timeout.
+
+The final same-fixture baseline #89/new GEMV pipeline comparison
+reproduced 1,630,512 → 1,630,752 stalled cycles and 729,628 →
+729,892 continuous cycles, with exact token/cache bytes and all
+independent numerical audits passing. All 24 RTL regressions
+pass, including the new 17-row full-rate stream directed test.
+Conditional 100 tok/s requires 72.9892 MHz at the stated DDR service.

@@ -113,13 +113,27 @@ module gemm_engine #(
     logic [15:0] fast_n;
     logic [SRAM_ADDR_WIDTH-1:0] fast_ptr;
     logic fast_last_word, fast_last_row, fast_eligible;
+    // Capture the SRAM word before doing any arithmetic. Keep a valid,
+    // row-end and token tag alongside every pipeline stage.
+    logic [63:0] fast_weight_cap, fast_act_cap;
+    logic fast_cap_valid, fast_cap_end;
+    logic [31:0] fast_cap_token;
     logic signed [15:0] fast_products [0:7];
+    logic signed [15:0] fast_product_pipe [0:7];
+    logic fast_product_valid, fast_product_end;
+    logic [31:0] fast_product_token;
     logic signed [16:0] fast_pair [0:3];
+    logic signed [16:0] fast_pair_pipe [0:3];
+    logic fast_pair_valid, fast_pair_end;
+    logic [31:0] fast_pair_token;
     logic signed [17:0] fast_quad [0:1];
     logic signed [18:0] fast_delta, fast_delta_pipe;
     logic signed [ACC_WIDTH-1:0] fast_partial, fast_total;
     logic fast_valid, fast_end_pipe;
     logic [31:0] fast_token_pipe;
+    logic fast_result_valid;
+    logic signed [ACC_WIDTH-1:0] fast_result;
+    logic [31:0] fast_result_token;
     logic fast_store_valid;
     logic [SRAM_ADDR_WIDTH-1:0] fast_store_addr;
     logic [DATA_WIDTH-1:0] fast_store_data;
@@ -132,19 +146,19 @@ module gemm_engine #(
     assign fast_last_word = {1'b0,fast_word_idx}+4'd1==fast_words;
     assign fast_last_row = {1'b0,fast_n}+17'd1>={1'b0,n_dim};
 
-    // Signed 8x8 products followed by a balanced tree. The registered
-    // delta separates the SRAM/multiplier tree from accumulator/argmax.
-    // A stream has no bubble at a row boundary.
+    // Signed 8x8 products and a balanced tree, partitioned between
+    // captured operands, products, pair sums and final delta. The
+    // pipeline accepts one SRAM word per cycle, including row boundaries.
     for (genvar i=0; i<8; i++) begin : gen_fast_products
         assign fast_products[i] =
-            $signed(fast_activation[fast_word_idx][8*i+:8]) *
-            $signed(sram_rd_word[8*i+:8]);
+            $signed(fast_act_cap[8*i+:8]) *
+            $signed(fast_weight_cap[8*i+:8]);
     end
     for (genvar i=0; i<4; i++) begin : gen_fast_pair
-        assign fast_pair[i] = 17'(fast_products[2*i])+17'(fast_products[2*i+1]);
+        assign fast_pair[i] = 17'(fast_product_pipe[2*i])+17'(fast_product_pipe[2*i+1]);
     end
     for (genvar i=0; i<2; i++) begin : gen_fast_quad
-        assign fast_quad[i] = 18'(fast_pair[2*i])+18'(fast_pair[2*i+1]);
+        assign fast_quad[i] = 18'(fast_pair_pipe[2*i])+18'(fast_pair_pipe[2*i+1]);
     end
     assign fast_delta = 19'(fast_quad[0])+19'(fast_quad[1]);
     assign fast_total = fast_partial + ACC_WIDTH'(fast_delta_pipe);
@@ -362,33 +376,64 @@ module gemm_engine #(
             byte_idx <= '0; previous <= '0;
             fast_word_idx <= '0; fast_words <= '0; fast_n <= '0;
             fast_ptr <= '0; fast_partial <= '0;
+            fast_weight_cap <= '0; fast_act_cap <= '0;
+            fast_cap_valid <= 1'b0; fast_cap_end <= 1'b0; fast_cap_token <= '0;
+            fast_product_valid <= 1'b0; fast_product_end <= 1'b0; fast_product_token <= '0;
+            for (int i=0; i<8; i++) fast_product_pipe[i] <= '0;
+            fast_pair_valid <= 1'b0; fast_pair_end <= 1'b0; fast_pair_token <= '0;
+            for (int i=0; i<4; i++) fast_pair_pipe[i] <= '0;
             fast_delta_pipe <= '0; fast_valid <= 1'b0; fast_end_pipe <= 1'b0; fast_token_pipe <= '0;
+            fast_result_valid <= 1'b0; fast_result <= '0; fast_result_token <= '0;
             fast_store_valid <= 1'b0; fast_store_addr <= '0; fast_store_data <= '0;
         end else begin
-            // Consume the registered dot contribution before accepting
-            // the next. Addition uses the same ACC_WIDTH modulo arithmetic
-            // as the tiled array; ties choose the lowest token ID.
-            fast_valid <= 1'b0;
-            fast_store_valid <= 1'b0;
+            // Independent valid tags advance on bubbles as well as
+            // consecutive accepted reads, so arbitrated fetch pauses
+            // cannot stale or duplicate any dot contribution.
+            fast_cap_valid <= 1'b0;
+            fast_product_valid <= fast_cap_valid;
+            if (fast_cap_valid) begin
+                for (int i=0; i<8; i++) fast_product_pipe[i] <= fast_products[i];
+                fast_product_end <= fast_cap_end;
+                fast_product_token <= fast_cap_token;
+            end
+            fast_pair_valid <= fast_product_valid;
+            if (fast_product_valid) begin
+                for (int i=0; i<4; i++) fast_pair_pipe[i] <= fast_pair[i];
+                fast_pair_end <= fast_product_end;
+                fast_pair_token <= fast_product_token;
+            end
+            fast_valid <= fast_pair_valid;
+            if (fast_pair_valid) begin
+                fast_delta_pipe <= fast_delta;
+                fast_end_pipe <= fast_pair_end;
+                fast_token_pipe <= fast_pair_token;
+            end
+            // Consume the registered contribution using the same ACC_WIDTH
+            // modulo arithmetic as the tiled array. Capture each finished
+            // row separately from the requantization/argmax stage.
+            fast_result_valid <= 1'b0;
             if (fast_valid) begin
                 if (fast_end_pipe) begin
                     fast_partial <= '0;
-                    if (selecting) begin
-                        if (!best_valid || fast_total > best_score ||
-                            (fast_total == best_score && fast_token_pipe < best_token)) begin
-                            best_valid <= 1'b1;
-                            best_score <= fast_total;
-                            best_token <= fast_token_pipe;
-                        end
-                    end else begin
-                        // The ordinary quantized projection writes one
-                        // signed byte per complete dot to SRAM port A.
-                        // GEMM writes have priority in the top-level arbiter.
-                        fast_store_valid <= 1'b1;
-                        fast_store_addr <= c_base + SRAM_ADDR_WIDTH'(fast_token_pipe);
-                        fast_store_data <= DATA_WIDTH'(requantize(fast_total,q_scale,q_shift));
-                    end
+                    fast_result <= fast_total;
+                    fast_result_token <= fast_token_pipe;
+                    fast_result_valid <= 1'b1;
                 end else fast_partial <= fast_total;
+            end
+            fast_store_valid <= 1'b0;
+            if (fast_result_valid) begin
+                if (selecting) begin
+                    if (!best_valid || fast_result > best_score ||
+                        (fast_result == best_score && fast_result_token < best_token)) begin
+                        best_valid <= 1'b1;
+                        best_score <= fast_result;
+                        best_token <= fast_result_token;
+                    end
+                end else begin
+                    fast_store_valid <= 1'b1;
+                    fast_store_addr <= c_base + SRAM_ADDR_WIDTH'(fast_result_token);
+                    fast_store_data <= DATA_WIDTH'(requantize(fast_result,q_scale,q_shift));
+                end
             end
             case (state)
                 IDLE: if (start) begin
@@ -421,10 +466,11 @@ module gemm_engine #(
                 end
                 FAST_B_REQ: if (!ucode_port_request) state <= FAST_B_CAP;
                 FAST_B_CAP: begin
-                    fast_delta_pipe <= fast_delta;
-                    fast_valid <= 1'b1;
-                    fast_end_pipe <= fast_last_word;
-                    fast_token_pipe <= selecting ? {16'd0,token_offset}+32'(fast_n) : 32'(fast_n);
+                    fast_weight_cap <= sram_rd_word;
+                    fast_act_cap <= fast_activation[fast_word_idx];
+                    fast_cap_valid <= 1'b1;
+                    fast_cap_end <= fast_last_word;
+                    fast_cap_token <= selecting ? {16'd0,token_offset}+32'(fast_n) : 32'(fast_n);
                     fast_ptr <= fast_ptr + SRAM_ADDR_WIDTH'(8);
                     if (fast_last_word) begin
                         fast_word_idx <= '0;
@@ -439,11 +485,16 @@ module gemm_engine #(
                         state <= FAST_B_REQ;
                 end
                 FAST_DRAIN: begin
-                    byte_idx <= '0;
-                    state <= !selecting ? FAST_WRITE_DRAIN : (last_selection ? STORE_TOKEN : DONE_STATE);
+                    // All accepted reads have tags in the pipeline. Wait
+                    // until the final row has reached the compare/store
+                    // stage and the last quantized write has committed.
+                    if (!(fast_cap_valid || fast_product_valid || fast_pair_valid ||
+                          fast_valid || fast_result_valid || fast_store_valid)) begin
+                        byte_idx <= '0;
+                        state <= !selecting ? FAST_WRITE_DRAIN : (last_selection ? STORE_TOKEN : DONE_STATE);
+                    end
                 end
-                // The final quantized byte is registered by FAST_DRAIN.
-                // Commit it on this edge, before announcing completion.
+                // Keep the original explicit completion fence for writes.
                 FAST_WRITE_DRAIN: state <= DONE_STATE;
                 TILE_INIT: begin
                     row_idx <= '0; col_idx <= '0; byte_idx <= '0;

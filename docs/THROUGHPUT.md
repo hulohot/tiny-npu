@@ -939,3 +939,36 @@ baseline. The new conditional threshold is 72.9628 MHz and at least
 75.1467 MHz reference it projects 103.0 tok/s. Neither that tile's
 clock nor the continuous-read scenario establishes full-core measured
 throughput. A new physical timing evaluation is pending.
+
+## Fully pipelined streamed GEMV dot products
+
+The #89 physical placement report estimates 26.34 MHz at its
+actual feasibility floorplan. The top path is now the half-cycle
+read from an SRAM Port B output through the 8-lane multiply/add
+tree to its delta register. See [ASIC.md](ASIC.md). The new
+GEMV datapath pipelines operand capture, signed products, pair
+sums, delta, completed row sum and output compare/quantization.
+Row-end and token tags accompany each valid word through bubbles
+and the explicit drain. The word streaming initiation interval
+remains one, including for seventeen consecutive one-word input
+rows tested with independent rounded output and dependent-copy
+checks. Exact profiled word and drain lengths are tested.
+
+| Same 15-position trained cached decode | #89 | GEMV pipeline |
+|---|---:|---:|
+| Default deterministic AXI stalls | 1,630,512 | 1,630,752 |
+| Continuous eligible read beats | 729,628 | 729,892 |
+
+The exact prior revision was freshly rebuilt and replayed against
+the same final-token fixture in both modes. All four token/cache
+files match byte for byte, with eight layer and sixteen K/V cache
+audits passed per run; the entire actual eight-step generation
+also preserved all 64 layer and 128 K/V audits and the eight
+tokens [1310,2576,3706,32189,13,1375,550,257]. DDR traffic and
+instruction count remain unchanged. The extra pipeline drain
+costs 240 (0.015%) and 264 (0.036%) cycles, respectively; the
+new stalled result remains 83.5% fewer cycles than the original cached baseline at
+equal clock (6.08× throughput). Conditional 100 tok/s needs
+72.9892 MHz and sustained 363 MB/s read payload plus overhead;
+75.1467 MHz small-tile reference would project 103.0 tok/s. This
+is not a measured full-core clock or hardware throughput.

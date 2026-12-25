@@ -5,7 +5,7 @@ A learning-focused SystemVerilog NPU prototype with Verilator-based regression t
 [![GitHub Codespaces](https://img.shields.io/badge/GitHub%20Codespaces-Ready-blue?logo=github)](https://codespaces.new/hulohot/tiny-npu)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**9,908,916 → 1,630,512 simulated cycles/token (6.08× throughput at equal clock).**
+**9,908,916 → 1,630,752 simulated cycles/token (6.08× throughput at equal clock).**
 The same trained TinyStories GPT-2 3M cached decode at 15 input positions
 now preserves the exact token, all eight layer snapshots and all sixteen
 K/V tensors with just 64 KiB SRAM. Measurements use Verilator 5.032 and
@@ -22,9 +22,10 @@ the same deterministic AXI model; they do not assert a physical Fmax.
 | Full-length AXI4 read bursts | 1,696,704 |
 | Streamed quantized single-token projections | 1,606,712 |
 | Pipelined normalization for physical timing | 1,614,232 |
-| Registered COPY2D and physical SRAM mux repair | **1,630,512** |
+| Registered COPY2D and physical SRAM mux repair | 1,630,512 |
+| Fully pipelined streamed GEMV | **1,630,752** |
 
-**100 tok/s target:** the optimized RTL also completes in 729,628 cycles/token in an explicitly continuous-read AXI sensitivity run, equivalent to **103.0 projected tok/s** at the small compute tile’s 75.1467 MHz. Sustaining 100 tok/s in this scenario requires a full-core clock of at least 72.9628 MHz and sufficient actual memory service (at least 363 MB/s of read payload). This is not the default stalled-memory benchmark or a measured full-ASIC rate. The prior full-core #88 placement estimate is 25.17 MHz (35.3 projected tok/s with that revision’s continuous-read cycle count); new SRAM timing repair is awaiting physical evaluation.
+**100 tok/s target:** the optimized RTL also completes in 729,892 cycles/token in an explicitly continuous-read AXI sensitivity run, equivalent to **103.0 projected tok/s** at the small compute tile’s 75.1467 MHz. Sustaining 100 tok/s in this scenario requires a full-core clock of at least 72.9892 MHz and sufficient actual memory service (at least 363 MB/s of read payload). This is not the default stalled-memory benchmark or a measured full-ASIC rate. The prior full-core #89 placement estimate is 26.34 MHz (36.1 projected tok/s with its continuous-read cycle count); the GEMV pipeline is awaiting physical evaluation.
 
 The [engineering progress report](docs/PROGRESS.md) documents the
 full architecture roadmap, every major improvement, linked PRs,

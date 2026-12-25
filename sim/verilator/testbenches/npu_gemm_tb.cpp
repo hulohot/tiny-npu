@@ -172,7 +172,7 @@ int main(int argc, char** argv) {
         {0x220,uint8_t(-8)},{0x221,uint8_t(-2)}
     };
     for(uint16_t a=0x37F;a<=0x38C;++a)seed.emplace_back(a,0xA5);
-    return run_npu_program_test<Vnpu_gemm>("selection",selection,seed,
+    status=run_npu_program_test<Vnpu_gemm>("selection",selection,seed,
         [&](Vnpu_gemm& top){
             const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
             bool ok=true;
@@ -184,4 +184,62 @@ int main(int argc, char** argv) {
             if(ok)std::cout<<"PASS: repeated selection reset, signed scores, ties and high token IDs\n";
             return ok;
         },200000);
+    if(status) return status;
+    // One aligned 8-element dot per row: prove full-rate read and
+    // write streams even when each successive word terminates a row.
+    // A dependent copy consumes the final quantized byte after drain.
+    constexpr unsigned fast_n=17, fast_k=8;
+    constexpr uint16_t fa=0x1000, fb=0x2000, fc=0x3000, fd=0x3100;
+    seed.clear(); expected.clear();
+    int act[fast_k]={-128,127,-7,8,3,-3,15,-16};
+    for(unsigned k=0;k<fast_k;k++) seed.emplace_back(fa+k,uint8_t(act[k]));
+    for(unsigned n=0;n<fast_n;n++) {
+        int64_t sum=0;
+        for(unsigned k=0;k<fast_k;k++){
+            int w=int((n*29+k*53)%256)-128;
+            seed.emplace_back(fb+n*fast_k+k,uint8_t(w));
+            sum+=act[k]*w;
+        }
+        int64_t scaled=sum*3+128;
+        scaled=scaled>=0 ? scaled/256 : -((-scaled+255)/256);
+        uint8_t result=uint8_t(std::clamp<int64_t>(scaled,-128,127));
+        seed.emplace_back(fc+n,sentinel); seed.emplace_back(fd+n,sentinel);
+        expected.emplace_back(fc+n,result); expected.emplace_back(fd+n,result);
+    }
+    for(uint16_t g:{uint16_t(fc-1),uint16_t(fc+fast_n),uint16_t(fd-1),uint16_t(fd+fast_n)})
+        {seed.emplace_back(g,sentinel);expected.emplace_back(g,sentinel);}
+    std::vector<Instruction> fast_program={
+        {OP_GEMM,3,fc,fa,fb,1,fast_n,fast_k,0x0308},
+        {OP_VEC_COPY,0,fd,fc,0,0,fast_n},
+        {OP_END}
+    };
+    std::vector<std::pair<uint16_t,unsigned>> weights, writes;
+    unsigned edge=0;
+    status=run_npu_program_test<Vnpu_gemm>("fast_pipeline",fast_program,seed,
+        [&](Vnpu_gemm& top){
+            const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
+            bool ok=true;
+            for(const auto& [addr,value]:expected)
+                if(mem[addr]!=value){std::cerr<<"fast GEMV byte/guard mismatch at "<<addr<<'\n';ok=false;}
+            return ok;
+        },200000,{}, {},0xF600,[&](Vnpu_gemm& top){
+            auto& r=*top.rootp;
+            if(r.npu_top__DOT__gemm_rd_en && r.npu_top__DOT__gemm_rd_addr>=fb &&
+                  r.npu_top__DOT__gemm_rd_addr<fb+fast_n*fast_k)
+                weights.emplace_back(r.npu_top__DOT__gemm_rd_addr,edge);
+            if(r.npu_top__DOT__gemm_wr_en)
+                writes.emplace_back(r.npu_top__DOT__gemm_wr_addr,edge);
+            ++edge;
+        });
+    if(status) return status;
+    bool stream=weights.size()==fast_n && writes.size()==fast_n;
+    for(unsigned n=0;n<fast_n && n<weights.size() && n<writes.size();n++){
+        stream &= weights[n].first==fb+n*fast_k && writes[n].first==fc+n;
+        if(n) stream &= weights[n].second==weights[n-1].second+1 &&
+                        writes[n].second==writes[n-1].second+1;
+    }
+    if(!stream){std::cerr<<"FAIL: GEMV pipeline read/write stream not one row per cycle\n";return 1;}
+    std::cout<<"PASS: 17 consecutive GEMV dot rows, full-rate reads/writes, exact rounded outputs, final drain/dependent copy\n";
+    return 0;
+
 }

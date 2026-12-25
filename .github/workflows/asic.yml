@@ -99,7 +99,42 @@ jobs:
             asic-build/run.*/output/results/**/3_place.sdc
           retention-days: 14
           if-no-files-found: warn
-      - name: Clock tree and global/detail routing
+      - name: Clock tree synthesis
+        run: |
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          bash scripts/asic/continue_sky130.sh "$ASIC_RUN" cts
+      - name: Preserve clock-tree checkpoint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky130-cts
+          path: |
+            asic-build/run.*/cts.log
+            asic-build/run.*/output/logs/**/4_*.log
+            asic-build/run.*/output/logs/**/4_*.json
+            asic-build/run.*/output/results/**/4_cts.odb
+            asic-build/run.*/output/results/**/4_cts.sdc
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Global routing
+        run: |
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          bash scripts/asic/continue_sky130.sh "$ASIC_RUN" grt
+      - name: Preserve global-route checkpoint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky130-grt
+          path: |
+            asic-build/run.*/grt.log
+            asic-build/run.*/output/logs/**/5_1_*.log
+            asic-build/run.*/output/logs/**/5_1_*.json
+            asic-build/run.*/output/results/**/5_1_grt.odb
+            asic-build/run.*/output/results/**/5_1_grt.sdc
+            asic-build/run.*/output/results/**/*.guide
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Detailed routing
         run: |
           source "$RUNNER_TEMP/asic-tools/env.sh"
           bash scripts/asic/continue_sky130.sh "$ASIC_RUN" route

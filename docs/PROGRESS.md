@@ -27,7 +27,8 @@ throughout. Measured in Verilator 5.032 using the deterministic AXI model.
 | [#85](https://github.com/hulohot/tiny-npu/pull/85) 256-beat aligned AXI4 reads | 1,696,704 | 82.9% |
 | [#86](https://github.com/hulohot/tiny-npu/pull/86) Streamed quantized single-token projections | 1,606,712 | 83.8% |
 | [#88](https://github.com/hulohot/tiny-npu/pull/88) Pipelined normalization for physical timing | 1,614,232 | 83.7% |
-| Registered COPY2D and physical SRAM mux repair | **1,630,512** | **83.5%** |
+| [#89](https://github.com/hulohot/tiny-npu/pull/89) Registered COPY2D and physical SRAM mux repair | 1,630,512 | 83.5% |
+| Fully pipelined streamed GEMV | **1,630,752** | **83.5%** |
 
 **6.08× equal-clock throughput for the same trained token-generation workload.**
 
@@ -288,3 +289,18 @@ requires at least 72.9628 MHz for the conditional 100 tok/s target.
 All 24 RTL tests and 2,052 real-macro behavioral checks pass.
 The eight generated tokens and all independent layer/K/V audits
 remain unchanged.
+
+### Streamed GEMV pipeline
+
+The SRAM repair placement estimates 26.34 MHz with just two setup
+violations at 40 ns, versus 79 before it. The remaining half-cycle
+path is Port B macro read through the GEMV dot-product tree. The
+new pipeline separates operand capture, products, pair sums, delta,
+row accumulation and final compare/quantization. Independent tests
+prove 17 back-to-back one-word rows at one read and one write per
+cycle, and correct final drain/dependent COPY. All 24 tests pass.
+The same actual cached trained token now uses 1,630,752 stalled
+cycles and 729,892 continuous cycles; all four #89/new same-fixture
+replays preserve exact output/cache bytes. This adds only 0.015%
+and 0.036% cycles respectively; a full physical re-evaluation
+remains necessary.

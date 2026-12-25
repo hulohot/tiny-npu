@@ -20,7 +20,7 @@ module layernorm_engine #(
 );
     localparam int CW=$clog2(MAX_HIDDEN_DIM+1);
     localparam int IW=$clog2(MAX_HIDDEN_DIM);
-    typedef enum logic [2:0] {IDLE, COLLECT, STATS, SQRT, OUTPUT_ROW} state_t;
+    typedef enum logic [2:0] {IDLE, COLLECT, STATS, SQRT, OUTPUT_ROW, DRAIN} state_t;
     state_t state;
     logic [CW-1:0] count, dim;
     logic [5:0] epsilon_shift;
@@ -45,10 +45,15 @@ module layernorm_engine #(
     logic [5:0] sqrt_step;
     logic [63:0] rem_next, trial;
     logic signed [63:0] dim_wide, sum_wide, variance_num;
-    logic signed [CENTER_W-1:0] centered;
-    logic signed [TOTAL_W-1:0] total;
+    logic [4:0] prep_valid, prep_last;
+    logic signed [CENTER_W-1:0] dim_x, centered;
+    logic signed [DATA_WIDTH-1:0] gamma0, gamma1, beta0, beta1;
+    logic signed [TOTAL_W-1:0] gamma_product, beta_product, total;
     logic [TOTAL_W-1:0] magnitude;
+    logic sign_hold;
     logic [7:0] rounded_magnitude;
+    logic ratio_valid;
+    logic [1:0] ratio_tag;
     logic [DATA_WIDTH-1:0] rounded_output;
     assign busy=state!=IDLE;
     assign dim_wide=64'($signed({1'b0,dim}));
@@ -57,14 +62,43 @@ module layernorm_engine #(
     assign variance_num=dim_wide*64'($signed({1'b0,sum_sq}))-sum_wide*sum_wide;
     assign rem_next=(remainder<<2)|{62'd0,radicand[63:62]};
     assign trial=({32'd0,root}<<2)|64'd1;
-    assign centered=CENTER_W'(dim_wide)*CENTER_W'(x_buf[count[IW-1:0]])-CENTER_W'(sum);
-    assign total=(TOTAL_W'(gamma_buf[count[IW-1:0]])*TOTAL_W'(centered)<<<16)
-                 +TOTAL_W'(beta_buf[count[IW-1:0]])*TOTAL_W'($signed({1'b0,root}));
-    assign magnitude=total<0 ? $unsigned(-total) : $unsigned(total);
-    bounded_round_div #(.WIDTH(TOTAL_W),.DEN_WIDTH(32)) ratio (
-        .magnitude(magnitude),.denominator(root),.rounded(rounded_magnitude)
+    // The row statistics remain stable until its final tagged output retires.
+    // Register numerator stages, then stream one entry per cycle through division.
+    always_ff @(posedge clk or negedge rst_n) begin
+        if(!rst_n) begin
+            prep_valid<='0; prep_last<='0; dim_x<='0; centered<='0;
+            gamma0<='0; gamma1<='0; beta0<='0; beta1<='0;
+            gamma_product<='0; beta_product<='0; total<='0;
+            magnitude<='0; sign_hold<=1'b0;
+        end else begin
+            prep_valid<={prep_valid[3:0],state==OUTPUT_ROW};
+            prep_last<={prep_last[3:0],count==dim-1'b1};
+            if(state==OUTPUT_ROW) begin
+                dim_x<=CENTER_W'(dim_wide)*CENTER_W'(x_buf[count[IW-1:0]]);
+                gamma0<=gamma_buf[count[IW-1:0]];
+                beta0<=beta_buf[count[IW-1:0]];
+            end
+            if(prep_valid[0]) begin
+                centered<=dim_x-CENTER_W'(sum);
+                gamma1<=gamma0; beta1<=beta0;
+            end
+            if(prep_valid[1]) begin
+                gamma_product<=(TOTAL_W'(gamma1)*TOTAL_W'(centered))<<<16;
+                beta_product<=TOTAL_W'(beta1)*TOTAL_W'($signed({1'b0,root}));
+            end
+            if(prep_valid[2]) total<=gamma_product+beta_product;
+            if(prep_valid[3]) begin
+                sign_hold<=total<0;
+                magnitude<=total<0 ? $unsigned(-total) : $unsigned(total);
+            end
+        end
+    end
+    bounded_round_div_pipe #(.WIDTH(TOTAL_W),.DEN_WIDTH(32),.TAG_WIDTH(2)) ratio (
+        .clk(clk),.rst_n(rst_n),.in_valid(prep_valid[4]),.magnitude(magnitude),
+        .denominator(root),.in_tag({prep_last[4],sign_hold}),
+        .out_valid(ratio_valid),.rounded(rounded_magnitude),.out_tag(ratio_tag)
     );
-    assign rounded_output=total<0 ? DATA_WIDTH'(-$signed({1'b0,rounded_magnitude})) :
+    assign rounded_output=ratio_tag[0] ? DATA_WIDTH'(-$signed({1'b0,rounded_magnitude})) :
                           rounded_magnitude>=8'd128 ? DATA_WIDTH'(127) : DATA_WIDTH'(rounded_magnitude);
 
     always_ff @(posedge clk or negedge rst_n) begin
@@ -110,13 +144,16 @@ module layernorm_engine #(
                     else sqrt_step<=sqrt_step+1'b1;
                 end
                 OUTPUT_ROW: begin
-                    data_out<=rounded_output;
-                    out_valid<=1'b1;
-                    if(count==dim-1'b1) begin done<=1'b1; state<=IDLE; end
+                    if(count==dim-1'b1) state<=DRAIN;
                     else count<=count+1'b1;
                 end
+                DRAIN: ;
                 default: state<=IDLE;
             endcase
+            if(ratio_valid) begin
+                data_out<=rounded_output; out_valid<=1'b1;
+                if(ratio_tag[1]) begin done<=1'b1; state<=IDLE; end
+            end
         end
     end
 endmodule

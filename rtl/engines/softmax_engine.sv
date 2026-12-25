@@ -51,7 +51,7 @@ module softmax_engine #(
         25'h0000005, 25'h0000005, 25'h0000005, 25'h0000004, 25'h0000004, 25'h0000004, 25'h0000004, 25'h0000003,
         25'h0000003, 25'h0000003, 25'h0000003, 25'h0000003, 25'h0000002, 25'h0000002, 25'h0000002, 25'h0000002
     };
-    typedef enum logic [1:0] {IDLE,COLLECT,EXP_SUM,NORMALIZE} state_t;
+    typedef enum logic [2:0] {IDLE,COLLECT,EXP_SUM,NORMALIZE,DRAIN} state_t;
     state_t state;
     logic [CW-1:0] count,width,valid_count;
     logic signed [DATA_WIDTH-1:0] max_val;
@@ -65,11 +65,24 @@ module softmax_engine #(
     assign exp_val=count<valid_count && !delta[8] ? EXP_LUT[delta[7:0]] : 25'd0;
 
     logic [31:0] numerator;
+    logic num_valid, num_last;
     logic [7:0] rounded;
-    assign numerator=32'(exp_val)*32'd127;
-    // e <= sum for a valid row, so the exact rounded quotient is 0..127.
-    bounded_round_div #(.WIDTH(32),.DEN_WIDTH(29)) ratio (
-        .magnitude(numerator),.denominator(sum),.rounded(rounded)
+    logic ratio_valid, ratio_last;
+    // Register numerator before the exact seven-stage quotient pipeline.
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin numerator<='0; num_valid<=1'b0; num_last<=1'b0; end
+        else begin
+            num_valid<=state==NORMALIZE;
+            if(state==NORMALIZE) begin
+                numerator<=32'(exp_val)*32'd127;
+                num_last<=count==width-1'b1;
+            end
+        end
+    end
+    bounded_round_div_pipe #(.WIDTH(32),.DEN_WIDTH(29),.TAG_WIDTH(1)) ratio (
+        .clk(clk),.rst_n(rst_n),.in_valid(num_valid),.magnitude(numerator),
+        .denominator(sum),.in_tag(num_last),.out_valid(ratio_valid),
+        .rounded(rounded),.out_tag(ratio_last)
     );
 
     always_ff @(posedge clk or negedge rst_n) begin
@@ -97,12 +110,16 @@ module softmax_engine #(
                     else count<=count+1'b1;
                 end
                 NORMALIZE: begin
-                    data_out<=DATA_WIDTH'(rounded);out_valid<=1'b1;
-                    if(count==width-1'b1) begin done<=1'b1;state<=IDLE;end
+                    if(count==width-1'b1) state<=DRAIN;
                     else count<=count+1'b1;
                 end
+                DRAIN: ;
                 default: state<=IDLE;
             endcase
+            if(ratio_valid) begin
+                data_out<=DATA_WIDTH'(rounded); out_valid<=1'b1;
+                if(ratio_last) begin done<=1'b1; state<=IDLE; end
+            end
         end
     end
 endmodule

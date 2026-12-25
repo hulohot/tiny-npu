@@ -16,6 +16,7 @@ def main():
     p.add_argument("--source-head", required=True)
     p.add_argument("--source-tree", required=True)
     p.add_argument("--odb-sha", required=True)
+    p.add_argument("--head-record", choices=("recovery-head.txt", "closure-head.txt", "antenna-pass-head.txt"), default="recovery-head.txt")
     a = p.parse_args()
     root = a.root.resolve()
     build = root / "asic-build"
@@ -24,7 +25,7 @@ def main():
     build.mkdir()
     unpack(a.archive, a.sha, build)
     run = one(build, "run.*")
-    old_head, old_tree = (run / "recovery-head.txt").read_text().splitlines()
+    old_head, old_tree = (run / a.head_record).read_text().splitlines()
     if (old_head, old_tree) != (a.source_head, a.source_tree):
         raise ValueError("Routed source commit/tree mismatch")
     provenance = (run / "provenance.txt").read_text().splitlines()
@@ -46,6 +47,29 @@ def main():
     ]:
         if digest(run / rel) != expected:
             raise ValueError(f"Immutable {rel} mismatch")
+    # Retain previous pass provenance and separate its reports and transient
+    # dirty checkpoint from the new run's output names.
+    if a.head_record != "recovery-head.txt":
+        prior = run / "prior-antenna-evidence"
+        if prior.exists():
+            earlier = run / "earlier-antenna-evidence"
+            if earlier.exists():
+                raise ValueError("Ambiguous earlier antenna evidence")
+            prior.rename(earlier)
+        prior.mkdir()
+        for path in (run / "routed-source.json", run / "antenna1.log",
+                     run / "antenna2.log", run / a.head_record):
+            if path.exists():
+                path.rename(prior / path.name)
+        for suffix in ("odb", "sdc"):
+            path = results / f"5_2_antenna_dirty.{suffix}"
+            if path.exists():
+                path.rename(prior / path.name)
+        for directory, glob in ((run / "output/logs/sky130hd/tiny_npu_full/base", "5_2_*"),
+                                (run / "output/reports/sky130hd/tiny_npu_full/base", "5_route_drc*"),
+                                (run / "output/reports/sky130hd/tiny_npu_full/base", "drt_antennas.log")):
+            for path in directory.glob(glob):
+                path.rename(prior / path.name)
     config = run / "config.mk"
     original = config.read_text()
     old_run = re.search(r"^export SYNTH_NETLIST_FILES = (.+)/mapped\.v$", original, re.M).group(1)

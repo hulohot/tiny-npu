@@ -474,3 +474,20 @@ estimated Fmax, but both estimates exceed the required 35.8347 MHz.
 Detailed routing, actual GDS, extracted timing and rule checks will
 determine whether the reduced area is viable. The baseline remains
 unchanged and its antenna cleanup runs separately.
+
+### First incremental antenna repair
+
+The [#96 one-pass antenna repair](https://github.com/hulohot/tiny-npu/actions/runs/51823867975)
+restores the exact #94 routed ODB, repairs one pass, and reroutes with the
+same 27.5 ns constraint. The new actual ODB (artifact 17867083287)
+has SHA256 `f50e19c5154385312804900c6ee86759d5161cb3dbb437a0d5052e591137a9ed`.
+The met2 short is gone; the remaining TritonRoute marker is met5 spacing
+between VSS and SRAM write-data bit 89. Antenna nets decline from
+1,074 to 272 (74.7% fewer); antenna pins from 1,569 to 378.
+The new GDS is artifact 17867520579. Extracted STA (artifact 17867675994)
+reports typical-corner Fmax 38.91 MHz (25.70 ns minimum period),
+setup WNS +1.2120 ns, hold WNS +0.0696 ns and zero TNS/violations at
+27.5 ns. This still projects 108.6 tok/s at continuous DDR reads.
+It is not signoff: one routing spacing marker and 272 antenna nets
+remain, and no foundry DRC/LVS or IR signoff has been performed. A
+second checkpointed repair pass will preserve these measured results.

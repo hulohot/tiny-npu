@@ -40,8 +40,10 @@ constraint. The deterministic stalled-AXI case projects 66.8 tok/s at Fmax.
 100 tok/s requires at least 35.8347 MHz and 363 MB/s sustained read payload
 (plus overhead). This is an engineering layout with two detailed-router
 violations and outstanding antenna checks, not signoff or measured silicon.
-A separate 5% smaller die experiment has passed global routing; extracted
-timing and detailed-route data for that version are pending.
+The [5% smaller routed die](https://github.com/hulohot/tiny-npu/actions/runs/51831076948)
+(34.2 mm², 40.14% core utilization at GRT) also reaches 36.59 MHz extracted
+Fmax, projecting **102.1 tok/s**, with zero setup and hold endpoint violations
+at 27.5 ns. Antenna and routing-rule cleanup remain in progress for both layouts.
 
 The [engineering progress report](docs/PROGRESS.md) documents the
 full architecture roadmap, every major improvement, linked PRs,

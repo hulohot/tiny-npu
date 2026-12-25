@@ -16,7 +16,7 @@ def main():
     p.add_argument("--source-head", required=True)
     p.add_argument("--source-tree", required=True)
     p.add_argument("--odb-sha", required=True)
-    p.add_argument("--head-record", choices=("recovery-head.txt", "closure-head.txt", "antenna-pass-head.txt"), default="recovery-head.txt")
+    p.add_argument("--head-record", choices=("recovery-head.txt", "closure-head.txt", "antenna-pass-head.txt", "height-route-head.txt"), default="recovery-head.txt")
     a = p.parse_args()
     root = a.root.resolve()
     build = root / "asic-build"
@@ -29,7 +29,24 @@ def main():
     if (old_head, old_tree) != (a.source_head, a.source_tree):
         raise ValueError("Routed source commit/tree mismatch")
     provenance = (run / "provenance.txt").read_text().splitlines()
-    origin = json.loads((run / "restored-checkpoint.json").read_text())
+    origin_file = run / "restored-checkpoint.json"
+    if a.head_record == "height-route-head.txt":
+        height = json.loads((run / "height-experiment.json").read_text())
+        height_source = json.loads((run / "height-route-source.json").read_text())
+        if (height["experiment_die_um"] != [7200, 4750]
+                or height["experiment_y_rows_um"] != [150, 850, 3400, 4100]
+                or height["clock_ns"] != 27.5
+                or (height["source_head"], height["source_tree"])
+                != (height_source["synthesis_source_head"], height_source["synthesis_source_tree"])):
+            raise ValueError("Invalid height provenance")
+        origin = {"source_head": height["source_head"], "source_tree": height["source_tree"],
+                  "synthesis_zip_sha256": height["archive_sha256"],
+                  "grt_zip_sha256": height_source["grt_zip_sha256"],
+                  "checkpoint_sha256": height_source["checkpoint_sha256"],
+                  "physical_variant": "height4750"}
+        origin_file.write_text(json.dumps(origin, indent=2) + "\n")
+    else:
+        origin = json.loads(origin_file.read_text())
     if provenance[0] != origin["source_head"] or (run / "git-tree.txt").read_text().strip() != origin["source_tree"]:
         raise ValueError("Synthesis provenance mismatch")
     for value in ("word_bytes=32", "clock_ns=27.5", "full_floorplan=roomy"):
@@ -72,6 +89,11 @@ def main():
                 path.rename(prior / path.name)
     config = run / "config.mk"
     original = config.read_text()
+    if origin.get("physical_variant") == "height4750":
+        if ("export DIE_AREA = 0 0 7200 4750" not in original.splitlines()
+                or "export CORE_AREA = 50 50 7150 4700" not in original.splitlines()
+                or "roomy {set ys {150 850 3400 4100}; set x0 150; set pitch 880}" not in (run / "macro_place.tcl").read_text()):
+            raise ValueError("Height configuration was changed")
     old_run = re.search(r"^export SYNTH_NETLIST_FILES = (.+)/mapped\.v$", original, re.M).group(1)
     old_macro = re.search(r"^export ADDITIONAL_LEFS = (.+)/[^/]+\.lef$", original, re.M).group(1)
     macro = a.openram.resolve() / Path(old_macro).name

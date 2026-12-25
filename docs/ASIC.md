@@ -509,3 +509,25 @@ This projects 107.9 tok/s with the same 358,347 continuous-read cycles
 and external memory assumption. The preceding, short-free first-pass
 checkpoint is retained; the third pass restores the exact second-pass
 checkpoint to evaluate further closure without changing RTL or constraints.
+
+### Routed 5% smaller die still projects over 100 tok/s
+
+The exact [#97 full detailed-route and extracted STA run](https://github.com/hulohot/tiny-npu/actions/runs/51831076948)
+produces a complete 7.2 × 4.75 mm (34.2 mm²) GDS with all 32 SRAM
+macros, retaining the same netlist and original 27.5 ns clock constraint.
+The GRT core instance utilization was 40.14% (vs ~38% on the roomy die).
+Actual detailed-route wire length is 26.509 m, with 3,283,451 vias.
+The single residual router marker is met5 spacing between net
+`_186135_` and VDD at (4227.06, 3398.08)–(4228.66, 3398.86) µm;
+1,132 antenna nets / 1,674 pins remain. Routed artifact 17871947935
+contains the ODB SHA256 `7db87cabc484c23153cb9a1a79de2107ca81ec04be272cb2dc0fada31e61ccd7`.
+GDS artifact 17872595914 and extracted STA artifact 17872945087 preserve
+the real implementation. Typical extracted Fmax is **36.59 MHz** (27.33 ns),
+with setup WNS +0.1698 ns, hold WNS +0.0549 ns and zero TNS or endpoint
+violations at 27.5 ns. This projects **102.1 tok/s** with the same 358,347
+continuous-read cycles and DDR service, but only ~0.58 ns period headroom
+relative to the 100 tok/s threshold. The 36 mm² roomy design remains
+the fallback (108+ tok/s before further rule repair). The smaller layout
+needs antenna/spacing repair and fresh extracted timing; no foundry
+signoff or silicon measurement is claimed. Further die shrink should
+wait until these timing and routing margins are understood.

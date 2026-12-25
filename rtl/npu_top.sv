@@ -8,7 +8,8 @@ module npu_top #(
     parameter ACC_WIDTH = 32,
     parameter ARRAY_SIZE = 16,
     parameter SRAM0_SIZE = 65536,  // 64KB
-    parameter SRAM1_SIZE = 8192     // 8KB
+    parameter SRAM1_SIZE = 8192,    // 8KB
+    parameter WORD_BYTES = 8       // 8, 16 or 32
 )(
     input  logic        clk,
     input  logic        rst_n,
@@ -39,7 +40,7 @@ module npu_top #(
     output logic [1:0]  m_axi_arburst,
     output logic        m_axi_arvalid,
     input  logic        m_axi_arready,
-    input  logic [63:0] m_axi_rdata,
+    input  logic [WORD_BYTES*8-1:0] m_axi_rdata,
     input  logic [1:0]  m_axi_rresp,
     input  logic        m_axi_rlast,
     input  logic        m_axi_rvalid,
@@ -50,8 +51,8 @@ module npu_top #(
     output logic [1:0]  m_axi_awburst,
     output logic        m_axi_awvalid,
     input  logic        m_axi_awready,
-    output logic [63:0] m_axi_wdata,
-    output logic [7:0]  m_axi_wstrb,
+    output logic [WORD_BYTES*8-1:0] m_axi_wdata,
+    output logic [WORD_BYTES-1:0] m_axi_wstrb,
     output logic        m_axi_wlast,
     output logic        m_axi_wvalid,
     input  logic        m_axi_wready,
@@ -117,9 +118,9 @@ module npu_top #(
     // GEMM
     logic [15:0] gemm_rd_addr /* verilator public_flat_rd */;
     logic [DATA_WIDTH-1:0] gemm_rd_data;
-    logic [63:0] gemm_rd_word;
+    logic [WORD_BYTES*8-1:0] gemm_rd_word;
     logic gemm_rd_en /* verilator public_flat_rd */;
-    logic [15:0] gemm_wr_addr;
+    logic [15:0] gemm_wr_addr /* verilator public_flat_rd */;
     logic [DATA_WIDTH-1:0] gemm_wr_data;
     logic gemm_wr_en;
     
@@ -166,8 +167,8 @@ module npu_top #(
     logic [DATA_WIDTH-1:0] dma_rd_data;
     logic dma_rd_en /* verilator public_flat_rd */;
     logic [15:0] dma_wr_addr /* verilator public_flat_rd */;
-    logic [63:0] dma_wr_data;
-    logic [7:0] dma_wr_strb /* verilator public_flat_rd */;
+    logic [WORD_BYTES*8-1:0] dma_wr_data;
+    logic [WORD_BYTES-1:0] dma_wr_strb /* verilator public_flat_rd */;
     logic dma_wr_en /* verilator public_flat_rd */;
     logic dma_wr_request /* verilator public_flat_rd */;
     logic dma_write_ready;
@@ -243,7 +244,7 @@ module npu_top #(
     // ========================================================================
     // Microcode Controller
     // ========================================================================
-    microcode_controller #(.DATA_WIDTH(DATA_WIDTH)) controller (
+    microcode_controller #(.DATA_WIDTH(DATA_WIDTH), .WORD_BYTES(WORD_BYTES)) controller (
         .clk(clk),
         .rst_n(rst_n),
         .start(start_pulse),
@@ -312,7 +313,7 @@ module npu_top #(
     // ========================================================================
     // SRAM Top
     // ========================================================================
-    sram_top #(.DATA_WIDTH(DATA_WIDTH)) sram (
+    sram_top #(.DATA_WIDTH(DATA_WIDTH), .WORD_BYTES(WORD_BYTES)) sram (
         .clk(clk),
         .rst_n(rst_n),
         .gemm_rd_addr(gemm_rd_addr),
@@ -368,7 +369,7 @@ module npu_top #(
     // Engines
     // ========================================================================
     
-    gemm_engine #(.DATA_WIDTH(DATA_WIDTH)) gemm (
+    gemm_engine #(.DATA_WIDTH(DATA_WIDTH), .WORD_BYTES(WORD_BYTES)) gemm (
         .clk(clk),
         .rst_n(rst_n),
         .start(gemm_start),
@@ -402,7 +403,7 @@ module npu_top #(
         .array_weight_in(gemm_array_weight_in_unused)
     );
     
-    dma_engine #(.DATA_WIDTH(DATA_WIDTH)) dma (
+    dma_engine #(.DATA_WIDTH(DATA_WIDTH), .WORD_BYTES(WORD_BYTES)) dma (
         .clk(clk),
         .rst_n(rst_n),
         .start(dma_start),

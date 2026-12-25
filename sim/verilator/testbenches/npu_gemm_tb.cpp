@@ -46,6 +46,7 @@ int main(int argc, char** argv) {
     std::vector<Read> read_expected;
     std::vector<std::pair<uint16_t,bool>> read_actual;
     std::vector<unsigned> read_cycles;
+    std::vector<uint16_t> write_expected, write_actual;
     unsigned measured_edge=0;
     bool unexpected_read=false;
     auto preserve = [&](uint16_t addr, uint8_t val) {
@@ -89,6 +90,15 @@ int main(int argc, char** argv) {
             preserve(t.b+(t.transpose ? j*t.k+k : k*t.n+j),uint8_t(v));
         }
         unsigned stride=t.requant ? 1 : 4;
+        // Result writes are in output-tile order, then row/column and
+        // byte order. The registered writeback stages must never emit a
+        // stale/duplicated byte or advance before a previous value read.
+        for(unsigned mb=0;mb<t.m;mb+=16)
+            for(unsigned nb=0;nb<t.n;nb+=16)
+                for(unsigned i=mb;i<std::min<unsigned>(mb+16,t.m);++i)
+                    for(unsigned j=nb;j<std::min<unsigned>(nb+16,t.n);++j)
+                        for(unsigned byte=0;byte<stride;++byte)
+                            write_expected.push_back(uint16_t(t.c+(i*t.n+j)*stride+byte));
         preserve(t.c-1,sentinel); preserve(t.c+t.m*t.n*stride,sentinel);
         for (unsigned i=0;i<t.m;++i) for(unsigned j=0;j<t.n;++j) {
             unsigned off=(i*t.n+j)*stride;
@@ -143,10 +153,12 @@ int main(int argc, char** argv) {
                     read_cycles.push_back(measured_edge);
                 } else if(state!=10) unexpected_read=true; // PREV_REQ
             }
+            if(root.npu_top__DOT__gemm_wr_en)
+                write_actual.push_back(root.npu_top__DOT__gemm_wr_addr);
             ++measured_edge;
         });
     if(status) return status;
-    bool correct=!unexpected_read && a_captures==expected_a_reads && b_captures==expected_b_reads &&
+    bool correct=write_actual==write_expected && !unexpected_read && a_captures==expected_a_reads && b_captures==expected_b_reads &&
         read_expected.size()==read_actual.size() && read_expected.size()==expected_a_reads+expected_b_reads;
     for(size_t i=0;i<read_expected.size() && i<read_actual.size();++i) {
         const auto& e=read_expected[i];
@@ -154,10 +166,11 @@ int main(int argc, char** argv) {
         if(!e.first) correct &= i>0 && read_cycles[i]==read_cycles[i-1]+1;
     }
     if(!correct) {
-        std::cerr<<"FAIL: GEMM operand read address, count, order or within-row timing mismatch\n";
+        std::cerr<<"FAIL: GEMM operand read or ordered result write address/count/timing mismatch\n";
         return 1;
     }
     std::cout<<"PASS: "<<a_captures<<" A and "<<b_captures<<" B operand word chunks, exact addresses and consecutive within-row reads\n";
+    std::cout<<"PASS: "<<write_actual.size()<<" exact ordered tiled output-byte writes and guards\n";
     // Two separate reductions in one program: the second must reset the
     // earlier positive maximum, and compare signed negative scores.
     // First tile's dst is intentionally untouched until SELECT_LAST.
@@ -172,7 +185,7 @@ int main(int argc, char** argv) {
         {0x220,uint8_t(-8)},{0x221,uint8_t(-2)}
     };
     for(uint16_t a=0x37F;a<=0x38C;++a)seed.emplace_back(a,0xA5);
-    return run_npu_program_test<Vnpu_gemm>("selection",selection,seed,
+    status=run_npu_program_test<Vnpu_gemm>("selection",selection,seed,
         [&](Vnpu_gemm& top){
             const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
             bool ok=true;
@@ -184,4 +197,62 @@ int main(int argc, char** argv) {
             if(ok)std::cout<<"PASS: repeated selection reset, signed scores, ties and high token IDs\n";
             return ok;
         },200000);
+    if(status) return status;
+    // One aligned 8-element dot per row: prove full-rate read and
+    // write streams even when each successive word terminates a row.
+    // A dependent copy consumes the final quantized byte after drain.
+    constexpr unsigned fast_n=17, fast_k=8;
+    constexpr uint16_t fa=0x1000, fb=0x2000, fc=0x3000, fd=0x3100;
+    seed.clear(); expected.clear();
+    int act[fast_k]={-128,127,-7,8,3,-3,15,-16};
+    for(unsigned k=0;k<fast_k;k++) seed.emplace_back(fa+k,uint8_t(act[k]));
+    for(unsigned n=0;n<fast_n;n++) {
+        int64_t sum=0;
+        for(unsigned k=0;k<fast_k;k++){
+            int w=int((n*29+k*53)%256)-128;
+            seed.emplace_back(fb+n*fast_k+k,uint8_t(w));
+            sum+=act[k]*w;
+        }
+        int64_t scaled=sum*3+128;
+        scaled=scaled>=0 ? scaled/256 : -((-scaled+255)/256);
+        uint8_t result=uint8_t(std::clamp<int64_t>(scaled,-128,127));
+        seed.emplace_back(fc+n,sentinel); seed.emplace_back(fd+n,sentinel);
+        expected.emplace_back(fc+n,result); expected.emplace_back(fd+n,result);
+    }
+    for(uint16_t g:{uint16_t(fc-1),uint16_t(fc+fast_n),uint16_t(fd-1),uint16_t(fd+fast_n)})
+        {seed.emplace_back(g,sentinel);expected.emplace_back(g,sentinel);}
+    std::vector<Instruction> fast_program={
+        {OP_GEMM,3,fc,fa,fb,1,fast_n,fast_k,0x0308},
+        {OP_VEC_COPY,0,fd,fc,0,0,fast_n},
+        {OP_END}
+    };
+    std::vector<std::pair<uint16_t,unsigned>> weights, writes;
+    unsigned edge=0;
+    status=run_npu_program_test<Vnpu_gemm>("fast_pipeline",fast_program,seed,
+        [&](Vnpu_gemm& top){
+            const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
+            bool ok=true;
+            for(const auto& [addr,value]:expected)
+                if(mem[addr]!=value){std::cerr<<"fast GEMV byte/guard mismatch at "<<addr<<'\n';ok=false;}
+            return ok;
+        },200000,{}, {},0xF600,[&](Vnpu_gemm& top){
+            auto& r=*top.rootp;
+            if(r.npu_top__DOT__gemm_rd_en && r.npu_top__DOT__gemm_rd_addr>=fb &&
+                  r.npu_top__DOT__gemm_rd_addr<fb+fast_n*fast_k)
+                weights.emplace_back(r.npu_top__DOT__gemm_rd_addr,edge);
+            if(r.npu_top__DOT__gemm_wr_en)
+                writes.emplace_back(r.npu_top__DOT__gemm_wr_addr,edge);
+            ++edge;
+        });
+    if(status) return status;
+    bool stream=weights.size()==fast_n && writes.size()==fast_n;
+    for(unsigned n=0;n<fast_n && n<weights.size() && n<writes.size();n++){
+        stream &= weights[n].first==fb+n*fast_k && writes[n].first==fc+n;
+        if(n) stream &= weights[n].second==weights[n-1].second+1 &&
+                        writes[n].second==writes[n-1].second+1;
+    }
+    if(!stream){std::cerr<<"FAIL: GEMV pipeline read/write stream not one row per cycle\n";return 1;}
+    std::cout<<"PASS: 17 consecutive GEMV dot rows, full-rate reads/writes, exact rounded outputs, final drain/dependent copy\n";
+    return 0;
+
 }

@@ -9,7 +9,7 @@ model="$(realpath "$OPENRAM_ROOT/$MACRO/$MACRO.v")"
 out="${1:-$HERE/../../build/asic-bank-test}"
 mkdir -p "$out"
 out="$(realpath "$out")"
-"$VERILATOR" --binary --timing --top-module bank_tb -Wno-fatal -j "${ASIC_THREADS:-4}" \
+"$VERILATOR" --binary --timing --top-module bank_tb -GWORD_BYTES="${ASIC_WORD_BYTES:-8}" -Wno-fatal -j "${ASIC_THREADS:-4}" \
   --Mdir "$out" "$HERE/bank_tb.sv" "$HERE/sram_word_bank_sky130.sv" "$model" > "$out/build.log" 2>&1
 "$out/Vbank_tb" > "$out/test.log" 2>&1
 grep '^PASS:' "$out/test.log"

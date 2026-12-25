@@ -871,3 +871,228 @@ for 100 tokens/s, before overhead). The default stalled benchmark
 projects 46.8 tokens/s at that reference clock. The full physical
 accelerator, DDR controller and measured silicon throughput are
 not established by this cycle benchmark.
+
+
+## Pipelined normalization for physical timing
+
+This is a targeted clock-frequency repair, not an equal-clock cycle
+speedup. In the first full placed chip, the row-counter-to-output
+normalization paths exceeded the 40 ns feasibility constraint.
+The exact divider pipeline, staged LayerNorm numerator and banked
+softmax exponential ROM are described with isolated mapped timing in
+[ASIC.md](ASIC.md).
+
+| Same 15-position trained cached decode | Prior #86 | Timing repair |
+|---|---:|---:|
+| Default deterministic AXI stalls | 1,606,712 | 1,614,232 |
+| Continuous eligible read beats | 705,784 | 713,248 |
+
+The prior RTL was rebuilt and replayed on exactly the new fixture,
+reproducing both baseline counts. Both implementations returned token
+257 and byte-identical exported K/V caches; each passed all eight
+layer and sixteen cache audits. The new RTL separately ran the
+eight-step generation from prompt IDs [7454,2402,257,640,11,612,373,257],
+selecting 1310,2576,3706,32189,13,1375,550,257 with all 64 layer and
+128 cache audits passing. Only a final host tokenizer text-rendering
+call failed with the installed tokenizers API; all RTL launches and
+hardware output bytes were verified.
+
+On the original stalled model, 1,614,232 cycles is 83.7% fewer than
+the initial 9,908,916 baseline, 6.14x equal-clock throughput.
+The continuous-read sensitivity is 1.06% slower in cycles than #86
+because of added row pipeline latency. It would project 105.4 tok/s
+at the small tile's 75.1467 MHz estimated Fmax, and requires full-core
+71.3248 MHz and sustained DDR payload at least 363 MB/s for 100 tok/s.
+No full-core physical rate is established by this benchmark.
+
+## Registered COPY2D and SRAM bank mux timing experiment
+
+Full-core placement of the preceding #88 normalization repair reports
+25.17 MHz versus 10.58 MHz (2.38×). The new critical path traverses
+physical SRAM bank read, direct COPY2D, and another bank's write input
+in half a cycle; see [ASIC.md](ASIC.md). Register the COPY2D read byte
+before its write, replicate byte data on the masked write bus and use
+registered one-hot bank decode with bank-local byte selection on port A.
+These preserve byte addressing and SRAM capacity.
+
+| Same 15-position trained cached decode | Prior #88 | SRAM timing repair |
+|---|---:|---:|
+| Default deterministic AXI stalls | 1,614,232 | 1,630,512 |
+| Continuous eligible read beats | 713,248 | 729,628 |
+
+Both candidate runs selected token 257. A fresh build of exact #88
+reproduced 1,614,232 and 713,248 cycles with the identical fixture.
+The exported token and full K/V bytes compare exactly across all
+four replays. All eight layer and sixteen cache
+audits passed in each run. The complete eight-step actual trained
+generation again yielded IDs [1310,2576,3706,32189,13,1375,550,257],
+with 64 independent layer and 128 independent cache audits matching
+the fixed-point reference. The same prompt produces “Once upon a time,
+there was a little girl named Mia. She had a”. DDR payload remains
+3,630,848 read bytes and 15,876 write bytes per final token.
+
+The added capture cycle costs 1.01% under standard stalls and 2.30%
+under continuous reads compared with #88. The stalled count remains
+83.5% lower (6.08× equal-clock throughput) than the initial cached
+baseline. The new conditional threshold is 72.9628 MHz and at least
+363 MB/s sustained DDR read payload; at the separate small tile's
+75.1467 MHz reference it projects 103.0 tok/s. Neither that tile's
+clock nor the continuous-read scenario establishes full-core measured
+throughput. A new physical timing evaluation is pending.
+
+## Fully pipelined streamed GEMV dot products
+
+The #89 physical placement report estimates 26.34 MHz at its
+actual feasibility floorplan. The top path is now the half-cycle
+read from an SRAM Port B output through the 8-lane multiply/add
+tree to its delta register. See [ASIC.md](ASIC.md). The new
+GEMV datapath pipelines operand capture, signed products, pair
+sums, delta, completed row sum and output compare/quantization.
+Row-end and token tags accompany each valid word through bubbles
+and the explicit drain. The word streaming initiation interval
+remains one, including for seventeen consecutive one-word input
+rows tested with independent rounded output and dependent-copy
+checks. Exact profiled word and drain lengths are tested.
+
+| Same 15-position trained cached decode | #89 | GEMV pipeline |
+|---|---:|---:|
+| Default deterministic AXI stalls | 1,630,512 | 1,630,752 |
+| Continuous eligible read beats | 729,628 | 729,892 |
+
+The exact prior revision was freshly rebuilt and replayed against
+the same final-token fixture in both modes. All four token/cache
+files match byte for byte, with eight layer and sixteen K/V cache
+audits passed per run; the entire actual eight-step generation
+also preserved all 64 layer and 128 K/V audits and the eight
+tokens [1310,2576,3706,32189,13,1375,550,257]. DDR traffic and
+instruction count remain unchanged. The extra pipeline drain
+costs 240 (0.015%) and 264 (0.036%) cycles, respectively; the
+new stalled result remains 83.5% fewer cycles than the original cached baseline at
+equal clock (6.08× throughput). Conditional 100 tok/s needs
+72.9892 MHz and sustained 363 MB/s read payload plus overhead;
+75.1467 MHz small-tile reference would project 103.0 tok/s. This
+is not a measured full-core clock or hardware throughput.
+
+## Vector operand and microcode-word capture
+
+#90 CTS estimates 29.29 MHz with no setup or hold violations at
+the 40 ns feasibility clock. Two remaining half-cycle macro-read
+paths feed vector arithmetic and microcode bit assembly directly.
+See [ASIC.md](ASIC.md). The registered capture states separate
+those arithmetic and mux paths; linear COPY uses the registered
+byte-copy route and preserves the original per-byte forward order.
+
+| Same 15-position trained cached decode | #90 | Capture repair |
+|---|---:|---:|
+| Default deterministic AXI stalls | 1,630,752 | 1,639,046 |
+| Continuous eligible read beats | 729,892 | 738,762 |
+
+Fresh builds of #90 and the candidate replay the same final-token
+fixture, reproducing all four counts. All four actual token and
+full K/V cache byte dumps match, each with eight layer and sixteen
+cache audits passing. The full actual eight-step generation
+again produces the same eight token IDs and all 64 layer/128
+cache audits. AXI payload remains unchanged at 3,630,848 read and
+15,876 write bytes. There are 24 passing regression tests, including
+forward-overlap COPY, in-place vector addition, 4 KiB bank crossing
+and all seven unaligned instruction start lanes.
+
+The extra capture cycles cost 0.51% stalled and 1.22% continuous
+relative to #90, leaving 83.5% fewer stalled cycles (6.05× equal
+clock) than the original cached baseline. The conditional throughput
+threshold is now 73.8762 MHz and sustained DDR payload at least
+363 MB/s; 75.1467 MHz small-tile clock would project 101.7 tok/s,
+not measured full-ASIC throughput.
+
+## Staged tiled GEMM writeback and roomy floorplan
+
+The #91 compact timing report identifies a long full-cycle path
+from tiled row selection through requantization to a physical
+SRAM input. #90 global routing completed with residual congestion;
+see [ASIC.md](ASIC.md). Separate the tiled result address, selected
+sum, signed scaled multiply, and formatted output into registered
+stages. Capture address and sum on the same edge for commands that
+do not read previous C. Preserve sequential output and accumulation
+semantics; the fast GEMV datapath is unchanged. A new wider-channel
+physical experiment enables CTS and incremental timing repair.
+
+| Same trained workload | #91 | Staged tiled writeback |
+|---|---:|---:|
+| Context-15 cached decode, deterministic AXI stalls | 1,639,046 | 1,647,986 |
+| Context-15 cached decode, continuous eligible read beats | 738,762 | 747,590 |
+| 8-position prefill, deterministic AXI stalls | 2,090,094 | 2,237,554 |
+
+Fresh builds of the exact prior and new revisions replay the same
+fixtures. The four final-token outputs and full K/V byte dumps
+match exactly; the prefill token and cache also match. All eight
+new RTL replay steps preserve the same tokens and cache bytes
+as the freshly completed actual autoregression, with all 64 layer
+and 128 K/V goldens audited independently. All 24 RTL tests pass,
+including 3,850 ordered tiled output writes, irregular transposition,
+accumulation and quantization, and 17 consecutive streaming rows.
+Final-token payload remains 3,630,848 read and 15,876 write bytes.
+
+The new stages cost 0.55% stalled and 1.19% continuous cycles for
+context-15 decode, and 7.06% prefill cycles. The stalled decode
+remains 83.4% below original cached baseline (6.01× equal-clock
+throughput). To project 100 tok/s requires 74.7590 MHz of full-core
+clock and adequate 363 MB/s sustained DDR payload. The separate
+75.1467 MHz small-tile reference projects 100.5 tok/s; full-core
+physical timing remains much lower and not measured hardware.
+
+## Configurable 128/256-bit memory and streaming GEMV
+
+The previous 64-bit #92 global-route estimate is 39.9689 MHz. At
+that clock the 3,630,848-byte read payload alone requires at least
+453,856 64-bit beats per token: even perfect compute cannot reach
+100 tok/s. Widen the AXI and SRAM datapath together, keeping the
+64 KiB capacity and byte-addressed program format. Two/four/eight
+32-bit macros in parallel form 64/128/256-bit words, with
+16/8/4 depth banks respectively. All 32 physical memories remain.
+Aligned GEMV uses 8/16/32 signed lanes; other 8-byte-aligned
+GEMV commands retain an exact 8-byte subword path. Unaligned and
+tiled GEMM commands retain checked byte order. Microcode fetch uses
+the accepted physical word, and both DMA overlap checks and
+streaming projection eligibility exclude physical-word hazards.
+The compiler can align allocations and DDR payloads to the selected
+width, with padding outside DMA intervals.
+
+Same trained context-15 fixture, compiled with 32-byte alignment,
+exact original #92 baseline and parameterized candidates:
+
+| Physical word width | Default deterministic AXI stalls | Continuous eligible read beats | Accepted read beats |
+|---|---:|---:|---:|
+| 64-bit (#92) | 1,647,986 | 747,634 | 453,856 |
+| 128-bit | 930,223 | 479,563 | 226,928 |
+| 256-bit | 582,303 | 358,347 | 113,464 |
+
+All output token and K/V byte dumps match the same trained
+reference. Read payload is 3,630,848 bytes and write payload 15,876
+bytes in every run; all eight layer and sixteen cache checks pass.
+The actual eight-step 256-bit generation from prompt IDs
+[7454,2402,257,640,11,612,373,257] produces the identical eight IDs
+[1310,2576,3706,32189,13,1375,550,257] and exact cache bytes as
+the full 64-bit generation. All 64 layer/128 K/V audits pass in
+both. Prefill drops from 2,237,554 to 1,166,027 cycles.
+
+The 256-bit result is **94.1% fewer stalled cycles/token** than
+the original 9,908,916-cycle cached baseline (17.02x at equal
+clock), and 64.7% fewer than the prior 64-bit #92 design. The
+continuous-read result is 52.1% fewer cycles than #92 on this
+identical fixture. Wider beats change delivered bytes per cycle;
+these are **not** comparisons at a fixed external memory bandwidth.
+At 358,347 cycles/token, the target requires full-core Fmax at least
+35.8347 MHz and sustained 363 MB/s of read payload plus overhead.
+The independent #92 64-bit physical estimate would project
+111.5 tok/s if achieved by this wider design. Its actual physical
+timing is still pending. See [ASIC.md](ASIC.md).
+
+Reproduce numerical tests using default CMake configuration
+(`NPU_Packed_Wide` uses 32-byte words), or configure a separate
+build with `-DNPU_WIDE_BYTES=16`. For a trained run, use
+`python -m python.tools.rtl_tinystories_generate` with the pinned
+checkpoint, `test_npu_packed_wide`, `--kv-cache --prefetch-vocab
+--align-ddr --memory-word-bytes 32`, the same prompt and eight
+steps. Replay the final fixture using `TINY_NPU_STREAM_READS=1`
+for the continuous-read sensitivity; compare actual cache and
+token bytes. No model files are tracked.

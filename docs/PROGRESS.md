@@ -1,4 +1,4 @@
-# Tiny NPU engineering progress: 83.8% fewer cycles per token
+# Tiny NPU engineering progress: 83.4% fewer cycles per token
 
 A numerical RTL accelerator now runs trained transformer inference with
 independent fixed-point validation, on-chip greedy selection, a host-managed
@@ -25,9 +25,14 @@ throughout. Measured in Verilator 5.032 using the deterministic AXI model.
 | [#80](https://github.com/hulohot/tiny-npu/pull/80) Elastic LOAD commits + aligned DDR payloads | 2,041,916 | 79.4% |
 | [#84](https://github.com/hulohot/tiny-npu/pull/84) Streaming vocabulary GEMV + word-wide microcode fetch | 1,696,780 | 82.9% |
 | [#85](https://github.com/hulohot/tiny-npu/pull/85) 256-beat aligned AXI4 reads | 1,696,704 | 82.9% |
-| Streamed quantized single-token projections | **1,606,712** | **83.8%** |
+| [#86](https://github.com/hulohot/tiny-npu/pull/86) Streamed quantized single-token projections | 1,606,712 | 83.8% |
+| [#88](https://github.com/hulohot/tiny-npu/pull/88) Pipelined normalization for physical timing | 1,614,232 | 83.7% |
+| [#89](https://github.com/hulohot/tiny-npu/pull/89) Registered COPY2D and physical SRAM mux repair | 1,630,512 | 83.5% |
+| [#90](https://github.com/hulohot/tiny-npu/pull/90) Fully pipelined streamed GEMV | 1,630,752 | 83.5% |
+| [#91](https://github.com/hulohot/tiny-npu/pull/91) Registered vector operands and instruction assembly | 1,639,046 | 83.5% |
+| Staged tiled GEMM writeback | **1,647,986** | **83.4%** |
 
-**6.17× equal-clock throughput for the same trained token-generation workload.**
+**6.01× equal-clock throughput for the same trained token-generation workload.**
 
 At #79, 1,490,465 cycles overlap GEMM with DDR loading, with no unexpected
 concurrent engine activity. A same-256-row-tile serial run takes 3,819,188
@@ -256,3 +261,120 @@ reproduction commands, layout images, and fabrication prerequisites.
 - Larger model shapes, precision calibration, quality evaluation, and
   reductions in model weight traffic. The current trained model is a
   research checkpoint, not a production-scale LLM.
+
+
+### Timing-driven normalization repair
+
+The first full placed design identified LayerNorm and softmax output
+arithmetic as the dominant paths. Pipelining exact arithmetic and
+banking the exp LUT reduces isolated gate-only paths (not full-core
+routed timing); [ASIC timing evidence](ASIC.md) gives details. It adds
+0.47% cycles to the directly comparable stalled 15-position trained
+decode, and 1.06% to the continuous-read sensitivity (713,248 cycles).
+All independently audited tensors and actual cache/token bytes match
+the same-fixture #86 replay. The new required full-core frequency is
+71.3248 MHz for 100 tok/s at sufficient memory service. At the
+representative 75.1467 MHz small-tile clock, the conditional rate
+would be 105.4 tok/s, not measured full-core throughput.
+
+### SRAM feedback-path timing experiment
+
+Full #88 placement confirms a 2.38× estimated Fmax improvement
+(10.58 → 25.17 MHz), but the critical path now crosses the SRAM
+read mux, unregistered COPY2D feedback and SRAM write mux in half
+a clock cycle. A captured COPY2D byte and locally selected SRAM
+byte lanes break that direct feedback path. A new physical run
+is required to establish any resulting clock improvement. The
+registered-copy latency adds 1.01% stalled cycles and 2.30%
+continuous-read cycles versus #88; 729,628 continuous cycles
+requires at least 72.9628 MHz for the conditional 100 tok/s target.
+All 24 RTL tests and 2,052 real-macro behavioral checks pass.
+The eight generated tokens and all independent layer/K/V audits
+remain unchanged.
+
+### Streamed GEMV pipeline
+
+The SRAM repair placement estimates 26.34 MHz with just two setup
+violations at 40 ns, versus 79 before it. The remaining half-cycle
+path is Port B macro read through the GEMV dot-product tree. The
+new pipeline separates operand capture, products, pair sums, delta,
+row accumulation and final compare/quantization. Independent tests
+prove 17 back-to-back one-word rows at one read and one write per
+cycle, and correct final drain/dependent COPY. All 24 tests pass.
+The same actual cached trained token now uses 1,630,752 stalled
+cycles and 729,892 continuous cycles; all four #89/new same-fixture
+replays preserve exact output/cache bytes. This adds only 0.015%
+and 0.036% cycles respectively; a full physical re-evaluation
+remains necessary.
+
+### Vector and fetch capture
+
+The GEMV pipeline has zero setup/hold violations at 40 ns in both
+placement and CTS, with estimated 29.29 MHz post-CTS. Vector
+arithmetic and instruction assembly still span half-cycle macro
+read paths. Register the vector operands and accepted instruction
+word; use direct capture for ordinary linear COPY. All 24 regressions
+pass, including in-place and forward-overlap vector operations and
+instructions at seven unaligned lanes spanning a 4 KiB bank boundary.
+The same actual trained cached decode now uses 1,639,046 stalled and
+738,762 continuous cycles; token/cache outputs match prior RTL
+byte for byte. This adds 0.51% and 1.22% cycles, respectively,
+with a conditional 100 tok/s target of 73.8762 MHz. New physical
+results and route completion are still needed.
+
+### Staged tiled writeback and routability
+
+The first #90 full-core global route completes, with 402,929 routed
+nets and 30.87 m of estimated wire, yet residual route congestion
+and antenna violations remain; post-global-route timing estimate
+is 21.11 MHz. #91's compact placement/CTS estimate is 27.62 MHz.
+Its longest full-cycle path runs through tiled output selection,
+requantization and SRAM write steering. Stage result addresses,
+sums, scaling and output formatting; enlarge macro routing corridors
+with a 36 mm² feasibility die and enable CTS/incremental route repair.
+The 26.24 mm² compact experiment remains reproducible. All 24 RTL
+regressions pass; 3,850 exact ordered tiled output-byte writes
+and guards are checked, as is the existing one-word/cycle GEMV.
+The same final trained cached decode adds 0.55% stalled and 1.19%
+continuous cycles versus #91, with identical token/cache bytes.
+The 8-token prefill takes 7.06% more cycles. Conditional 100 tok/s
+now requires 74.7590 MHz. New physical evaluation remains pending.
+
+### Wider words and a reachable full-core clock target
+
+The roomy #92 full-core global route estimates 39.97 MHz with
+zero setup/hold violations at 40 ns, and 99.91% less wire
+overflow than #91's compact route. Detailed routing is pending.
+At this clock the 64-bit path cannot supply 3.63 MB per token
+fast enough. Extend the data path to selectable 64/128/256-bit
+words and 8/16/32 GEMV lanes, preserving 64 KiB, all numerical
+formats and byte addresses. The 256-bit final cached decode is
+582,303 stalled and 358,347 continuous cycles; actual trained
+token/cache outputs match the complete 64-bit generation.
+That is 94.1% fewer cycles than the first cached baseline
+(17.02x equal-clock throughput with a wider memory interface),
+and cuts the conditional full-core 100 tok/s clock threshold
+from 74.76 to 35.83 MHz. The new ASIC flow explicitly targets
+27.5 ns, and actual timing and GDS remain pending.
+
+### Full-core SKY130 milestone reached
+
+The final 36.0 mm² [routed engineering implementation](https://github.com/hulohot/tiny-npu/actions/runs/51859721192)
+contains all 256 MACs and 32 SRAM macros (64 KiB), with actual GDS,
+zero router DRC markers across 16 overlapping regions, and positive
+setup (+1.1354 ns) and hold (+0.0621 ns) WNS at 27.5 ns (zero endpoint
+violations and TNS). The typical extracted Fmax is 38.87 MHz,
+projecting **108.5 tok/s** with continuous eligible DDR beats,
+or 101.5 tok/s at 27.5 ns. The stalled case projects 66.8 tok/s
+at Fmax. This is the same bit-exact trained-model workload with
+94.1% fewer stalled cycles/token. The 5% smaller 34.2 mm² die
+also passes timing, projecting 101.7 tok/s, with one residual
+router spacing marker. See [ASIC](ASIC.md) for exact artifacts,
+physical experiments, and distinctions from foundry signoff.
+
+Remaining work: 122 antenna-violating nets on the roomy layout,
+foundry DRC/LVS, multicorner and power/IR/EM signoff, actual external
+DDR controller/board validation at ≥363 MB/s read payload plus
+overhead, and hardware measurement. The project has demonstrated
+a viable engineering layout and a conditional throughput target,
+not manufactured silicon.

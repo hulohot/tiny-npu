@@ -46,6 +46,22 @@ int main(int argc, char** argv) {
         expected.emplace_back(large_dst + i, value);
     }
 
+    // Preserve the former forward byte-copy semantics even when the
+    // destination overlaps source and straddles a 4 KiB depth bank.
+    constexpr uint16_t alias=0x6ffd, alias_count=11;
+    for(unsigned i=0;i<=alias_count;i++) {
+        initial.emplace_back(alias+i,uint8_t(0x32+i));
+        expected.emplace_back(alias+i,0x32);
+    }
+    add(alias-1,sentinel); add(alias+alias_count+1,sentinel);
+    // Both operands are read for each element before writing in place.
+    constexpr uint16_t in_place=0x7ffd, rhs=0x9005;
+    for(unsigned i=0;i<av.size();++i) {
+        initial.emplace_back(in_place+i,uint8_t(av[i]));
+        add(rhs+i,bv[i]);
+        expected.emplace_back(in_place+i,uint8_t(std::clamp(av[i]+bv[i],-128,127)));
+    }
+    add(in_place-1,sentinel); add(in_place+av.size(),sentinel);
     const uint16_t n = av.size();
     // Intentionally omit BARRIER: dependent instructions must serialize.
     std::vector<Instruction> program = {
@@ -54,6 +70,8 @@ int main(int argc, char** argv) {
         {OP_VEC_MUL, 0, mul, a, b, 0, n},
         {OP_VEC_COPY, 0, zero, a, 0, 0, 0},
         {OP_VEC_COPY, 0, large_dst, large_src, 0, 0, large_count},
+        {OP_VEC_COPY, 0, alias+1, alias, 0, 0, alias_count},
+        {OP_VEC_ADD, 0, in_place, in_place, rhs, 0, n},
         {OP_END}
     };
 
@@ -73,7 +91,7 @@ int main(int argc, char** argv) {
                 std::cerr << std::dec << errors << " SRAM byte mismatches\n";
                 return false;
             }
-            std::cout << "PASS: ADD/MUL/COPY, dependent dispatch, zero count, 4096 elements and sentinels\n";
+            std::cout << "PASS: ADD/MUL/COPY, dependent dispatch, zero count, 4096 elements, overlapping copy, in-place add and sentinels\n";
             return true;
         }, 30000);
     if(legacy_status)return legacy_status;
@@ -102,6 +120,18 @@ int main(int argc, char** argv) {
     initial.emplace_back(0x7a01,sentinel);expected.emplace_back(0x7a01,23);
     initial.emplace_back(0x7a02,sentinel);expected.emplace_back(0x7a02,36);
     initial.emplace_back(0x7a03,sentinel);expected.emplace_back(0x7a03,49);
+    // Cross both physical depth-bank and 64-bit word boundaries;
+    // all destination lanes must honor the byte strobe and preserve guards.
+    constexpr uint16_t bank_src=0x4ffc, bank_dst=0x8ffd;
+    for(unsigned r=0;r<2;++r)
+        for(unsigned c=0;c<9;++c)
+            add(bank_src+r*13+c,uint8_t(173+r*19+c*7));
+    for(unsigned j=0;j<29;++j){
+        unsigned off=j?j-1:0;
+        initial.emplace_back(bank_dst-1+j,sentinel);
+        expected.emplace_back(bank_dst-1+j,j&&off/17<2&&off%17<9?
+            uint8_t(173+(off/17)*19+(off%17)*7):sentinel);
+    }
     program={
         {OP_VEC_COPY2D,0,tmp,gs,0,rows,cols,pitch,cols},
         {OP_VEC_COPY2D,0,out,tmp,0,rows,cols,cols,dst_pitch},
@@ -109,6 +139,7 @@ int main(int argc, char** argv) {
         {OP_VEC_COPY2D,0,0x6a01,gs,0,rows,0,pitch,11},
         {OP_VEC_COPY2D,0,0x7a01,out,0,1,3,0xff00,0xff00},
         {OP_VEC_COPY,0,0x7b01,0x7a01,0,0,3},
+        {OP_VEC_COPY2D,0,bank_dst,bank_src,0,2,9,13,17},
         {OP_END}
     };
     for(unsigned j=0;j<3;++j){initial.emplace_back(0x7b01+j,sentinel);expected.emplace_back(0x7b01+j,uint8_t(23+13*j));}
@@ -118,7 +149,7 @@ int main(int argc, char** argv) {
             bool ok=true;
             for(const auto& [addr,value]:expected)
                 if(mem[addr]!=value){std::cerr<<"COPY2D mismatch at "<<addr<<'\n';ok=false;}
-            if(ok)std::cout<<"PASS: COPY2D gather/scatter, strides, gaps, zero dimensions and guards\n";
+            if(ok)std::cout<<"PASS: COPY2D gather/scatter, strides, gaps, cross-bank byte lanes, zero dimensions and guards\n";
             return ok;
         },30000);
 }

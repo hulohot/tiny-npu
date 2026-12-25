@@ -69,7 +69,7 @@ struct PackedProfile {
         if(top.m_axi_rvalid && top.m_axi_rready) { ++r; rlast+=top.m_axi_rlast; }
         if(top.m_axi_wvalid && top.m_axi_wready) {
             ++w; wlast+=top.m_axi_wlast;
-            for(unsigned lane=0;lane<8;++lane) write_bytes+=(top.m_axi_wstrb>>lane)&1;
+            for(unsigned lane=0;lane<NPU_WORD_BYTES;++lane) write_bytes+=(top.m_axi_wstrb>>lane)&1;
         }
         if(top.m_axi_bvalid && top.m_axi_bready) ++b;
         waits[0]+=top.m_axi_arvalid&&!top.m_axi_arready;
@@ -93,13 +93,17 @@ struct PackedProfile {
                     // streaming path, not just pass the token via fallback.
                     const auto u16=[&](unsigned o){ return unsigned(program[i+o]) | (unsigned(program[i+o+1])<<8); };
                     const unsigned flags=program[i+1], a=u16(4), b=u16(6),
-                                   m=u16(8), n=u16(10), k=u16(12);
+                                   m=u16(8), n=u16(10), k=u16(12), dst=u16(2);
+                    const bool safe_write=NPU_WORD_BYTES==8 || (flags&0xf)==0x9 ||
+                        (dst+n+NPU_WORD_BYTES-1)/NPU_WORD_BYTES<=b/NPU_WORD_BYTES ||
+                        (b+uint64_t(n)*k+NPU_WORD_BYTES-1)/NPU_WORD_BYTES<=dst/NPU_WORD_BYTES;
                     if (((flags&0xf)==0x9 || (flags&0xf)==0x3) && m==1 && n!=0 && k>=8 && k<=64 &&
-                        k%8==0 && a%8==0 && b%8==0) {
+                        k%8==0 && a%8==0 && b%8==0 && safe_write) {
                         ++expected_fast;
                         if ((flags&0xf)==0x3) ++expected_fast_write;
-                        expected_fast_a+=k/8;
-                        expected_fast_b+=uint64_t(n)*(k/8);
+                        const unsigned step=(k%NPU_WORD_BYTES==0 && a%NPU_WORD_BYTES==0 && b%NPU_WORD_BYTES==0) ? NPU_WORD_BYTES : 8;
+                        expected_fast_a+=k/step;
+                        expected_fast_b+=uint64_t(n)*(k/step);
                     }
                     break;
                 }
@@ -116,7 +120,9 @@ struct PackedProfile {
             fetch_requests==program.size()/16 && starts==expected &&
             gemm_states[15]==expected_fast && gemm_states[16]==expected_fast_a &&
             gemm_states[17]>=expected_fast && gemm_states[18]==expected_fast_b &&
-            gemm_states[19]==expected_fast && gemm_states[20]==expected_fast_write &&
+            // Six drain edges per selection, plus one for the final
+            // quantized SRAM write to commit. Keep exact stream counts.
+            gemm_states[19]==6*expected_fast+expected_fast_write && gemm_states[20]==expected_fast_write &&
             read_bytes==expected_reads && write_bytes==expected_writes &&
             expected_r==r && ar==rlast && aw==b && expected_w==w && aw==wlast;
     }

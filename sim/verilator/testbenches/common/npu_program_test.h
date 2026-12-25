@@ -10,22 +10,26 @@
 #include <stdexcept>
 #include <vector>
 #include "npu_utils.h"
+#ifndef NPU_WORD_BYTES
+#define NPU_WORD_BYTES 8
+#endif
 
 // Simulation-only little-endian byte view of actual packed SRAM words.
 template<class Words> struct SramByteView {
     const Words& words;
     uint8_t operator[](unsigned address) const {
-        return uint8_t(words[address>>3] >> (8*(address&7)));
+        if constexpr (NPU_WORD_BYTES==8) return uint8_t(words[address/8] >> (8*(address%8)));
+        else return uint8_t(words[address/NPU_WORD_BYTES][(address%NPU_WORD_BYTES)/4] >> (8*(address%4)));
     }
 };
 template<class Words> SramByteView(const Words&) -> SramByteView<Words>;
 
 inline void write_sram0_words(std::ostream& out, const std::vector<uint8_t>& image) {
     if (image.size()!=65536) throw std::runtime_error("Invalid SRAM0 byte image");
-    for(size_t i=0;i<image.size();i+=8) {
-        uint64_t word=0;
-        for(unsigned lane=0;lane<8;++lane) word|=uint64_t(image[i+lane])<<(8*lane);
-        out<<std::hex<<std::setw(16)<<std::setfill('0')<<word<<'\n';
+    for(size_t i=0;i<image.size();i+=NPU_WORD_BYTES) {
+        for(unsigned lane=NPU_WORD_BYTES;lane>0;--lane)
+            out<<std::hex<<std::setw(2)<<std::setfill('0')<<unsigned(image[i+lane-1]);
+        out<<'\n';
     }
 }
 

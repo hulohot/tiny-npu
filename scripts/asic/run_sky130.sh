@@ -74,7 +74,10 @@ PY
     sha256sum "${sources[@]}" sram_top_macro.sv > rtl_sha256.txt
     "$SV2V" "${sources[@]}" sram_top_macro.sv > "$rtl_name"
     readmacro="read_liberty -lib $maclib"
-    parameter=""
+    word_bytes="${ASIC_WORD_BYTES:-8}"
+    case "$word_bytes" in 8|16|32) ;; *) echo "ASIC_WORD_BYTES must be 8, 16 or 32" >&2; exit 2;; esac
+    parameter="chparam -set WORD_BYTES $word_bytes npu_top"
+    printf 'word_bytes=%s\n' "$word_bytes" >> provenance.txt
     coarse_opts="-noshare"
     macro_check="select -assert-count 32 t:$macro"
     lib_stats="-liberty $maclib"
@@ -86,26 +89,47 @@ foreach p [all_inputs] {
 set_output_delay -clock clk 4 [all_outputs]
 set_false_path -from [get_ports rst_n]
 SDC
+    clock_ns="${ASIC_CLOCK_NS:-40}"
+    if ! [[ "$clock_ns" =~ ^[0-9]+([.][0-9]+)?$ ]] || ! awk -v n="$clock_ns" 'BEGIN {exit !(n>0)}'; then
+        echo "ASIC_CLOCK_NS must be a positive clock period in ns" >&2; exit 2
+    fi
+    sed -i "s/-period 40 /-period $clock_ns /" constraint.sdc
+    printf 'clock_ns=%s\n' "$clock_ns" >> provenance.txt
     cat > global_connect.tcl <<TCL
 source "$flow/platforms/sky130hd/global_connect.tcl"
 add_global_connection -net VDD -inst_pattern {.*} -pin_pattern {^vccd1\$} -power
 add_global_connection -net VSS -inst_pattern {.*} -pin_pattern {^vssd1\$} -ground
 TCL
-    cp "$HERE/macro_place.tcl" .
+    # Preserve the original compact feasibility floorplan for exact
+    # comparisons, and make the new roomy routing experiment explicit.
+    full_floorplan="${ASIC_FULL_FLOORPLAN:-roomy}"
+    case "$full_floorplan" in
+        compact)
+            full_die="6400 4100"; full_core="6350 4050"
+            full_density=0.50; full_halo=20; full_repair=1; full_tns=5 ;;
+        roomy)
+            full_die="7200 5000"; full_core="7150 4950"
+            full_density=0.42; full_halo=30; full_repair=0; full_tns=25 ;;
+        *) echo "Unknown ASIC_FULL_FLOORPLAN: $full_floorplan" >&2; exit 2 ;;
+    esac
+    printf 'set npu_layout %s\n' "$full_floorplan" > macro_place.tcl
+    cat "$HERE/macro_place.tcl" >> macro_place.tcl
+    printf 'full_floorplan=%s\n' "$full_floorplan" >> provenance.txt
     physical_config="export ADDITIONAL_LEFS = $macro_path/$macro.lef
 export ADDITIONAL_LIBS = $maclib
 export ADDITIONAL_GDS = $macro_path/$macro.gds
-export DIE_AREA = 0 0 6400 4100
-export CORE_AREA = 50 50 6350 4050
+export DIE_AREA = 0 0 $full_die
+export CORE_AREA = 50 50 $full_core
 export MACRO_PLACEMENT_TCL = $out/macro_place.tcl
 export GLOBAL_CONNECT_TCL = $out/global_connect.tcl
-export PLACE_DENSITY = 0.50
-export MACRO_ROWS_HALO_X = 20
-export MACRO_ROWS_HALO_Y = 20
+export PLACE_DENSITY = $full_density
+export MACRO_ROWS_HALO_X = $full_halo
+export MACRO_ROWS_HALO_Y = $full_halo
 export SKIP_FLOORPLAN_REPAIR_TIMING = 1
-export SKIP_CTS_REPAIR_TIMING = 1
-export SKIP_INCREMENTAL_REPAIR = 1
-export TNS_END_PERCENT = 5"
+export SKIP_CTS_REPAIR_TIMING = $full_repair
+export SKIP_INCREMENTAL_REPAIR = $full_repair
+export TNS_END_PERCENT = $full_tns
+export GPL_TIMING_DRIVEN = 0"
 fi
 cat > synth.ys <<YS
 read_liberty -lib $lib

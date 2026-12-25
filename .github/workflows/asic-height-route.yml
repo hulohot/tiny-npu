@@ -1,0 +1,172 @@
+name: SKY130 height-only detailed routing
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/asic-height-route.yml'
+      - 'scripts/asic/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sky130-height-route-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  physical:
+    if: (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && (github.head_ref || github.ref_name) == 'sky130-height-route'
+    runs-on: ubuntu-latest
+    container: debian:13
+    timeout-minutes: 355
+    defaults:
+      run:
+        shell: bash
+    env:
+      QT_QPA_PLATFORM: offscreen
+      ASIC_THREADS: '4'
+      ASIC_WORD_BYTES: '32'
+      ASIC_CLOCK_NS: '27.5'
+    steps:
+      - name: Install system tools
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git unzip make time yosys verilator build-essential \
+            python3 python3-venv python3-yaml python3-matplotlib libgl1 libegl1 \
+            libxkbcommon0 libfontconfig1 libdbus-1-3 rsync \
+            libsm6 libice6 libx11-xcb1 libxcb-cursor0 libxcb-icccm4 \
+            libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xkb1 libxkbcommon-x11-0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install pinned public design tools
+        run: bash scripts/asic/install_ci_tools.sh "$RUNNER_TEMP/asic-tools"
+      - name: Verify only flow support and documentation changes
+        run: |
+          set -euo pipefail
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
+          head=76f11283b19836e84a97acc8bf335d5ccb068677
+          test "$(git rev-parse "$head^{tree}")" = fddd310a53ccdc2662267078a7e5760ba8ed7b66
+          git merge-base --is-ancestor "$head" HEAD
+          test "$(git diff --name-only "$head" HEAD)" = "$(printf '%s\n' .github/workflows/asic-height-route.yml .github/workflows/asic.yml README.md docs/ASIC.md scripts/asic/restore_height_route.py)"
+      - name: Restore exact height-only GRT checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          curl -fLsS --retry 3 -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/17864459616/zip" \
+            -o "$RUNNER_TEMP/height-grt.zip"
+          run="$(python3 scripts/asic/restore_height_route.py --archive "$RUNNER_TEMP/height-grt.zip" \
+            --sha 0974be45fdd63f3896482539087abbba250124379fd75235a9cc4e4f1aed719f \
+            --source-head 76f11283b19836e84a97acc8bf335d5ccb068677 \
+            --source-tree fddd310a53ccdc2662267078a7e5760ba8ed7b66 \
+            --odb-sha 3f55d1afe8a8dc08f1bb2a1fc7f0534ab0032429d7231f44d8726e02bde80eec \
+            --sdc-sha 1b913f3cf202ff7d16eb7109bf77ae694f7bd50e93ff090d756def69a56ede20 \
+            --guide-sha 184df6530d54b2917c9f78c45a2793f639586a442fd7afe575449d0150197827 \
+            --root "$GITHUB_WORKSPACE" --orfs "$ORFS_ROOT" --openram "$OPENRAM_ROOT")"
+          echo "ASIC_RUN=$run" >> "$GITHUB_ENV"
+          cat "$run/height-route-source.json"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
+          git rev-parse HEAD > "$run/height-route-head.txt"
+          git rev-parse HEAD^{tree} >> "$run/height-route-head.txt"
+      - name: Detailed routing before antenna repair
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          make -C "$ORFS_ROOT/flow" DESIGN_CONFIG="$ASIC_RUN/config.mk" \
+            WORK_HOME="$ASIC_RUN/output" OPENROAD_EXE="$OPENROAD" \
+            YOSYS_EXE="$(command -v "$YOSYS")" \
+            SKIP_ANTENNA_REPAIR_POST_DRT=1 do-5_2_route 2>&1 | tee "$ASIC_RUN/route.log"
+          result="$ASIC_RUN/output/results/sky130hd/tiny_npu_full/base"
+          test -s "$result/5_2_route.odb"
+          test -s "$result/5_2_route.sdc"
+      - name: Preserve initial routed checkpoint and unresolved-rule reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky130-height4750-route
+          path: |
+            asic-build/run.*/route.log
+            asic-build/run.*/mapped.v
+            asic-build/run.*/config*.mk
+            asic-build/run.*/constraint.sdc
+            asic-build/run.*/macro_place.tcl
+            asic-build/run.*/global_connect*.tcl
+            asic-build/run.*/provenance.txt
+            asic-build/run.*/git-tree.txt
+            asic-build/run.*/height-route-head.txt
+            asic-build/run.*/height-route-source.json
+            asic-build/run.*/height-experiment.json
+            asic-build/run.*/closure-head.txt
+            asic-build/run.*/output/logs/**/5_2_*
+            asic-build/run.*/output/reports/**/5_route_drc*
+            asic-build/run.*/output/reports/**/drt_antennas.log
+            asic-build/run.*/output/results/**/5_2_route.odb
+            asic-build/run.*/output/results/**/5_2_route.sdc
+            asic-build/run.*/output/results/**/*.guide
+          retention-days: 14
+          if-no-files-found: error
+      - name: Export height-only actual GDS
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          for step in do-5_3_fillcell do-5_route; do
+            make -C "$ORFS_ROOT/flow" DESIGN_CONFIG="$ASIC_RUN/config.mk" \
+              WORK_HOME="$ASIC_RUN/output" OPENROAD_EXE="$OPENROAD" \
+              YOSYS_EXE="$(command -v "$YOSYS")" "$step"
+          done 2>&1 | tee "$ASIC_RUN/fill.log"
+          "$OPENROAD" -threads "$ASIC_THREADS" -exit scripts/asic/export_layout.tcl 2>&1 | tee "$ASIC_RUN/export.log"
+          make -C "$ORFS_ROOT/flow" DESIGN_CONFIG="$ASIC_RUN/config.mk" \
+            WORK_HOME="$ASIC_RUN/output" OPENROAD_EXE="$OPENROAD" \
+            YOSYS_EXE="$(command -v "$YOSYS")" do-gds 2>&1 | tee "$ASIC_RUN/gds.log"
+          test -s "$ASIC_RUN/output/results/sky130hd/tiny_npu_full/base/6_final.gds"
+          grep -F 'All LEF cells have matching GDS/OAS cells' "$ASIC_RUN/output/logs/sky130hd/tiny_npu_full/base/6_1_merge.log"
+      - name: Save actual GDS before timing
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky130-height4750-gds
+          path: |
+            asic-build/run.*/output/results/**/6_final.gds
+            asic-build/run.*/output/logs/**/6_1_merge.log
+            asic-build/run.*/closure-head.txt
+            asic-build/run.*/height-route-head.txt
+            asic-build/run.*/height-route-source.json
+            asic-build/run.*/height-experiment.json
+            asic-build/run.*/output/reports/**/5_route_drc.rpt
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Rerouted SPEF extraction, independent of power-grid analysis
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          "$OPENROAD" -threads "$ASIC_THREADS" -exit scripts/asic/extract_routed.tcl 2>&1 | tee "$ASIC_RUN/extract.log"
+          test -s "$ASIC_RUN/output/results/sky130hd/tiny_npu_full/base/6_final.spef"
+      - name: Rerouted extracted timing
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          "$OPENROAD" -threads "$ASIC_THREADS" -exit scripts/asic/routed_sta.tcl 2>&1 | tee "$ASIC_RUN/routed_sta.log"
+      - name: Preserve rerouted timing
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky130-height4750-timing
+          path: |
+            asic-build/run.*/extract.log
+            asic-build/run.*/routed_sta.log
+            asic-build/run.*/closure-head.txt
+            asic-build/run.*/height-route-head.txt
+            asic-build/run.*/height-route-source.json
+            asic-build/run.*/height-experiment.json
+            asic-build/run.*/output/results/**/6_final.spef
+          retention-days: 14
+          if-no-files-found: warn

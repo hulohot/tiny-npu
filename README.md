@@ -1,15 +1,17 @@
-# Tiny NPU: 83.8% fewer cycles per token
+# Tiny NPU: 94.1% fewer cycles per token with a 256-bit memory path
 
 A learning-focused SystemVerilog NPU prototype with Verilator-based regression tests.
 
 [![GitHub Codespaces](https://img.shields.io/badge/GitHub%20Codespaces-Ready-blue?logo=github)](https://codespaces.new/hulohot/tiny-npu)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**9,908,916 → 1,606,712 simulated cycles/token (6.17× throughput at equal clock).**
+**9,908,916 → 582,303 simulated cycles/token (17.02× throughput at equal clock).**
 The same trained TinyStories GPT-2 3M cached decode at 15 input positions
 now preserves the exact token, all eight layer snapshots and all sixteen
 K/V tensors with just 64 KiB SRAM. Measurements use Verilator 5.032 and
-the same deterministic AXI model; they do not assert a physical Fmax.
+the same deterministic per-beat AXI stall model; the new wider interface
+transfers more bytes per beat. The backward-compatible 64-bit design
+keeps its 83.4% cycle reduction. These are not physical Fmax claims.
 
 | Trained decode optimization | Cycles/token |
 |---|---:|
@@ -20,9 +22,30 @@ the same deterministic AXI model; they do not assert a physical Fmax.
 | Pipelined DDR load beats + aligned weights | 2,041,916 |
 | Streaming vocabulary GEMV + word-wide microcode fetch | 1,696,780 |
 | Full-length AXI4 read bursts | 1,696,704 |
-| Streamed quantized single-token projections | **1,606,712** |
+| Streamed quantized single-token projections | 1,606,712 |
+| Pipelined normalization for physical timing | 1,614,232 |
+| Registered COPY2D and physical SRAM mux repair | 1,630,512 |
+| Fully pipelined streamed GEMV | 1,630,752 |
+| Registered vector operands and instruction assembly | 1,639,046 |
+| Staged tiled GEMM output writeback (64-bit) | 1,647,986 |
+| Configurable 128-bit memory + 16-lane GEMV | 930,223 |
+| Configurable 256-bit memory + 32-lane GEMV | **582,303** |
 
-**100 tok/s target:** the optimized RTL also completes in 705,784 cycles/token in an explicitly continuous-read AXI sensitivity run, equivalent to **106.5 projected tok/s** at the small compute tile’s 75.1467 MHz. Sustaining 100 tok/s in this scenario requires a full-core clock of at least 70.5784 MHz and sufficient actual memory service (at least 363 MB/s of read payload). This is not the default stalled-memory benchmark or a measured full-ASIC rate.
+**100 tok/s target reached in a routed timing projection:** the 256-bit RTL
+completes in 358,347 cycles/token with continuous eligible AXI reads.
+The [full-core routed SKY130 GDS and extracted STA](https://github.com/hulohot/tiny-npu/actions/runs/51859721192)
+measure **38.87 MHz** typical-corner Fmax, projecting **108.5 tok/s** (101.5 at
+the tested 27.5 ns clock). Setup and hold have zero violations at that
+constraint. The deterministic stalled-AXI case projects 66.8 tok/s at Fmax.
+100 tok/s requires at least 35.8347 MHz and 363 MB/s sustained read payload
+(plus overhead). The same timing-passing engineering layout has **zero router DRC markers**
+across all 16 overlapping die regions. 122 antenna-violating nets remain
+(88.6% fewer than the original).
+The [5% smaller routed die after antenna repair](https://github.com/hulohot/tiny-npu/actions/runs/51848654197)
+(34.2 mm², 40.14% core utilization at GRT) reaches 36.46 MHz extracted Fmax,
+projecting **101.7 tok/s**, with zero setup and hold endpoint violations
+at 27.5 ns, one spacing marker and 343 antenna-violating nets. Neither
+layout has foundry signoff; these are projected, not measured silicon rates.
 
 The [engineering progress report](docs/PROGRESS.md) documents the
 full architecture roadmap, every major improvement, linked PRs,
@@ -32,7 +55,8 @@ measurements and reproduction details.
 
 See the [representative ECP5 FPGA mapping](docs/FPGA.md) for the actual SRAM, DSP and logic resource baseline and device-fit limit.
 
-The [first physical SKY130 implementation](docs/ASIC.md) contains a real routed 4×4 compute tile (75.1 MHz typical-corner extracted Fmax) and the full 16×16 macro-backed ASIC feasibility work.
+The [first physical SKY130 implementation](docs/ASIC.md) contains a real routed 4×4 compute tile (75.1 MHz typical-corner extracted Fmax) and the full routed 16×16 macro-backed ASIC, including extracted timing,
+GDS artifacts and the die-area experiment.
 
 ![Real routed Tiny NPU compute tile](docs/images/tiny-npu-tile4-layout.jpg)
 
@@ -56,10 +80,22 @@ Validated by CI/tests in `sim/verilator`:
   - `test_npu_softmax` (causal/unmasked fixed-point softmax and GEMM → softmax → GEMM)
   - `test_npu_transformer` (complete synthetic single-head causal pre-norm block with DMA and independent numerical checks)
   - `test_npu_packed` (raw compiled multi-layer programs, independent tensor checks, on-chip token selection)
+  - `test_npu_packed_wide` (same independent checks at configurable 128/256-bit memory width, all AXI lanes, burst throughput, faults and physical-word hazards)
   - `NPU_KV_Cache` (chained RTL-generated cache, exact output checks through 16 positions)
 - Deterministic output harness (`make benchmark-deterministic`)
 
 The transformer-block regression executes all arithmetic on RTL: DMA load, LayerNorm, Q/K/V, causal attention, output projection, residual, second LayerNorm, FFN/GELU/FFN, residual, DMA store. The independent golden checks all tensors and demonstrates future-token perturbation leaves earlier outputs unchanged. This is a synthetic fixed-point block, not trained GPT-2 inference.
+
+### Memory-width experiments
+
+`npu_top.WORD_BYTES` defaults to 8 (64-bit AXI/SRAM), preserving existing
+interfaces. Set it to 16 or 32 for a wider memory path without changing
+64 KiB capacity, byte addresses or the microcode encoding. For new
+fixtures, `memory_word_bytes: 32` with `align_ddr: true` aligns compiler
+allocations and load payloads to the physical word size. Use
+`-DNPU_WIDE_BYTES=16` or `32` at CMake configure time to select the
+wide packed regression. The 256-bit AXI interface needs a compatible
+memory controller; it does not imply a 256-bit external DRAM pin bus.
 
 ### Compile a Q4 block program
 

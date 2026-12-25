@@ -1,0 +1,206 @@
+name: SKY130 targeted routed spacing ECO
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/asic-spacing-eco.yml'
+      - 'scripts/asic/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sky130-spacing-eco-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  physical:
+    if: (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && (github.head_ref || github.ref_name) == 'sky130-spacing-eco'
+    runs-on: ubuntu-latest
+    container: debian:13
+    timeout-minutes: 355
+    defaults:
+      run:
+        shell: bash
+    env:
+      QT_QPA_PLATFORM: offscreen
+      ASIC_THREADS: '4'
+      ASIC_WORD_BYTES: '32'
+      ASIC_CLOCK_NS: '27.5'
+    steps:
+      - name: Install system tools
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git unzip make time yosys verilator build-essential \
+            python3 python3-venv python3-yaml python3-matplotlib libgl1 libegl1 \
+            libxkbcommon0 libfontconfig1 libdbus-1-3 rsync \
+            libsm6 libice6 libx11-xcb1 libxcb-cursor0 libxcb-icccm4 \
+            libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xkb1 libxkbcommon-x11-0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install pinned public design tools
+        run: bash scripts/asic/install_ci_tools.sh "$RUNNER_TEMP/asic-tools"
+      - name: Verify only flow and documentation changes
+        run: |
+          set -euo pipefail
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
+          head=6577f68f7001c1e254c8db70e32df020e1b14103
+          test "$(git rev-parse "$head^{tree}")" = 1463ce45274e6da5a1d549047452c18496f00420
+          git merge-base --is-ancestor "$head" HEAD
+          test "$(git diff --name-only "$head" HEAD)" = "$(printf '%s\n' .github/workflows/asic-spacing-eco.yml .github/workflows/asic.yml README.md docs/ASIC.md scripts/asic/check_routed_drc.tcl scripts/asic/repair_routed_spacing.tcl)"
+      - name: Restore exact timing-passing routed checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          curl -fLsS --retry 3 -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/17876851992/zip" \
+            -o "$RUNNER_TEMP/route-source.zip"
+          run="$(python3 scripts/asic/restore_routed.py --archive "$RUNNER_TEMP/route-source.zip" \
+            --sha 2b2dc9980ee880e4058e4af280aa94c9948fb025ad1835292d9fe0dab24d6dd5 \
+            --odb-sha 3acdcf17afe751498de0495185a408517977c39c723e3a2a27b6e2248daa74eb \
+            --source-head 6577f68f7001c1e254c8db70e32df020e1b14103 \
+            --source-tree 1463ce45274e6da5a1d549047452c18496f00420 \
+            --head-record antenna-pass-head.txt --root "$GITHUB_WORKSPACE" --orfs "$ORFS_ROOT" --openram "$OPENRAM_ROOT")"
+          echo "ASIC_RUN=$run" >> "$GITHUB_ENV"
+          cat "$run/routed-source.json"
+      - name: Record experiment head
+        run: |
+          set -euo pipefail
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
+          git rev-parse HEAD > "$ASIC_RUN/antenna-pass-head.txt"
+          git rev-parse HEAD^{tree} >> "$ASIC_RUN/antenna-pass-head.txt"
+      - name: Guarded single-net wire repair (no global reroute)
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          result="$ASIC_RUN/output/results/sky130hd/tiny_npu_full/base"
+          mv "$result/5_2_route.odb" "$result/5_2_route_input.odb"
+          "$OPENROAD" -threads "$ASIC_THREADS" -exit scripts/asic/repair_routed_spacing.tcl 2>&1 | tee "$ASIC_RUN/spacing-eco.log"
+          test -s "$result/5_2_route.odb"
+          sha256sum "$result/5_2_route.odb" "$result/5_2_route.sdc" | tee "$ASIC_RUN/spacing-checkpoint.sha256"
+      - name: Independent local router DRC and antenna checks
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          for mode in local antenna; do
+            DRC_MODE="$mode" "$OPENROAD" -threads "$ASIC_THREADS" -exit scripts/asic/check_routed_drc.tcl 2>&1 | tee "$ASIC_RUN/spacing-$mode.log"
+          done
+      - name: Preserve spacing ECO checkpoint and actual remaining violations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky130-spacing-eco-route
+          path: |
+            asic-build/run.*/spacing-*.log
+            asic-build/run.*/spacing-checkpoint.sha256
+            asic-build/run.*/mapped.v
+            asic-build/run.*/config*.mk
+            asic-build/run.*/constraint.sdc
+            asic-build/run.*/macro_place.tcl
+            asic-build/run.*/global_connect*.tcl
+            asic-build/run.*/provenance.txt
+            asic-build/run.*/git-tree.txt
+            asic-build/run.*/routed-source.json
+            asic-build/run.*/prior-antenna-evidence/routed-source.json
+            asic-build/run.*/restored-checkpoint.json
+            asic-build/run.*/recovery-head.txt
+            asic-build/run.*/antenna-pass-head.txt
+            asic-build/run.*/output/logs/**/5_2_*
+            asic-build/run.*/output/reports/**/5_route_drc*
+            asic-build/run.*/output/reports/**/local_spacing_drc.rpt
+            asic-build/run.*/output/reports/**/drt_antennas.log
+            asic-build/run.*/output/results/**/5_2_route.odb
+            asic-build/run.*/output/results/**/5_2_route.sdc
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Export antenna-pass actual GDS
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          for step in do-5_3_fillcell do-5_route; do
+            make -C "$ORFS_ROOT/flow" DESIGN_CONFIG="$ASIC_RUN/config.mk" \
+              WORK_HOME="$ASIC_RUN/output" OPENROAD_EXE="$OPENROAD" \
+              YOSYS_EXE="$(command -v "$YOSYS")" "$step"
+          done 2>&1 | tee "$ASIC_RUN/fill.log"
+          "$OPENROAD" -threads "$ASIC_THREADS" -exit scripts/asic/export_layout.tcl 2>&1 | tee "$ASIC_RUN/export.log"
+          make -C "$ORFS_ROOT/flow" DESIGN_CONFIG="$ASIC_RUN/config.mk" \
+            WORK_HOME="$ASIC_RUN/output" OPENROAD_EXE="$OPENROAD" \
+            YOSYS_EXE="$(command -v "$YOSYS")" do-gds 2>&1 | tee "$ASIC_RUN/gds.log"
+          test -s "$ASIC_RUN/output/results/sky130hd/tiny_npu_full/base/6_final.gds"
+          grep -F 'All LEF cells have matching GDS/OAS cells' "$ASIC_RUN/output/logs/sky130hd/tiny_npu_full/base/6_1_merge.log"
+      - name: Save actual GDS before timing
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky130-spacing-eco-gds
+          path: |
+            asic-build/run.*/output/results/**/6_final.gds
+            asic-build/run.*/output/logs/**/6_1_merge.log
+            asic-build/run.*/antenna-pass-head.txt
+            asic-build/run.*/routed-source.json
+            asic-build/run.*/prior-antenna-evidence/routed-source.json
+            asic-build/run.*/output/reports/**/5_route_drc.rpt
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Rerouted SPEF extraction, independent of power-grid analysis
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          "$OPENROAD" -threads "$ASIC_THREADS" -exit scripts/asic/extract_routed.tcl 2>&1 | tee "$ASIC_RUN/extract.log"
+          test -s "$ASIC_RUN/output/results/sky130hd/tiny_npu_full/base/6_final.spef"
+      - name: Rerouted extracted timing
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          "$OPENROAD" -threads "$ASIC_THREADS" -exit scripts/asic/routed_sta.tcl 2>&1 | tee "$ASIC_RUN/routed_sta.log"
+      - name: Preserve rerouted timing
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky130-spacing-eco-timing
+          path: |
+            asic-build/run.*/extract.log
+            asic-build/run.*/routed_sta.log
+            asic-build/run.*/antenna-pass-head.txt
+            asic-build/run.*/routed-source.json
+            asic-build/run.*/prior-antenna-evidence/routed-source.json
+            asic-build/run.*/output/results/**/6_final.spef
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Independent full-die router DRC via 16 overlapping tiles
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          reports="$ASIC_RUN/output/reports/sky130hd/tiny_npu_full/base"
+          for row in 0 1 2 3; do
+            for col in 0 1 2 3; do
+              DRC_MODE=tile DRC_COL="$col" DRC_ROW="$row" "$OPENROAD" -threads 2 -exit scripts/asic/check_routed_drc.tcl 2>&1 | tee "$ASIC_RUN/spacing-tile-$col-$row.log"
+              test -f "$reports/spacing-tile-$col-$row.rpt"
+            done
+          done
+          test "$(find "$reports" -name 'spacing-tile-*.rpt' | wc -l)" -eq 16
+          cat "$reports"/spacing-tile-*.rpt > "$reports/5_route_drc.rpt"
+          wc -l "$reports"/spacing-tile-*.rpt "$reports/5_route_drc.rpt"
+      - name: Preserve full tiled DRC evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky130-spacing-eco-drc
+          path: |
+            asic-build/run.*/spacing-tile-*.log
+            asic-build/run.*/output/reports/**/spacing-tile-*.rpt
+            asic-build/run.*/output/reports/**/5_route_drc.rpt
+            asic-build/run.*/output/reports/**/local_spacing_drc.rpt
+            asic-build/run.*/antenna-pass-head.txt
+            asic-build/run.*/spacing-checkpoint.sha256
+          retention-days: 14
+          if-no-files-found: warn

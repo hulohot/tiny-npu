@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Restore an audited, already-detailed-routed source ODB for finalization."""
+import argparse
+import json
+from pathlib import Path
+import re
+
+from restore_checkpoint import digest, one, unpack
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    for name in ("archive", "root", "orfs", "openram"):
+        p.add_argument(f"--{name}", type=Path, required=True)
+    p.add_argument("--sha", required=True)
+    p.add_argument("--source-head", required=True)
+    p.add_argument("--source-tree", required=True)
+    p.add_argument("--odb-sha", required=True)
+    a = p.parse_args()
+    root = a.root.resolve()
+    build = root / "asic-build"
+    if build.exists():
+        raise ValueError("Refusing to overwrite a build")
+    build.mkdir()
+    unpack(a.archive, a.sha, build)
+    run = one(build, "run.*")
+    old_head, old_tree = (run / "recovery-head.txt").read_text().splitlines()
+    if (old_head, old_tree) != (a.source_head, a.source_tree):
+        raise ValueError("Routed source commit/tree mismatch")
+    provenance = (run / "provenance.txt").read_text().splitlines()
+    origin = json.loads((run / "restored-checkpoint.json").read_text())
+    if provenance[0] != origin["source_head"] or (run / "git-tree.txt").read_text().strip() != origin["source_tree"]:
+        raise ValueError("Synthesis provenance mismatch")
+    for value in ("word_bytes=32", "clock_ns=27.5", "full_floorplan=roomy"):
+        if value not in provenance:
+            raise ValueError(f"Expected {value}")
+    results = run / "output/results/sky130hd/tiny_npu_full/base"
+    odb = results / "5_2_route.odb"
+    if digest(odb) != a.odb_sha:
+        raise ValueError("Routed ODB mismatch")
+    for rel, expected in [
+        ("mapped.v", origin["checkpoint_sha256"]["mapped.v"]),
+        ("constraint.sdc", origin["checkpoint_sha256"]["constraint.sdc"]),
+        ("output/results/sky130hd/tiny_npu_full/base/5_2_route.sdc",
+         origin["checkpoint_sha256"]["output/results/sky130hd/tiny_npu_full/base/5_1_grt.sdc"]),
+    ]:
+        if digest(run / rel) != expected:
+            raise ValueError(f"Immutable {rel} mismatch")
+    config = run / "config.mk"
+    original = config.read_text()
+    old_run = re.search(r"^export SYNTH_NETLIST_FILES = (.+)/mapped\.v$", original, re.M).group(1)
+    old_macro = re.search(r"^export ADDITIONAL_LEFS = (.+)/[^/]+\.lef$", original, re.M).group(1)
+    macro = a.openram.resolve() / Path(old_macro).name
+    for row in provenance:
+        if re.match(r"^[0-9a-f]{64}  ", row):
+            expected, src = row.split("  ", 1)
+            if digest(macro / Path(src).name) != expected:
+                raise ValueError(f"Macro asset mismatch: {src}")
+    (run / "config.route-source.mk").write_text(original)
+    config.write_text(original.replace(old_run, str(run)).replace(old_macro, str(macro)))
+    connect = run / "global_connect.tcl"
+    old_connect = connect.read_text()
+    old_orfs = re.search(r'^source "(.+)/flow/platforms/sky130hd/global_connect\.tcl"$', old_connect, re.M).group(1)
+    (run / "global_connect.route-source.tcl").write_text(old_connect)
+    connect.write_text(old_connect.replace(old_orfs, str(a.orfs.resolve())))
+    (run / "routed-source.json").write_text(json.dumps({
+        "route_source_head": old_head, "route_source_tree": old_tree,
+        "archive_sha256": a.sha, "routed_odb_sha256": a.odb_sha,
+        "synthesis_source_head": origin["source_head"],
+        "synthesis_source_tree": origin["source_tree"],
+    }, indent=2) + "\n")
+    print(run)
+
+
+if __name__ == "__main__":
+    main()

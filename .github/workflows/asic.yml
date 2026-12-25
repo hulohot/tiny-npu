@@ -32,7 +32,8 @@ jobs:
       ASIC_THREADS: '4'
       ASIC_WORD_BYTES: '32'
       ASIC_CLOCK_NS: '27.5'
-      ASIC_RECOVER: ${{ (github.head_ref || github.ref_name) == 'sky130-route-checkpoint' && '1' || '0' }}
+      ASIC_RECOVER: ${{ ((github.head_ref || github.ref_name) == 'sky130-route-checkpoint' || (github.head_ref || github.ref_name) == 'sky130-finalize-checkpoint') && '1' || '0' }}
+      ASIC_FINALIZE: ${{ (github.head_ref || github.ref_name) == 'sky130-finalize-checkpoint' && '1' || '0' }}
     steps:
       - name: Install system tools
         run: |
@@ -53,7 +54,7 @@ jobs:
       - name: Install pinned public design tools
         run: bash scripts/asic/install_ci_tools.sh "$RUNNER_TEMP/asic-tools"
       - name: Restore verified source checkpoint (recovery branch only)
-        if: env.ASIC_RECOVER == '1'
+        if: env.ASIC_RECOVER == '1' && env.ASIC_FINALIZE != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -82,6 +83,32 @@ jobs:
           git rev-parse HEAD^{tree} >> "$run/recovery-head.txt"
           echo "ASIC_RUN=$run" >> "$GITHUB_ENV"
           cat "$run/restored-checkpoint.json"
+      - name: Restore verified routed checkpoint (finalization branch only)
+        if: env.ASIC_FINALIZE == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          source_head=20091fb33c33b26564b5a5ba798d83b896d8bfac
+          source_tree=5c48d067ce859d9b227c8f4ab1d5f82e80c1e255
+          test "$(git rev-parse "$source_head^{tree}")" = "$source_tree"
+          git merge-base --is-ancestor "$source_head" HEAD
+          test "$(git diff --name-only "$source_head" HEAD)" = "$(printf '%s\n' .github/workflows/asic.yml scripts/asic/export_layout.tcl scripts/asic/extract_routed.tcl scripts/asic/render_gds.py scripts/asic/restore_routed.py scripts/asic/routed_sta.tcl)"
+          curl -fLsS --retry 3 -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/17858699739/zip" \
+            -o "$RUNNER_TEMP/route-source.zip"
+          run="$(python3 scripts/asic/restore_routed.py --archive "$RUNNER_TEMP/route-source.zip" \
+            --sha f22a0896e150d0f4d602263703ae5c6b751f856a8108c5b66d37928aa2ee838e \
+            --odb-sha de16525d7cc5a3e24762bb20130f7f27ed4d6583e96aaff8f92b09ca6c235b53 \
+            --source-head "$source_head" --source-tree "$source_tree" \
+            --root "$GITHUB_WORKSPACE" --orfs "$ORFS_ROOT" --openram "$OPENRAM_ROOT")"
+          git rev-parse HEAD > "$run/finalization-head.txt"
+          git rev-parse HEAD^{tree} >> "$run/finalization-head.txt"
+          echo "ASIC_RUN=$run" >> "$GITHUB_ENV"
+          cat "$run/routed-source.json"
       - name: Verify real macro bank and generate mapped full core
         if: env.ASIC_RECOVER != '1'
         run: |
@@ -180,6 +207,7 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
       - name: Detailed routing before antenna repair
+        if: env.ASIC_FINALIZE != '1'
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/asic-tools/env.sh"
@@ -191,7 +219,7 @@ jobs:
           test -s "$result/5_2_route.odb"
           test -s "$result/5_2_route.sdc"
       - name: Preserve initial routed checkpoint and unresolved-rule reports
-        if: always()
+        if: always() && env.ASIC_FINALIZE != '1'
         uses: actions/upload-artifact@v4
         with:
           name: sky130-route-before-antenna
@@ -214,46 +242,83 @@ jobs:
             asic-build/run.*/output/results/**/*.guide
           retention-days: 14
           if-no-files-found: error
-      - name: Finalize initial route and extract actual GDS (not signoff)
+      - name: Export actual routed GDS before extraction (not signoff)
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/asic-tools/env.sh"
-          # Explicit do-* targets avoid rebuilding earlier missing checkpoints.
-          for step in do-5_3_fillcell do-5_route do-finish do-gds; do
+          export ASIC_RUN
+          for step in do-5_3_fillcell do-5_route; do
             make -C "$ORFS_ROOT/flow" DESIGN_CONFIG="$ASIC_RUN/config.mk" \
               WORK_HOME="$ASIC_RUN/output" OPENROAD_EXE="$OPENROAD" \
               YOSYS_EXE="$(command -v "$YOSYS")" "$step"
-          done 2>&1 | tee "$ASIC_RUN/finish.log"
+          done 2>&1 | tee "$ASIC_RUN/fill.log"
+          "$OPENROAD" -threads "$ASIC_THREADS" -exit scripts/asic/export_layout.tcl 2>&1 | tee "$ASIC_RUN/export.log"
+          make -C "$ORFS_ROOT/flow" DESIGN_CONFIG="$ASIC_RUN/config.mk" \
+            WORK_HOME="$ASIC_RUN/output" OPENROAD_EXE="$OPENROAD" \
+            YOSYS_EXE="$(command -v "$YOSYS")" do-gds 2>&1 | tee "$ASIC_RUN/gds.log"
           result="$ASIC_RUN/output/results/sky130hd/tiny_npu_full/base"
           logs="$ASIC_RUN/output/logs/sky130hd/tiny_npu_full/base"
           test -s "$result/6_final.gds"
-          test -s "$logs/6_report.json"
           grep -F 'All LEF cells have matching GDS/OAS cells' "$logs/6_1_merge.log"
-          python3 scripts/asic/render_gds.py "$result/6_final.gds" \
-            "$ORFS_ROOT/flow/platforms/sky130hd/sky130hd.lyp" "$ASIC_RUN/layout.png"
-          cat "$logs/6_report.json"
-      - name: Preserve full physical evidence (pre-antenna cleanup)
+      - name: Preserve actual GDS immediately
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sky130-full-gds-before-antenna
+          name: sky130-gds-before-antenna
           path: |
-            asic-build/run.*/finish.log
-            asic-build/run.*/layout.png
+            asic-build/run.*/output/results/**/6_final.gds
+            asic-build/run.*/output/logs/**/6_1_merge.log
             asic-build/run.*/provenance.txt
             asic-build/run.*/git-tree.txt
-            asic-build/run.*/recovery-head.txt
-            asic-build/run.*/restored-checkpoint.json
-            asic-build/run.*/output/logs/**/6_*.log
-            asic-build/run.*/output/logs/**/6_*.json
-            asic-build/run.*/output/reports/**/6_*
+            asic-build/run.*/routed-source.json
+            asic-build/run.*/finalization-head.txt
+            asic-build/run.*/output/reports/**/5_route_drc.rpt
             asic-build/run.*/output/reports/**/drt_antennas.log
-            asic-build/run.*/output/reports/**/5_route_drc*
-            asic-build/run.*/output/results/**/5_route.odb
-            asic-build/run.*/output/results/**/5_route.sdc
-            asic-build/run.*/output/results/**/6_final.gds
-            asic-build/run.*/output/results/**/6_final.odb
-            asic-build/run.*/output/results/**/6_final.sdc
+            asic-build/run.*/gds.log
+            asic-build/run.*/export.log
+          retention-days: 14
+          if-no-files-found: error
+      - name: Native GDS render
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          python3 scripts/asic/render_gds.py \
+            "$ASIC_RUN/output/results/sky130hd/tiny_npu_full/base/6_final.gds" \
+            "$ORFS_ROOT/flow/platforms/sky130hd/sky130hd.lyp" "$ASIC_RUN/layout.png"
+      - name: Preserve rendered layout
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky130-layout-before-antenna
+          path: asic-build/run.*/layout.png
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Extract routed SPEF in isolated process
+        id: extract
+        if: success() || failure()
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          "$OPENROAD" -threads "$ASIC_THREADS" -exit scripts/asic/extract_routed.tcl 2>&1 | tee "$ASIC_RUN/extract.log"
+          test -s "$ASIC_RUN/output/results/sky130hd/tiny_npu_full/base/6_final.spef"
+      - name: STA from saved routed SPEF (IR and power are separate)
+        if: always() && steps.extract.outcome == 'success'
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          "$OPENROAD" -threads "$ASIC_THREADS" -exit scripts/asic/routed_sta.tcl 2>&1 | tee "$ASIC_RUN/routed_sta.log"
+      - name: Preserve extracted timing
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky130-extracted-timing-before-antenna
+          path: |
+            asic-build/run.*/extract.log
+            asic-build/run.*/routed_sta.log
             asic-build/run.*/output/results/**/6_final.spef
+            asic-build/run.*/output/results/**/6_final.sdc
+            asic-build/run.*/routed-source.json
+            asic-build/run.*/finalization-head.txt
+            asic-build/run.*/provenance.txt
           retention-days: 14
           if-no-files-found: warn

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Render actual stream geometry, not an illustrative or generated floorplan."""
 import argparse
+import gc
 from pathlib import Path
 import klayout.db as db
 import klayout.lay as lay
@@ -20,6 +21,9 @@ if len(tops)!=1 or tops[0].is_empty():
 top=tops[0]
 bbox=top.dbbox()
 print(f"Top: {top.name}; GDS geometry {bbox.width():.3f} x {bbox.height():.3f} um; {layout.cells()} cells; {layout.layers()} layers.")
+# Do not retain two full-chip GDS databases while rendering.
+del bbox, top, tops, layout
+gc.collect()
 view=lay.LayoutView()
 view.load_layout(str(args.gds),False)
 view.load_layer_props(str(args.lyp))

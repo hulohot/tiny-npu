@@ -23,7 +23,8 @@ throughout. Measured in Verilator 5.032 using the deterministic AXI model.
 | [#78](https://github.com/hulohot/tiny-npu/pull/78) Word-wide GEMM, transposed column loads | 3,806,260 | 61.6% |
 | [#79](https://github.com/hulohot/tiny-npu/pull/79) Double-buffered vocabulary prefetch | 2,321,076 | 76.6% |
 | [#80](https://github.com/hulohot/tiny-npu/pull/80) Elastic LOAD commits + aligned DDR payloads | 2,041,916 | 79.4% |
-| Streaming vocabulary GEMV + word-wide microcode fetch | **1,696,780** | **82.9%** |
+| [#84](https://github.com/hulohot/tiny-npu/pull/84) Streaming vocabulary GEMV + word-wide microcode fetch | 1,696,780 | 82.9% |
+| 256-beat aligned AXI4 reads | **1,696,704** | **82.9%** |
 
 **5.84× equal-clock throughput for the same trained token-generation workload.**
 
@@ -74,6 +75,24 @@ The 100 tok/s target requires ≤751,467 cycles at 75.1467 MHz or
 ≥90.1672 MHz at 901,672 cycles; current read payload requires at least
 363 MB/s sustained for 100 tokens/s. The full ASIC's actual routed Fmax
 and DDR controller bandwidth are not yet established.
+
+### Longer AXI4 reads: 92.6% fewer read-address transactions
+
+The maximum aligned READ burst is now 256 beats (the AXI4 limit)
+rather than 16; the 16-beat write limit, 4 KiB boundary, exact byte
+tails, stable payloads and fault draining are unchanged. At context 15,
+read-address transactions fall from 28,648 to 2,111 (92.6% fewer) while
+read bytes and data beats are unchanged. Both old and new RTL return the
+exact same actual token and K/V bytes and all independent layer audits.
+
+The default-stall workload remains bandwidth limited: 1,696,780 to
+1,696,704 cycles/token. In the separately labeled continuous-read
+sensitivity, cycles drop from 901,672 to 795,720 (11.8% reduction);
+AR waits in that model fall from 85,071 to 5,460. At the small compute
+tile's 75.1467 MHz extracted frequency this would project 94.4 tok/s,
+if the full accelerator achieved that clock and DDR service rate. The
+100 tok/s performance objective remains a projected target, not a
+measured full-chip result.
 
 ## 2. Earlier tiny GPT-2 full-vocabulary throughput
 

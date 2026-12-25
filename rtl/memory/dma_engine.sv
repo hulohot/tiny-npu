@@ -95,7 +95,7 @@ module dma_engine #(
     logic [3:0] beat_bytes;
     logic fault;
     logic [2:0] lane;
-    logic [4:0] requested_beats, burst_remaining;
+    logic [8:0] requested_beats, burst_remaining;
     logic [9:0] boundary_beats;
 
     assign wide_beat = current_ddr_addr[2:0] == 3'd0 && bytes_remaining >= 32'd8;
@@ -103,18 +103,22 @@ module dma_engine #(
     assign lane = wide_beat ? byte_index : current_ddr_addr[2:0];
     assign last_byte = !wide_beat || byte_index == 3'd7;
     assign m_axi_araddr = current_ddr_addr;
-    // Up to sixteen aligned beats, without crossing a 4KiB boundary
-    // or accessing beyond the command's byte count.
+    // Use the AXI4 maximum 256 aligned read beats to reduce address
+    // channel bubbles, retaining the original 16-beat write policy.
+    // Neither direction may cross 4KiB or touch data outside the command.
     assign boundary_beats = 10'd512 - {1'b0,current_ddr_addr[11:3]};
     always_comb begin
-        requested_beats = 5'd1;
+        requested_beats = 9'd1;
         if (wide_beat) begin
-            requested_beats = bytes_remaining >= 32'd128 ? 5'd16 : 5'(bytes_remaining >> 3);
+            if (state == RD_ADDR)
+                requested_beats = bytes_remaining >= 32'd2048 ? 9'd256 : 9'(bytes_remaining >> 3);
+            else
+                requested_beats = bytes_remaining >= 32'd128 ? 9'd16 : 9'(bytes_remaining >> 3);
             if (10'(requested_beats) > boundary_beats)
-                requested_beats = 5'(boundary_beats);
+                requested_beats = 9'(boundary_beats);
         end
     end
-    assign m_axi_arlen = 8'(requested_beats) - 8'd1;
+    assign m_axi_arlen = 8'(requested_beats - 9'd1);
     assign m_axi_arsize = wide_beat ? 3'd3 : 3'd0;
     assign m_axi_arburst = 2'b01;
     assign m_axi_arvalid = (state == RD_ADDR);
@@ -124,14 +128,14 @@ module dma_engine #(
                          (state == RD_DRAIN);
 
     assign m_axi_awaddr = current_ddr_addr;
-    assign m_axi_awlen = 8'(requested_beats) - 8'd1;
+    assign m_axi_awlen = 8'(requested_beats - 9'd1);
     assign m_axi_awsize = wide_beat ? 3'd3 : 3'd0;
     assign m_axi_awburst = 2'b01;
     assign m_axi_awvalid = (state == WR_ADDR);
     // Hold captured data, address and strobe stable under write backpressure.
     assign m_axi_wdata = beat_buffer;
     assign m_axi_wstrb = wide_beat ? 8'hff : 8'b1 << current_ddr_addr[2:0];
-    assign m_axi_wlast = (burst_remaining == 5'd1);
+    assign m_axi_wlast = (burst_remaining == 9'd1);
     assign m_axi_wvalid = (state == WR_DATA);
     assign m_axi_bready = (state == WR_RESP);
 
@@ -207,7 +211,7 @@ module dma_engine #(
                     state <= RD_DATA;
                 end
                 RD_DATA: if (m_axi_rvalid && m_axi_rready) begin
-                    if (m_axi_rresp != 2'b00 || (m_axi_rlast != (burst_remaining == 5'd1))) begin
+                    if (m_axi_rresp != 2'b00 || (m_axi_rlast != (burst_remaining == 9'd1))) begin
                         // RREADY ensures any older accepted beat commits
                         // on this edge (or none is pending). Never buffer
                         // the failing beat. Drain through observed RLAST.
@@ -220,7 +224,7 @@ module dma_engine #(
                         read_wide <= wide_beat;
                         read_pending <= 1'b1;
                         second_word <= 1'b0;
-                        burst_remaining <= burst_remaining - 5'd1;
+                        burst_remaining <= burst_remaining - 9'd1;
                         bytes_remaining <= bytes_remaining - 32'(beat_bytes);
                         current_sram_addr <= current_sram_addr + SRAM_ADDR_WIDTH'(beat_bytes);
                         current_ddr_addr <= current_ddr_addr + ADDR_WIDTH'(beat_bytes);
@@ -228,7 +232,7 @@ module dma_engine #(
                         // The next AR may launch while the last good beat
                         // is still pending; the single buffer gates RREADY.
                         if (bytes_remaining == 32'(beat_bytes)) state <= RD_WRITE_SRAM;
-                        else if (burst_remaining == 5'd1) state <= RD_ADDR;
+                        else if (burst_remaining == 9'd1) state <= RD_ADDR;
                     end
                 end
                 // Discard remaining response beats without SRAM writes.
@@ -252,10 +256,10 @@ module dma_engine #(
                     state <= WR_DATA;
                 end
                 WR_DATA: if (m_axi_wready) begin
-                    burst_remaining <= burst_remaining - 5'd1;
+                    burst_remaining <= burst_remaining - 9'd1;
                     // Only the final beat awaits the burst response.
                     // After each earlier beat, gather the next SRAM bytes.
-                    state <= burst_remaining == 5'd1 ? WR_RESP : ADVANCE;
+                    state <= burst_remaining == 9'd1 ? WR_RESP : ADVANCE;
                 end
                 WR_RESP: if (m_axi_bvalid) begin
                     if (m_axi_bresp != 2'b00) begin

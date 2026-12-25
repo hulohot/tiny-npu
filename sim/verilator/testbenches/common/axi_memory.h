@@ -67,7 +67,7 @@ struct AxiMemory {
         if (top.m_axi_arvalid && top.m_axi_arready) {
             read_size=top.m_axi_arsize==3 ? 8 : 1;
             read_remaining=unsigned(top.m_axi_arlen)+1;
-            if (top.m_axi_arburst!=1 || read_remaining>16 ||
+            if (top.m_axi_arburst!=1 || read_remaining>256 ||
                 (top.m_axi_arsize==0 && read_remaining!=1) ||
                 (top.m_axi_arsize!=0 && (top.m_axi_arsize!=3 || (top.m_axi_araddr&7))) ||
                 (top.m_axi_araddr&0xfff)+read_size*read_remaining>4096)

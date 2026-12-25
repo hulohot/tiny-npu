@@ -20,7 +20,7 @@ jobs:
   full-asic:
     # Use only the project's own branches automatically; no untrusted fork
     # can trigger a long physical-design build.
-    if: (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && (github.head_ref || github.ref_name) != 'sky130-closure' && (github.head_ref || github.ref_name) != 'sky130-height-route' && (github.head_ref || github.ref_name) != 'sky130-antenna-pass2'
+    if: (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && (github.head_ref || github.ref_name) != 'sky130-closure' && (github.head_ref || github.ref_name) != 'sky130-height-route' && (github.head_ref || github.ref_name) != 'sky130-antenna-pass2' && (github.head_ref || github.ref_name) != 'sky130-antenna-pass3'
     runs-on: ubuntu-latest
     container: debian:13
     timeout-minutes: 355

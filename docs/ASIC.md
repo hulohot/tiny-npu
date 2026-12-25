@@ -491,3 +491,21 @@ setup WNS +1.2120 ns, hold WNS +0.0696 ns and zero TNS/violations at
 It is not signoff: one routing spacing marker and 272 antenna nets
 remain, and no foundry DRC/LVS or IR signoff has been performed. A
 second checkpointed repair pass will preserve these measured results.
+
+### Second incremental antenna repair
+
+The [#98 second checkpointed pass](https://github.com/hulohot/tiny-npu/actions/runs/51834649386)
+reduces antenna violations further to 139 nets / 196 pins, an 87.1% net
+reduction from the initial routed checkpoint. The previous met5 spacing
+marker is eliminated, but a new met2 short between nets `_343212_`
+and `net12425` remains at (2784.08, 128.28)–(2784.22, 128.42) µm.
+The router still reports one violation; this is not a clean design.
+The new routed ODB (artifact 17870297385) has SHA256
+`1f222f6e854cea1506634f20a38b6019b476bb695ee5439d7c3f29a2c6781c35`.
+GDS artifact 17871370218 and actual extracted STA artifact 17870961778
+are preserved. Typical-corner Fmax is 38.65 MHz (25.87 ns), setup slack
++1.4625 ns and hold slack +0.0728 ns with zero TNS/violations at 27.5 ns.
+This projects 107.9 tok/s with the same 358,347 continuous-read cycles
+and external memory assumption. The preceding, short-free first-pass
+checkpoint is retained; the third pass restores the exact second-pass
+checkpoint to evaluate further closure without changing RTL or constraints.

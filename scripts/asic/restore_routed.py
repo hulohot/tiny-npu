@@ -57,8 +57,8 @@ def main():
                 raise ValueError("Ambiguous earlier antenna evidence")
             prior.rename(earlier)
         prior.mkdir()
-        for path in (run / "routed-source.json", run / "antenna1.log",
-                     run / "antenna2.log", run / a.head_record):
+        for path in (run / "routed-source.json", run / a.head_record,
+                     *sorted(run.glob("antenna*.log"))):
             if path.exists():
                 path.rename(prior / path.name)
         for suffix in ("odb", "sdc"):

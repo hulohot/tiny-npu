@@ -290,6 +290,17 @@ verilate(test_npu_packed
     VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
 )
 
+# Optional wide-memory simulation uses the same independent packed checks.
+set(NPU_WIDE_BYTES "32" CACHE STRING "Width in bytes for the wide packed regression")
+add_executable(test_npu_packed_wide ${TESTBENCH_DIR}/npu_packed_tb.cpp)
+verilate(test_npu_packed_wide
+    SOURCES ${RTL_SOURCES}
+    TOP_MODULE npu_top
+    PREFIX Vnpu_packed
+    VERILATOR_ARGS ${VERILATOR_COMMON_ARGS} -GWORD_BYTES=${NPU_WIDE_BYTES}
+)
+target_compile_definitions(test_npu_packed_wide PRIVATE NPU_WORD_BYTES=${NPU_WIDE_BYTES})
+
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 set(PACKED_FIXTURE_DIR ${CMAKE_CURRENT_BINARY_DIR}/packed_fixtures)
 add_custom_command(
@@ -323,7 +334,9 @@ add_custom_command(
 add_custom_target(packed_fixtures DEPENDS ${PACKED_FIXTURE_DIR}/single/checks.txt ${PACKED_FIXTURE_DIR}/stack/checks.txt
            ${PACKED_FIXTURE_DIR}/multihead/checks.txt ${PACKED_FIXTURE_DIR}/tinyshape/checks.txt ${PACKED_FIXTURE_DIR}/scaled/checks.txt ${PACKED_FIXTURE_DIR}/mixed/checks.txt ${PACKED_FIXTURE_DIR}/mixed10/checks.txt ${PACKED_FIXTURE_DIR}/head/checks.txt ${PACKED_FIXTURE_DIR}/relocated/checks.txt ${PACKED_FIXTURE_DIR}/greedy/checks.txt ${PACKED_FIXTURE_DIR}/greedy_tie/checks.txt ${PACKED_FIXTURE_DIR}/greedy_last/checks.txt ${PACKED_FIXTURE_DIR}/greedy_single/checks.txt ${PACKED_FIXTURE_DIR}/reuse_deep/checks.txt ${PACKED_FIXTURE_DIR}/reuse_logits/checks.txt ${PACKED_FIXTURE_DIR}/reuse_greedy/checks.txt ${PACKED_FIXTURE_DIR}/compact_wide/checks.txt ${PACKED_FIXTURE_DIR}/compact_hidden/checks.txt ${PACKED_FIXTURE_DIR}/strided_wide/checks.txt ${PACKED_FIXTURE_DIR}/strided_small/checks.txt ${PACKED_FIXTURE_DIR}/prefetch_vocab/checks.txt ${PACKED_FIXTURE_DIR}/prefetch_tail/checks.txt ${PACKED_FIXTURE_DIR}/aligned_logits/checks.txt ${PACKED_FIXTURE_DIR}/aligned_odd/checks.txt ${PACKED_FIXTURE_DIR}/fast_select_tie/checks.txt ${PACKED_FIXTURE_DIR}/fast_projection/checks.txt)
 add_dependencies(test_npu_packed packed_fixtures)
+add_dependencies(test_npu_packed_wide packed_fixtures)
 target_compile_definitions(test_npu_packed PRIVATE PACKED_FIXTURE_DIR="${PACKED_FIXTURE_DIR}")
+target_compile_definitions(test_npu_packed_wide PRIVATE PACKED_FIXTURE_DIR="${PACKED_FIXTURE_DIR}")
 
 # =============================================================================
 # Generate SRAM init files
@@ -385,6 +398,8 @@ add_test(NAME NPU_Softmax COMMAND test_npu_softmax)
 add_test(NAME NPU_Transformer COMMAND test_npu_transformer)
 
 add_test(NAME NPU_Packed COMMAND test_npu_packed)
+add_test(NAME NPU_Packed_Wide COMMAND test_npu_packed_wide)
+set_tests_properties(NPU_Packed_Wide PROPERTIES RUN_SERIAL TRUE)
 add_test(NAME NPU_KV_Cache COMMAND ${Python3_EXECUTABLE} -m python.tests.test_kv_cache_rtl $<TARGET_FILE:test_npu_packed>)
 set_tests_properties(NPU_KV_Cache PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 

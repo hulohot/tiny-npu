@@ -1,15 +1,17 @@
-# Tiny NPU: 83.4% fewer cycles per token
+# Tiny NPU: 94.1% fewer cycles per token with a 256-bit memory path
 
 A learning-focused SystemVerilog NPU prototype with Verilator-based regression tests.
 
 [![GitHub Codespaces](https://img.shields.io/badge/GitHub%20Codespaces-Ready-blue?logo=github)](https://codespaces.new/hulohot/tiny-npu)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**9,908,916 → 1,647,986 simulated cycles/token (6.01× throughput at equal clock).**
+**9,908,916 → 582,303 simulated cycles/token (17.02× throughput at equal clock).**
 The same trained TinyStories GPT-2 3M cached decode at 15 input positions
 now preserves the exact token, all eight layer snapshots and all sixteen
 K/V tensors with just 64 KiB SRAM. Measurements use Verilator 5.032 and
-the same deterministic AXI model; they do not assert a physical Fmax.
+the same deterministic per-beat AXI stall model; the new wider interface
+transfers more bytes per beat. The backward-compatible 64-bit design
+keeps its 83.4% cycle reduction. These are not physical Fmax claims.
 
 | Trained decode optimization | Cycles/token |
 |---|---:|
@@ -25,9 +27,11 @@ the same deterministic AXI model; they do not assert a physical Fmax.
 | Registered COPY2D and physical SRAM mux repair | 1,630,512 |
 | Fully pipelined streamed GEMV | 1,630,752 |
 | Registered vector operands and instruction assembly | 1,639,046 |
-| Staged tiled GEMM output writeback | **1,647,986** |
+| Staged tiled GEMM output writeback (64-bit) | 1,647,986 |
+| Configurable 128-bit memory + 16-lane GEMV | 930,223 |
+| Configurable 256-bit memory + 32-lane GEMV | **582,303** |
 
-**100 tok/s target:** the optimized RTL also completes in 747,590 cycles/token in an explicitly continuous-read AXI sensitivity run, equivalent to **100.5 projected tok/s** at the small compute tile’s 75.1467 MHz. Sustaining 100 tok/s in this scenario requires a full-core clock of at least 74.7590 MHz and sufficient actual memory service (at least 363 MB/s of read payload). This is not the default stalled-memory benchmark or a measured full-ASIC rate. The first full-core #90 global route estimates 21.11 MHz with unresolved congestion; #91 CTS estimates 27.62 MHz. The new staged writeback and roomy floorplan are awaiting actual physical evaluation.
+**100 tok/s target:** the 256-bit RTL completes in 358,347 cycles/token with continuous eligible AXI reads. It needs at least **35.8347 MHz** of full-core clock and 363 MB/s sustained read payload (plus overhead). The preceding 64-bit [#92 global route](https://github.com/hulohot/tiny-npu/actions/runs/51727609034) estimates 39.97 MHz with zero setup/hold violations at its 40 ns constraint; that clock would project 111.5 tok/s for the wider RTL, **if** the new physical design achieves it. The 256-bit ASIC is a separate 27.5 ns target experiment, not measured hardware. Detailed routing and final GDS are still pending.
 
 The [engineering progress report](docs/PROGRESS.md) documents the
 full architecture roadmap, every major improvement, linked PRs,
@@ -61,10 +65,22 @@ Validated by CI/tests in `sim/verilator`:
   - `test_npu_softmax` (causal/unmasked fixed-point softmax and GEMM → softmax → GEMM)
   - `test_npu_transformer` (complete synthetic single-head causal pre-norm block with DMA and independent numerical checks)
   - `test_npu_packed` (raw compiled multi-layer programs, independent tensor checks, on-chip token selection)
+  - `test_npu_packed_wide` (same independent checks at configurable 128/256-bit memory width, all AXI lanes, burst throughput, faults and physical-word hazards)
   - `NPU_KV_Cache` (chained RTL-generated cache, exact output checks through 16 positions)
 - Deterministic output harness (`make benchmark-deterministic`)
 
 The transformer-block regression executes all arithmetic on RTL: DMA load, LayerNorm, Q/K/V, causal attention, output projection, residual, second LayerNorm, FFN/GELU/FFN, residual, DMA store. The independent golden checks all tensors and demonstrates future-token perturbation leaves earlier outputs unchanged. This is a synthetic fixed-point block, not trained GPT-2 inference.
+
+### Memory-width experiments
+
+`npu_top.WORD_BYTES` defaults to 8 (64-bit AXI/SRAM), preserving existing
+interfaces. Set it to 16 or 32 for a wider memory path without changing
+64 KiB capacity, byte addresses or the microcode encoding. For new
+fixtures, `memory_word_bytes: 32` with `align_ddr: true` aligns compiler
+allocations and load payloads to the physical word size. Use
+`-DNPU_WIDE_BYTES=16` or `32` at CMake configure time to select the
+wide packed regression. The 256-bit AXI interface needs a compatible
+memory controller; it does not imply a 256-bit external DRAM pin bus.
 
 ### Compile a Q4 block program
 

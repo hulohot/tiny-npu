@@ -55,36 +55,38 @@ module sram_bank #(
 endmodule
 
 
-// Main SRAM uses 64-bit words with eight byte enables. Byte addresses
+// Main SRAM uses 64/128/256-bit words with byte enables. Byte addresses
 // and synchronous read latency are unchanged. Each port reads one word;
 // its registered byte lane selects the legacy engine result.
 module sram_word_bank #(
-    parameter INIT_FILE = ""
+    parameter INIT_FILE = "",
+    parameter WORD_BYTES = 8
 )(
     input logic clk,
     input logic [15:0] addr_a, addr_b,
-    input logic [63:0] wdata_a,
-    input logic [7:0] wstrb_a,
+    input logic [WORD_BYTES*8-1:0] wdata_a,
+    input logic [WORD_BYTES-1:0] wstrb_a,
     input logic re_a, re_b,
     output logic [7:0] rdata_a, rdata_b,
-    output logic [63:0] word_b
+    output logic [WORD_BYTES*8-1:0] word_b
 );
-    logic [63:0] mem [0:8191] /* verilator public_flat_rd */;
-    logic [63:0] word_a;
-    logic [2:0] lane_a, lane_b;
+    localparam int LANE_BITS=$clog2(WORD_BYTES);
+    logic [WORD_BYTES*8-1:0] mem [0:65536/WORD_BYTES-1] /* verilator public_flat_rd */;
+    logic [WORD_BYTES*8-1:0] word_a;
+    logic [LANE_BITS-1:0] lane_a, lane_b;
     initial if (INIT_FILE != "") $readmemh(INIT_FILE, mem);
 
     always_ff @(posedge clk) begin
-        for (int i=0; i<8; i++) begin
-            if (wstrb_a[i]) mem[addr_a[15:3]][8*i+:8] <= wdata_a[8*i+:8];
+        for (int i=0; i<WORD_BYTES; i++) begin
+            if (wstrb_a[i]) mem[addr_a[15:LANE_BITS]][8*i+:8] <= wdata_a[8*i+:8];
         end
         if (re_a) begin
-            word_a <= mem[addr_a[15:3]];
-            lane_a <= addr_a[2:0];
+            word_a <= mem[addr_a[15:LANE_BITS]];
+            lane_a <= addr_a[LANE_BITS-1:0];
         end
         if (re_b) begin
-            word_b <= mem[addr_b[15:3]];
-            lane_b <= addr_b[2:0];
+            word_b <= mem[addr_b[15:LANE_BITS]];
+            lane_b <= addr_b[LANE_BITS-1:0];
         end
     end
     assign rdata_a = word_a[8*lane_a+:8];
@@ -95,7 +97,8 @@ endmodule
 module sram_top #(
     parameter DATA_WIDTH = 8,
     parameter SRAM0_INIT_FILE = "sram0_init.hex",
-    parameter SRAM1_INIT_FILE = "sram1_init.hex"
+    parameter SRAM1_INIT_FILE = "sram1_init.hex",
+    parameter WORD_BYTES = 8
 )(
     input  logic                      clk,
     input  logic                      rst_n,
@@ -105,7 +108,7 @@ module sram_top #(
     // GEMM engine
     input  logic [15:0]               gemm_rd_addr,
     output logic [DATA_WIDTH-1:0]     gemm_rd_data,
-    output logic [63:0]               gemm_rd_word,
+    output logic [WORD_BYTES*8-1:0]               gemm_rd_word,
     input  logic                      gemm_rd_en,
     input  logic [15:0]               gemm_wr_addr,
     input  logic [DATA_WIDTH-1:0]     gemm_wr_data,
@@ -154,8 +157,8 @@ module sram_top #(
     output logic [DATA_WIDTH-1:0]     dma_rd_data,
     input  logic                      dma_rd_en,
     input  logic [15:0]               dma_wr_addr,
-    input  logic [63:0]              dma_wr_data,
-    input  logic [7:0]               dma_wr_strb,
+    input  logic [WORD_BYTES*8-1:0]              dma_wr_data,
+    input  logic [WORD_BYTES-1:0]  dma_wr_strb,
     input  logic                      dma_wr_en,
     
     // Microcode storage (read only by controller)
@@ -166,6 +169,7 @@ module sram_top #(
     output logic                      ucode_port_request
 );
 
+    localparam int LANE_BITS=$clog2(WORD_BYTES);
     // Priority arbiter
     // SRAM0 (64KB) - Main workspace
     // Port A: GEMM writes have priority over DMA LOAD commits (DMA
@@ -179,15 +183,15 @@ module sram_top #(
     logic [7:0] sram0_rdata_a;
     logic sram0_we_a;
     logic sram0_re_a;
-    logic [63:0] sram0_word_wdata;
-    logic [7:0] sram0_wstrb;
+    logic [WORD_BYTES*8-1:0] sram0_word_wdata;
+    logic [WORD_BYTES-1:0] sram0_wstrb;
     assign sram0_word_wdata = dma_wr_en ? dma_wr_data :
-                             {8{sram0_wdata_a}}; // Only the selected byte strobe writes.
+                             {WORD_BYTES{sram0_wdata_a}}; // Only the selected byte strobe writes.
     assign sram0_wstrb = dma_wr_en ? dma_wr_strb :
-                         (sram0_we_a ? (8'b1 << sram0_addr_a[2:0]) : 8'b0);
+                         (sram0_we_a ? (WORD_BYTES'(1) << sram0_addr_a[LANE_BITS-1:0]) : '0);
     
-    // Port B assembles one instruction from aligned 64-bit SRAM words
-    // (two reads for the normal aligned instruction, three if unaligned).
+    // Port B assembles an instruction from the accepted physical SRAM words.
+    // A 256-bit word can contain two aligned 128-bit instructions.
     // A GEMM request can delay a READ, never an accepted capture.
     // Streaming GEMV explicitly yields when code fetch is waiting.
     typedef enum logic [1:0] {UC_IDLE, UC_READ, UC_CAPTURE, UC_ASSEMBLE} uc_state_t;
@@ -195,17 +199,18 @@ module sram_top #(
     logic [15:0] uc_base;
     logic [3:0] uc_index;
     logic [15:0] uc_byte_addr;
-    logic [3:0] uc_count, uc_lane_count;
+    logic [4:0] uc_count;
+    logic [LANE_BITS:0] uc_lane_count;
     logic [4:0] uc_remaining;
     logic uc_byte_en;
     logic uc_byte_grant;
-    logic [63:0] uc_word;
+    logic [WORD_BYTES*8-1:0] uc_word;
     assign uc_byte_addr = uc_base + 16'(uc_index);
     assign uc_byte_en = (uc_state == UC_READ);
     assign ucode_port_request = uc_byte_en;
-    assign uc_lane_count = 4'd8 - {1'b0,uc_byte_addr[2:0]};
+    assign uc_lane_count = (LANE_BITS+1)'(WORD_BYTES) - (LANE_BITS+1)'(uc_byte_addr[LANE_BITS-1:0]);
     assign uc_remaining = 5'd16 - {1'b0,uc_index};
-    assign uc_count = uc_remaining < {1'b0,uc_lane_count} ? 4'(uc_remaining) : uc_lane_count;
+    assign uc_count = int'(uc_remaining) < int'(uc_lane_count) ? uc_remaining : 5'(uc_lane_count);
     assign uc_byte_grant = uc_byte_en && !gemm_rd_en;
 
     // Logic for SRAM0 Muxing
@@ -277,7 +282,7 @@ module sram_top #(
 
     // Instantiate SRAM0
     sram_word_bank #(
-        .INIT_FILE(SRAM0_INIT_FILE)
+        .INIT_FILE(SRAM0_INIT_FILE), .WORD_BYTES(WORD_BYTES)
     ) sram0 (
         .clk(clk),
         .addr_a(sram0_addr_a),
@@ -321,16 +326,16 @@ module sram_top #(
                     uc_state <= UC_ASSEMBLE;
                 end
                 UC_ASSEMBLE: begin
-                    for (int i=0; i<8; i++) begin
+                    for (int i=0; i<WORD_BYTES && i<16; i++) begin
                         if (i<int'(uc_count))
                             ucode_rd_data[8*(int'(uc_index)+i) +: 8] <=
-                                uc_word[8*(int'(uc_byte_addr[2:0])+i) +: 8];
+                                uc_word[8*(int'(uc_byte_addr[LANE_BITS-1:0])+i) +: 8];
                     end
-                    if ({1'b0,uc_index}+{1'b0,uc_count}>=5'd16) begin
+                    if (6'(uc_index)+6'(uc_count)>=6'd16) begin
                         ucode_rd_valid <= 1'b1;
                         uc_state <= UC_IDLE;
                     end else begin
-                        uc_index <= uc_index + uc_count;
+                        uc_index <= uc_index + 4'(uc_count);
                         uc_state <= UC_READ;
                     end
                 end

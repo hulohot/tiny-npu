@@ -8,7 +8,8 @@ module microcode_controller #(
     parameter DATA_WIDTH = 8,
     parameter ACC_WIDTH = 32,
     parameter ADDR_WIDTH = 16,
-    parameter MAX_SEQ_LEN = 16
+    parameter MAX_SEQ_LEN = 16,
+    parameter WORD_BYTES = 8
 )(
     input  logic                      clk,
     input  logic                      rst_n,
@@ -201,8 +202,8 @@ module microcode_controller #(
         // Compare half-open word intervals. A physical word read/write
         // collision is forbidden even when the byte lanes do not overlap.
         disjoint_words = an==0 || bn==0 ||
-            ((34'(a)+an+34'd7)>>3) <= (34'(b)>>3) ||
-            ((34'(b)+bn+34'd7)>>3) <= (34'(a)>>3);
+            ((34'(a)+an+34'(WORD_BYTES-1))>>$clog2(WORD_BYTES)) <= (34'(b)>>$clog2(WORD_BYTES)) ||
+            ((34'(b)+bn+34'(WORD_BYTES-1))>>$clog2(WORD_BYTES)) <= (34'(a)>>$clog2(WORD_BYTES));
     endfunction
 
     assign a_bytes = 34'(gemm_dim_m)*34'(gemm_dim_k);

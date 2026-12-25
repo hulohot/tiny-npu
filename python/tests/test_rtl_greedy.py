@@ -208,6 +208,19 @@ class GreedyTest(unittest.TestCase):
             self.assertEqual(old.ddr[before-base:before-base+n],new.ddr[after-base:after-base+m])
         self.assertEqual(len(new.manifest["lm_head"]["weight_tile_ddr"]),3)
         with self.assertRaises(ValueError):compile_blocks(**spec,align_ddr=1)
+        for width in (16,32):
+            wide=compile_blocks(**spec,align_ddr=True,memory_word_bytes=width)
+            self.assertEqual(wide.manifest["memory_word_bytes"],width)
+            self.assertEqual(len(wide.ddr)-len(old.ddr),wide.manifest["alignment_padding_bytes"])
+            self.assertEqual(len(wide.program),len(old.program))
+            commands=[x for x in struct.iter_unpack("<BB7H",wide.program) if x[0]==1]
+            for (before,n),(after,m),ins in zip(old_loads,wide.manifest["loads"],commands,strict=True):
+                self.assertEqual(n,m)
+                self.assertEqual(after%width,ins[2]%width)
+                self.assertEqual((ins[8]<<16)|ins[3],after)
+                self.assertEqual(old.ddr[before-base:before-base+n],wide.ddr[after-base:after-base+m])
+        for invalid in (0,4,24,64,True,"32"):
+            with self.assertRaises(ValueError):compile_blocks(**spec,memory_word_bytes=invalid)
     def test_trained_generation_validation(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory

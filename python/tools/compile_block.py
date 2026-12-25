@@ -63,7 +63,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
                    reuse_workspace: bool = False, audit_layers: bool = False,
                    compact_workspace: bool = False, strided_heads: bool = False,
                    kv_cache: list[dict] | None = None, align_ddr: bool = False,
-                   stream_projections: bool = False) -> PackedProgram:
+                   stream_projections: bool = False, memory_word_bytes: int = 8) -> PackedProgram:
     """Compile one or more sequential pre-norm causal transformer blocks.
 
     Q4 matrix weights are row-major [input, output]; gamma/beta and optional
@@ -78,6 +78,9 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
     """
     if type(reuse_workspace) is not bool or type(audit_layers) is not bool or (audit_layers and not reuse_workspace):
         raise ValueError("audit_layers requires reuse_workspace; both must be booleans")
+    if type(memory_word_bytes) is not int or memory_word_bytes not in (8,16,32):
+        raise ValueError("memory_word_bytes must be 8, 16 or 32")
+    alloc_align=max(16,memory_word_bytes)
     if type(align_ddr) is not bool:
         raise ValueError("align_ddr must be boolean")
     if type(strided_heads) is not bool:
@@ -145,7 +148,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         addr=next_addr
         if not 0<count<=65535 or addr+count>=ucode_base:
             raise ValueError(f"{name}: SRAM allocation exceeds workspace")
-        next_addr=(addr+count+2+15)&~15
+        next_addr=(addr+count+2+alloc_align-1)&~(alloc_align-1)
         peak_end=max(peak_end,addr+count+1)
         sram[addr-1:addr+count+1]=bytes([GUARD])*(count+2)
         return addr
@@ -155,7 +158,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         if align_ddr:
             # Match DDR and SRAM byte lanes; wide beats can then commit
             # in one SRAM word. Padding is outside every DMA interval.
-            pad=(dest-DDR_BASE-len(ddr))&7
+            pad=(dest-DDR_BASE-len(ddr))&(memory_word_bytes-1)
             ddr.extend(bytes([GUARD])*pad)
             alignment_padding+=pad
         ext=DDR_BASE+len(ddr)
@@ -492,6 +495,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         **({"strided_heads":True} if strided_heads else {}),
         **({"stream_projections":True} if stream_projections else {}),
         **({"align_ddr":True,"alignment_padding_bytes":alignment_padding} if align_ddr else {}),
+        **({"memory_word_bytes":memory_word_bytes} if memory_word_bytes!=8 else {}),
         **({"cache_tokens":context_tokens,"past_tokens":past,"cache_outputs":cache_outputs,
             "external_checks":external_checks} if kv_cache is not None else {}),
     })

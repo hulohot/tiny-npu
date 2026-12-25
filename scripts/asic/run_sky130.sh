@@ -74,7 +74,10 @@ PY
     sha256sum "${sources[@]}" sram_top_macro.sv > rtl_sha256.txt
     "$SV2V" "${sources[@]}" sram_top_macro.sv > "$rtl_name"
     readmacro="read_liberty -lib $maclib"
-    parameter=""
+    word_bytes="${ASIC_WORD_BYTES:-8}"
+    case "$word_bytes" in 8|16|32) ;; *) echo "ASIC_WORD_BYTES must be 8, 16 or 32" >&2; exit 2;; esac
+    parameter="chparam -set WORD_BYTES $word_bytes npu_top"
+    printf 'word_bytes=%s\n' "$word_bytes" >> provenance.txt
     coarse_opts="-noshare"
     macro_check="select -assert-count 32 t:$macro"
     lib_stats="-liberty $maclib"
@@ -86,6 +89,12 @@ foreach p [all_inputs] {
 set_output_delay -clock clk 4 [all_outputs]
 set_false_path -from [get_ports rst_n]
 SDC
+    clock_ns="${ASIC_CLOCK_NS:-40}"
+    if ! [[ "$clock_ns" =~ ^[0-9]+([.][0-9]+)?$ ]] || ! awk -v n="$clock_ns" 'BEGIN {exit !(n>0)}'; then
+        echo "ASIC_CLOCK_NS must be a positive clock period in ns" >&2; exit 2
+    fi
+    sed -i "s/-period 40 /-period $clock_ns /" constraint.sdc
+    printf 'clock_ns=%s\n' "$clock_ns" >> provenance.txt
     cat > global_connect.tcl <<TCL
 source "$flow/platforms/sky130hd/global_connect.tcl"
 add_global_connection -net VDD -inst_pattern {.*} -pin_pattern {^vccd1\$} -power

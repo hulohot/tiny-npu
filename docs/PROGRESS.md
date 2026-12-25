@@ -339,3 +339,20 @@ The same final trained cached decode adds 0.55% stalled and 1.19%
 continuous cycles versus #91, with identical token/cache bytes.
 The 8-token prefill takes 7.06% more cycles. Conditional 100 tok/s
 now requires 74.7590 MHz. New physical evaluation remains pending.
+
+### Wider words and a reachable full-core clock target
+
+The roomy #92 full-core global route estimates 39.97 MHz with
+zero setup/hold violations at 40 ns, and 99.91% less wire
+overflow than #91's compact route. Detailed routing is pending.
+At this clock the 64-bit path cannot supply 3.63 MB per token
+fast enough. Extend the data path to selectable 64/128/256-bit
+words and 8/16/32 GEMV lanes, preserving 64 KiB, all numerical
+formats and byte addresses. The 256-bit final cached decode is
+582,303 stalled and 358,347 continuous cycles; actual trained
+token/cache outputs match the complete 64-bit generation.
+That is 94.1% fewer cycles than the first cached baseline
+(17.02x equal-clock throughput with a wider memory interface),
+and cuts the conditional full-core 100 tok/s clock threshold
+from 74.76 to 35.83 MHz. The new ASIC flow explicitly targets
+27.5 ns, and actual timing and GDS remain pending.

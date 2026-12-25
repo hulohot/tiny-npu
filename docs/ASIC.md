@@ -368,4 +368,52 @@ is 1,647,986 stalled and 747,590 continuous cycles; exact prior
 actual token/cache files compare byte-identically. The 8-position
 prefill also compares exactly at 2,237,554 versus 2,090,094 cycles.
 A full-context eight-step replay validates all 64 layer/128 cache
-audits. The new floorplan's actual physical run is still pending.
+audits. The new floorplan's actual physical result follows.
+
+### Roomy #92 global-route result
+
+Exact [#92 run](https://github.com/hulohot/tiny-npu/actions/runs/51727609034)
+head `7e52d1f8d774ac29d34afc3ce9d73cafd1fd3989`, all
+32 SRAM macros, 36 mm² die. Placement estimates 40.7580 MHz;
+CTS estimates 40.7865 MHz; global-route timing estimates
+39.9689 MHz. Setup/hold WNS after GRT are +6.29356 ns and
++0.0184031 ns at the 40 ns constraint, with zero setup, hold
+and placement violations. The combined staged RTL and floorplan
+experiment reduces prior #91 wire overflow from 4,737.92 to
+4.26 (99.91% reduction), and via overflow from 606.67 to 183.28
+(resource-demand units). It still reports 32 antenna-violating
+nets and 35 pins, so this is not final routing or signoff.
+GRT placed area 13.1262 mm² and estimated routed length ~30.1 m.
+Measured detailed routing and GDS are pending. The actual
+placement/CTS top path remains from SRAM bank 12 Port B output
+through the global SRAM word mux to LayerNorm gamma capture
+(and nearby GEMM/vec operands). The earlier tiled writeback
+path is no longer the worst.
+
+### Wider bandwidth physical target
+
+The 64-bit bus cannot support the required read payload at this
+clock. The configurable 256-bit candidate groups the same
+32 x 2 KiB macros into four depth banks, each with eight parallel
+32-bit slices, keeping byte addressing. The byte-lane mux, mask,
+DMA bursts, GEMV lanes, instruction assembly and disjoint-word
+scheduling derive from `WORD_BYTES`. Widths 64/128/256 have
+the same capacity and behavioral macro tests. The open ASIC
+workflow selects `ASIC_WORD_BYTES=32` (while the default
+standalone RTL/flow remains 8 bytes), and a 27.5 ns clock target
+(`ASIC_CLOCK_NS=27.5`, default 40 ns). The flow validates all
+three real-macro bank configurations and records selected word
+width and constraint in provenance. The wider AXI interface
+requires a compatible system-side controller and more core
+signal pins; no package or shuttle fit is asserted.
+
+The same context-15 trained fixture takes 358,347 continuous-read
+cycles at 256 bits, needing at least 35.8347 MHz (27.906 ns)
+and 363 MB/s read payload for the conditional 100 tok/s target.
+At the preceding 64-bit 39.9689 MHz global-route estimate, this
+would project 111.5 tok/s; it is not the actual clock of the
+wider design. At 27.5 ns the target projection is 101.5 tok/s,
+subject to measured route timing and memory service. Separate
+wide-core synthesis and full physical implementation must
+establish area, congestion, timing and genuine GDS. No
+fabricated silicon, signoff DRC/LVS or measured throughput is claimed.

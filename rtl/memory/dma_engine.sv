@@ -7,7 +7,8 @@
 module dma_engine #(
     parameter DATA_WIDTH = 8,
     parameter ADDR_WIDTH = 32,     // DDR address width
-    parameter SRAM_ADDR_WIDTH = 16
+    parameter SRAM_ADDR_WIDTH = 16,
+    parameter WORD_BYTES = 8
 )(
     input  logic                      clk,
     input  logic                      rst_n,
@@ -31,7 +32,7 @@ module dma_engine #(
     input  logic                      m_axi_arready,
     
     // AXI4 Read Data Channel
-    input  logic [63:0]               m_axi_rdata,
+    input  logic [WORD_BYTES*8-1:0]               m_axi_rdata,
     input  logic [1:0]                m_axi_rresp,
     input  logic                      m_axi_rlast,
     input  logic                      m_axi_rvalid,
@@ -46,8 +47,8 @@ module dma_engine #(
     input  logic                      m_axi_awready,
     
     // AXI4 Write Data Channel
-    output logic [63:0]               m_axi_wdata,
-    output logic [7:0]                m_axi_wstrb,
+    output logic [WORD_BYTES*8-1:0]               m_axi_wdata,
+    output logic [WORD_BYTES-1:0]     m_axi_wstrb,
     output logic                      m_axi_wlast,
     output logic                      m_axi_wvalid,
     input  logic                      m_axi_wready,
@@ -59,14 +60,16 @@ module dma_engine #(
     
     // SRAM interface
     output logic [SRAM_ADDR_WIDTH-1:0] sram_addr_out,
-    output logic [63:0]                sram_wdata,
-    output logic [7:0]                 sram_wstrb,
+    output logic [WORD_BYTES*8-1:0]                sram_wdata,
+    output logic [WORD_BYTES-1:0]      sram_wstrb,
     output logic                       sram_we,
     input  logic                       sram_write_ready,
     output logic                       sram_re,
     input  logic [DATA_WIDTH-1:0]      sram_rdata
 );
 
+    localparam int LANE_BITS = $clog2(WORD_BYTES);
+    localparam logic [WORD_BYTES-1:0] FULL_MASK = '1;
     // Aligned interior spans use a full AXI beat. Unaligned heads and
     // short tails use narrow byte beats, without accessing adjacent data.
     // Elastic one-beat load buffer: accept the next R beat on the
@@ -83,43 +86,43 @@ module dma_engine #(
     logic [31:0] bytes_remaining;
     logic [SRAM_ADDR_WIDTH-1:0] current_sram_addr;
     logic [ADDR_WIDTH-1:0] current_ddr_addr;
-    logic [63:0] beat_buffer;
-    logic [2:0] byte_index;
+    logic [WORD_BYTES*8-1:0] beat_buffer;
+    logic [LANE_BITS-1:0] byte_index;
     logic read_pending, read_wide, second_word, read_commit_last;
     logic [SRAM_ADDR_WIDTH-1:0] read_sram_addr;
-    logic [2:0] read_ddr_lane, read_sram_lane;
-    assign read_sram_lane = read_sram_addr[2:0];
+    logic [LANE_BITS-1:0] read_ddr_lane, read_sram_lane;
+    assign read_sram_lane = read_sram_addr[LANE_BITS-1:0];
     assign read_commit_last = read_pending && sram_write_ready &&
                               (!read_wide || read_sram_lane==0 || second_word);
     logic wide_beat, last_byte;
-    logic [3:0] beat_bytes;
+    logic [LANE_BITS:0] beat_bytes;
     logic fault;
-    logic [2:0] lane;
+    logic [LANE_BITS-1:0] lane;
     logic [8:0] requested_beats, burst_remaining;
     logic [9:0] boundary_beats;
 
-    assign wide_beat = current_ddr_addr[2:0] == 3'd0 && bytes_remaining >= 32'd8;
-    assign beat_bytes = wide_beat ? 4'd8 : 4'd1;
-    assign lane = wide_beat ? byte_index : current_ddr_addr[2:0];
-    assign last_byte = !wide_beat || byte_index == 3'd7;
+    assign wide_beat = current_ddr_addr[LANE_BITS-1:0] == '0 && bytes_remaining >= 32'(WORD_BYTES);
+    assign beat_bytes = wide_beat ? (LANE_BITS+1)'(WORD_BYTES) : (LANE_BITS+1)'(1);
+    assign lane = wide_beat ? byte_index : current_ddr_addr[LANE_BITS-1:0];
+    assign last_byte = !wide_beat || byte_index == LANE_BITS'(WORD_BYTES-1);
     assign m_axi_araddr = current_ddr_addr;
     // Use the AXI4 maximum 256 aligned read beats to reduce address
     // channel bubbles, retaining the original 16-beat write policy.
     // Neither direction may cross 4KiB or touch data outside the command.
-    assign boundary_beats = 10'd512 - {1'b0,current_ddr_addr[11:3]};
+    assign boundary_beats = 10'(4096/WORD_BYTES) - 10'(current_ddr_addr[11:LANE_BITS]);
     always_comb begin
         requested_beats = 9'd1;
         if (wide_beat) begin
             if (state == RD_ADDR)
-                requested_beats = bytes_remaining >= 32'd2048 ? 9'd256 : 9'(bytes_remaining >> 3);
+                requested_beats = bytes_remaining >= 32'(256*WORD_BYTES) ? 9'd256 : 9'(bytes_remaining >> LANE_BITS);
             else
-                requested_beats = bytes_remaining >= 32'd128 ? 9'd16 : 9'(bytes_remaining >> 3);
+                requested_beats = bytes_remaining >= 32'(16*WORD_BYTES) ? 9'd16 : 9'(bytes_remaining >> LANE_BITS);
             if (10'(requested_beats) > boundary_beats)
                 requested_beats = 9'(boundary_beats);
         end
     end
     assign m_axi_arlen = 8'(requested_beats - 9'd1);
-    assign m_axi_arsize = wide_beat ? 3'd3 : 3'd0;
+    assign m_axi_arsize = wide_beat ? 3'(LANE_BITS) : 3'd0;
     assign m_axi_arburst = 2'b01;
     assign m_axi_arvalid = (state == RD_ADDR);
     // The buffer is free now or will be free on this very edge.
@@ -129,12 +132,12 @@ module dma_engine #(
 
     assign m_axi_awaddr = current_ddr_addr;
     assign m_axi_awlen = 8'(requested_beats - 9'd1);
-    assign m_axi_awsize = wide_beat ? 3'd3 : 3'd0;
+    assign m_axi_awsize = wide_beat ? 3'(LANE_BITS) : 3'd0;
     assign m_axi_awburst = 2'b01;
     assign m_axi_awvalid = (state == WR_ADDR);
     // Hold captured data, address and strobe stable under write backpressure.
     assign m_axi_wdata = beat_buffer;
-    assign m_axi_wstrb = wide_beat ? 8'hff : 8'b1 << current_ddr_addr[2:0];
+    assign m_axi_wstrb = wide_beat ? FULL_MASK : WORD_BYTES'(1) << current_ddr_addr[LANE_BITS-1:0];
     assign m_axi_wlast = (burst_remaining == 9'd1);
     assign m_axi_wvalid = (state == WR_DATA);
     assign m_axi_bready = (state == WR_RESP);
@@ -149,17 +152,17 @@ module dma_engine #(
         if (read_pending) begin
             // Keep data, mask and the buffered address stable until
             // accepted. Next-beat address counters may already advance.
-            sram_addr_out = (read_sram_addr & ~SRAM_ADDR_WIDTH'(7)) +
-                            (second_word ? SRAM_ADDR_WIDTH'(8) : SRAM_ADDR_WIDTH'(0));
+            sram_addr_out = (read_sram_addr & ~SRAM_ADDR_WIDTH'(WORD_BYTES-1)) +
+                            (second_word ? SRAM_ADDR_WIDTH'(WORD_BYTES) : SRAM_ADDR_WIDTH'(0));
             if (!read_wide) begin
-                sram_wdata = 64'(beat_buffer[8*read_ddr_lane+:8]) << (8*read_sram_lane);
-                sram_wstrb = 8'b1 << read_sram_lane;
+                sram_wdata = (WORD_BYTES*8)'(beat_buffer[8*read_ddr_lane+:8]) << (8*read_sram_lane);
+                sram_wstrb = WORD_BYTES'(1) << read_sram_lane;
             end else if (!second_word) begin
                 sram_wdata = beat_buffer << (8*read_sram_lane);
-                sram_wstrb = 8'hff << read_sram_lane;
+                sram_wstrb = FULL_MASK << read_sram_lane;
             end else begin
-                sram_wdata = beat_buffer >> (8*(8-int'(read_sram_lane)));
-                sram_wstrb = 8'hff >> (8-int'(read_sram_lane));
+                sram_wdata = beat_buffer >> (8*(WORD_BYTES-int'(read_sram_lane)));
+                sram_wstrb = FULL_MASK >> (WORD_BYTES-int'(read_sram_lane));
             end
         end
     end
@@ -220,7 +223,7 @@ module dma_engine #(
                     end else begin
                         beat_buffer <= m_axi_rdata;
                         read_sram_addr <= current_sram_addr;
-                        read_ddr_lane <= current_ddr_addr[2:0];
+                        read_ddr_lane <= current_ddr_addr[LANE_BITS-1:0];
                         read_wide <= wide_beat;
                         read_pending <= 1'b1;
                         second_word <= 1'b0;

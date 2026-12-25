@@ -1039,3 +1039,60 @@ throughput). To project 100 tok/s requires 74.7590 MHz of full-core
 clock and adequate 363 MB/s sustained DDR payload. The separate
 75.1467 MHz small-tile reference projects 100.5 tok/s; full-core
 physical timing remains much lower and not measured hardware.
+
+## Configurable 128/256-bit memory and streaming GEMV
+
+The previous 64-bit #92 global-route estimate is 39.9689 MHz. At
+that clock the 3,630,848-byte read payload alone requires at least
+453,856 64-bit beats per token: even perfect compute cannot reach
+100 tok/s. Widen the AXI and SRAM datapath together, keeping the
+64 KiB capacity and byte-addressed program format. Two/four/eight
+32-bit macros in parallel form 64/128/256-bit words, with
+16/8/4 depth banks respectively. All 32 physical memories remain.
+Aligned GEMV uses 8/16/32 signed lanes; other 8-byte-aligned
+GEMV commands retain an exact 8-byte subword path. Unaligned and
+tiled GEMM commands retain checked byte order. Microcode fetch uses
+the accepted physical word, and both DMA overlap checks and
+streaming projection eligibility exclude physical-word hazards.
+The compiler can align allocations and DDR payloads to the selected
+width, with padding outside DMA intervals.
+
+Same trained context-15 fixture, compiled with 32-byte alignment,
+exact original #92 baseline and parameterized candidates:
+
+| Physical word width | Default deterministic AXI stalls | Continuous eligible read beats | Accepted read beats |
+|---|---:|---:|---:|
+| 64-bit (#92) | 1,647,986 | 747,634 | 453,856 |
+| 128-bit | 930,223 | 479,563 | 226,928 |
+| 256-bit | 582,303 | 358,347 | 113,464 |
+
+All output token and K/V byte dumps match the same trained
+reference. Read payload is 3,630,848 bytes and write payload 15,876
+bytes in every run; all eight layer and sixteen cache checks pass.
+The actual eight-step 256-bit generation from prompt IDs
+[7454,2402,257,640,11,612,373,257] produces the identical eight IDs
+[1310,2576,3706,32189,13,1375,550,257] and exact cache bytes as
+the full 64-bit generation. All 64 layer/128 K/V audits pass in
+both. Prefill drops from 2,237,554 to 1,166,027 cycles.
+
+The 256-bit result is **94.1% fewer stalled cycles/token** than
+the original 9,908,916-cycle cached baseline (17.02x at equal
+clock), and 64.7% fewer than the prior 64-bit #92 design. The
+continuous-read result is 52.1% fewer cycles than #92 on this
+identical fixture. Wider beats change delivered bytes per cycle;
+these are **not** comparisons at a fixed external memory bandwidth.
+At 358,347 cycles/token, the target requires full-core Fmax at least
+35.8347 MHz and sustained 363 MB/s of read payload plus overhead.
+The independent #92 64-bit physical estimate would project
+111.5 tok/s if achieved by this wider design. Its actual physical
+timing is still pending. See [ASIC.md](ASIC.md).
+
+Reproduce numerical tests using default CMake configuration
+(`NPU_Packed_Wide` uses 32-byte words), or configure a separate
+build with `-DNPU_WIDE_BYTES=16`. For a trained run, use
+`python -m python.tools.rtl_tinystories_generate` with the pinned
+checkpoint, `test_npu_packed_wide`, `--kv-cache --prefetch-vocab
+--align-ddr --memory-word-bytes 32`, the same prompt and eight
+steps. Replay the final fixture using `TINY_NPU_STREAM_READS=1`
+for the continuous-read sensitivity; compare actual cache and
+token bytes. No model files are tracked.

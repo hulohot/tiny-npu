@@ -29,6 +29,8 @@ jobs:
     env:
       QT_QPA_PLATFORM: offscreen
       ASIC_THREADS: '4'
+      ASIC_WORD_BYTES: '32'
+      ASIC_CLOCK_NS: '27.5'
     steps:
       - name: Install system tools
         run: |
@@ -55,9 +57,12 @@ jobs:
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory
           export GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
           source "$RUNNER_TEMP/asic-tools/env.sh"
-          bash scripts/asic/test_bank.sh "$RUNNER_TEMP/bank-test"
           mkdir -p artifacts
-          cp "$RUNNER_TEMP/bank-test/"{build,test}.log artifacts/
+          for width in 8 16 32; do
+            ASIC_WORD_BYTES="$width" bash scripts/asic/test_bank.sh "$RUNNER_TEMP/bank-test-$width"
+            cp "$RUNNER_TEMP/bank-test-$width/build.log" "artifacts/bank-$width-build.log"
+            cp "$RUNNER_TEMP/bank-test-$width/test.log" "artifacts/bank-$width-test.log"
+          done
           ASIC_SYNTH_ONLY=1 bash scripts/asic/run_sky130.sh full "$GITHUB_WORKSPACE/asic-build"
           run="$(find "$GITHUB_WORKSPACE/asic-build" -mindepth 1 -maxdepth 1 -type d -name 'run.*' -print -quit)"
           test -s "$run/mapped.v"

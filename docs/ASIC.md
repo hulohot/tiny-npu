@@ -531,3 +531,30 @@ the fallback (108+ tok/s before further rule repair). The smaller layout
 needs antenna/spacing repair and fresh extracted timing; no foundry
 signoff or silicon measurement is claimed. Further die shrink should
 wait until these timing and routing margins are understood.
+
+### Third roomy antenna pass: zero router markers, setup ECO required
+
+The [#99 third pass](https://github.com/hulohot/tiny-npu/actions/runs/51845179417)
+is the first full die with zero TritonRoute DRC markers, retaining 119
+antenna-violating nets / 159 pins (88.9% fewer nets than the initial
+checkpoint). The routed ODB (artifact 17874511478) SHA256 is
+`3690eb507692bb176c87776e20a08d703b01f618a0c5fdfbe5c5baebf15904b7`.
+The GDS (artifact 17873862390) SHA256 is
+`3bd0a8aa40c9553c29bcfaff9f7229f814a62eb7e9b7108a8fc3a02703db83b5`.
+However actual extracted STA (artifact 17875035268) reports 63 setup
+violations, WNS −2.0332 ns, TNS −19.3073 ns; hold passes with +0.0588 ns.
+The tool's reported 38.87 MHz minimum-period summary is misleading here:
+the actual failing path launches on a falling SRAM edge and captures on
+the next rising edge, so this is not a 100 tok/s timing-closed candidate.
+
+Independent STA using the exact routed ODB and extracted SPEF reproduces
+these violations. The common path traverses `_361064_` (nand3_1) driving
+net `_329116_` with approximately 0.49 pF extracted load and 4.68 ns
+output slew. A single logical-equivalent nand3_4 substitution using the
+same, unchanged routed parasitics gives estimated +1.1196 ns setup WNS,
++0.0588 ns hold WNS, zero violations and zero setup TNS. Additional
+upsizing is unnecessary in this estimate. The next experiment changes
+only that one drive strength, verifies all target-cell pins remain
+connected to the same nets, legalizes and incrementally updates routing,
+then performs explicit detailed routing and fresh actual extraction.
+The pre-ECO estimate is not a final timing or DRC result.

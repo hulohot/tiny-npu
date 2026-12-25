@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: sky130-full-${{ github.ref }}
@@ -31,6 +32,7 @@ jobs:
       ASIC_THREADS: '4'
       ASIC_WORD_BYTES: '32'
       ASIC_CLOCK_NS: '27.5'
+      ASIC_RECOVER: ${{ (github.head_ref || github.ref_name) == 'sky130-route-checkpoint' && '1' || '0' }}
     steps:
       - name: Install system tools
         run: |
@@ -46,10 +48,42 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Install pinned public design tools
         run: bash scripts/asic/install_ci_tools.sh "$RUNNER_TEMP/asic-tools"
+      - name: Restore verified source checkpoint (recovery branch only)
+        if: env.ASIC_RECOVER == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          source_head=b784f9d9a64a5783efccc743714b556661a7f849
+          source_tree=98b1a055469845801400d5f03112d99410551028
+          test "$(git rev-parse "$source_head^{tree}")" = "$source_tree"
+          git merge-base --is-ancestor "$source_head" HEAD
+          test "$(git diff --name-only "$source_head" HEAD)" = "$(printf '%s\n' .github/workflows/asic.yml scripts/asic/restore_checkpoint.py)"
+          for id in 17828514086 17830842949; do
+            curl -fLsS --retry 3 -H "Authorization: Bearer $GH_TOKEN" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" \
+              -o "$RUNNER_TEMP/source-$id.zip"
+          done
+          run="$(python3 scripts/asic/restore_checkpoint.py \
+            --synth "$RUNNER_TEMP/source-17828514086.zip" \
+            --grt "$RUNNER_TEMP/source-17830842949.zip" \
+            --synth-sha 690b4de33cf801b7b622665a23edbd85d09158d0451cba7e5418ec928b611e22 \
+            --grt-sha 8010885851052b26e241109ec0b1ccea66ee3ea98b7f77c5324e4dcf9552e8c9 \
+            --source-head "$source_head" --source-tree "$source_tree" \
+            --root "$GITHUB_WORKSPACE" --orfs "$ORFS_ROOT" --openram "$OPENRAM_ROOT")"
+          git rev-parse HEAD > "$run/recovery-head.txt"
+          git rev-parse HEAD^{tree} >> "$run/recovery-head.txt"
+          echo "ASIC_RUN=$run" >> "$GITHUB_ENV"
+          cat "$run/restored-checkpoint.json"
       - name: Verify real macro bank and generate mapped full core
+        if: env.ASIC_RECOVER != '1'
         run: |
           set -euo pipefail
           # The checked-out workspace is mounted from the host into the container.
@@ -70,7 +104,7 @@ jobs:
           echo "ASIC_RUN=$run" >> "$GITHUB_ENV"
           tail -100 "$run/synth.log"
       - name: Preserve synthesis and provenance
-        if: always()
+        if: always() && env.ASIC_RECOVER != '1'
         uses: actions/upload-artifact@v4
         with:
           name: sky130-synthesis
@@ -89,11 +123,12 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
       - name: Floorplan and placement
+        if: env.ASIC_RECOVER != '1'
         run: |
           source "$RUNNER_TEMP/asic-tools/env.sh"
           bash scripts/asic/continue_sky130.sh "$ASIC_RUN" place
       - name: Preserve placement logs and database
-        if: always()
+        if: always() && env.ASIC_RECOVER != '1'
         uses: actions/upload-artifact@v4
         with:
           name: sky130-place
@@ -107,11 +142,12 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
       - name: Clock tree synthesis
+        if: env.ASIC_RECOVER != '1'
         run: |
           source "$RUNNER_TEMP/asic-tools/env.sh"
           bash scripts/asic/continue_sky130.sh "$ASIC_RUN" cts
       - name: Preserve clock-tree checkpoint
-        if: always()
+        if: always() && env.ASIC_RECOVER != '1'
         uses: actions/upload-artifact@v4
         with:
           name: sky130-cts
@@ -124,11 +160,12 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
       - name: Global routing
+        if: env.ASIC_RECOVER != '1'
         run: |
           source "$RUNNER_TEMP/asic-tools/env.sh"
           bash scripts/asic/continue_sky130.sh "$ASIC_RUN" grt
       - name: Preserve global-route checkpoint
-        if: always()
+        if: always() && env.ASIC_RECOVER != '1'
         uses: actions/upload-artifact@v4
         with:
           name: sky130-grt
@@ -142,29 +179,51 @@ jobs:
             asic-build/run.*/output/reports/**/congestion*.rpt
           retention-days: 14
           if-no-files-found: warn
-      - name: Detailed routing
-        run: |
-          source "$RUNNER_TEMP/asic-tools/env.sh"
-          bash scripts/asic/continue_sky130.sh "$ASIC_RUN" route
-      - name: Preserve route logs and database
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: sky130-route
-          path: |
-            asic-build/run.*/route.log
-            asic-build/run.*/output/logs/**/4_*.log
-            asic-build/run.*/output/logs/**/5_*.log
-            asic-build/run.*/output/logs/**/5_*.json
-            asic-build/run.*/output/results/**/5_route.odb
-            asic-build/run.*/output/results/**/5_route.sdc
-          retention-days: 14
-          if-no-files-found: warn
-      - name: Extract, merge and render actual GDS
+      - name: Detailed routing before antenna repair
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/asic-tools/env.sh"
-          bash scripts/asic/continue_sky130.sh "$ASIC_RUN" finish
+          make -C "$ORFS_ROOT/flow" DESIGN_CONFIG="$ASIC_RUN/config.mk" \
+            WORK_HOME="$ASIC_RUN/output" OPENROAD_EXE="$OPENROAD" \
+            YOSYS_EXE="$(command -v "$YOSYS")" \
+            SKIP_ANTENNA_REPAIR_POST_DRT=1 do-5_2_route 2>&1 | tee "$ASIC_RUN/route.log"
+          result="$ASIC_RUN/output/results/sky130hd/tiny_npu_full/base"
+          test -s "$result/5_2_route.odb"
+          test -s "$result/5_2_route.sdc"
+      - name: Preserve initial routed checkpoint and unresolved-rule reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky130-route-before-antenna
+          path: |
+            asic-build/run.*/route.log
+            asic-build/run.*/mapped.v
+            asic-build/run.*/config*.mk
+            asic-build/run.*/constraint.sdc
+            asic-build/run.*/macro_place.tcl
+            asic-build/run.*/global_connect*.tcl
+            asic-build/run.*/provenance.txt
+            asic-build/run.*/git-tree.txt
+            asic-build/run.*/recovery-head.txt
+            asic-build/run.*/restored-checkpoint.json
+            asic-build/run.*/output/logs/**/5_2_*
+            asic-build/run.*/output/reports/**/5_route_drc*
+            asic-build/run.*/output/reports/**/drt_antennas.log
+            asic-build/run.*/output/results/**/5_2_route.odb
+            asic-build/run.*/output/results/**/5_2_route.sdc
+            asic-build/run.*/output/results/**/*.guide
+          retention-days: 14
+          if-no-files-found: error
+      - name: Finalize initial route and extract actual GDS (not signoff)
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          # Explicit do-* targets avoid rebuilding earlier missing checkpoints.
+          for step in do-5_3_fillcell do-5_route do-finish do-gds; do
+            make -C "$ORFS_ROOT/flow" DESIGN_CONFIG="$ASIC_RUN/config.mk" \
+              WORK_HOME="$ASIC_RUN/output" OPENROAD_EXE="$OPENROAD" \
+              YOSYS_EXE="$(command -v "$YOSYS")" "$step"
+          done 2>&1 | tee "$ASIC_RUN/finish.log"
           result="$ASIC_RUN/output/results/sky130hd/tiny_npu_full/base"
           logs="$ASIC_RUN/output/logs/sky130hd/tiny_npu_full/base"
           test -s "$result/6_final.gds"
@@ -173,19 +232,28 @@ jobs:
           python3 scripts/asic/render_gds.py "$result/6_final.gds" \
             "$ORFS_ROOT/flow/platforms/sky130hd/sky130hd.lyp" "$ASIC_RUN/layout.png"
           cat "$logs/6_report.json"
-      - name: Preserve full physical evidence
+      - name: Preserve full physical evidence (pre-antenna cleanup)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sky130-full-gds
+          name: sky130-full-gds-before-antenna
           path: |
             asic-build/run.*/finish.log
             asic-build/run.*/layout.png
             asic-build/run.*/provenance.txt
             asic-build/run.*/git-tree.txt
+            asic-build/run.*/recovery-head.txt
+            asic-build/run.*/restored-checkpoint.json
             asic-build/run.*/output/logs/**/6_*.log
             asic-build/run.*/output/logs/**/6_*.json
             asic-build/run.*/output/reports/**/6_*
+            asic-build/run.*/output/reports/**/drt_antennas.log
+            asic-build/run.*/output/reports/**/5_route_drc*
+            asic-build/run.*/output/results/**/5_route.odb
+            asic-build/run.*/output/results/**/5_route.sdc
             asic-build/run.*/output/results/**/6_final.gds
+            asic-build/run.*/output/results/**/6_final.odb
+            asic-build/run.*/output/results/**/6_final.sdc
+            asic-build/run.*/output/results/**/6_final.spef
           retention-days: 14
           if-no-files-found: warn

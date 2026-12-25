@@ -417,3 +417,60 @@ subject to measured route timing and memory service. Separate
 wide-core synthesis and full physical implementation must
 establish area, congestion, timing and genuine GDS. No
 fabricated silicon, signoff DRC/LVS or measured throughput is claimed.
+
+### Full-core routed GDS and extracted timing: 108.5 tok/s projection
+
+The [#93 wide-core synthesis and global route](https://github.com/hulohot/tiny-npu/actions/runs/51735365662)
+and [#94 checkpoint-only detailed route](https://github.com/hulohot/tiny-npu/actions/runs/51783279328)
+use the same 256-bit RTL, 256 MACs and 32 SRAM macros, with 64 KiB total SRAM.
+The exact pre-antenna routed ODB is artifact 17858699739, SHA256
+`de16525d7cc5a3e24762bb20130f7f27ed4d6583e96aaff8f92b09ca6c235b53`
+(for the ODB, not the containing ZIP). Detailed routing recorded 26.118 m
+of wire and 3,246,850 vias, with two residual router violations (one met2
+short, one met5 spacing marker) and 1,074 antenna-violating nets / 1,569 pins.
+
+The [#95 finalization job](https://github.com/hulohot/tiny-npu/actions/runs/51820314499)
+exports the actual 7.2 x 5.0 mm GDS (artifact 17862296265; native top
+`npu_top`), using matching LEF/GDS cells for all instances. The extracted
+SPEF includes actual routed RC; independent STA uses the same signal-cell
+ODB, without physical-only fillers. Typical-corner minimum period is
+25.72 ns (38.89 MHz). At 27.5 ns: setup WNS +1.7837 ns, hold WNS
++0.0277 ns, both TNS zero and neither setup nor hold violations.
+At 358,347 continuous-read cycles/token this projects 108.5 tok/s at
+Fmax, or 101.5 tok/s at 27.5 ns. The 582,303 deterministic stalled-read
+cycles/token project 66.8 tok/s at Fmax. Required read payload is
+3,630,848 bytes/token, i.e. at least 363 MB/s for 100 tok/s, plus
+protocol overhead. No external controller performance or silicon has
+been measured. Router DRC, antenna repair, foundry DRC/LVS and
+power/IR verification remain outstanding; the GDS is an engineering preview.
+
+### Controlled die-height reduction
+
+The [#96 height-only experiment](https://github.com/hulohot/tiny-npu/actions/runs/51823867975)
+restores identical mapped synthesis and SDC from #93, with unchanged
+clock, macro orientation and horizontal pitch, halo and placer target.
+Only the die height and the upper pair of macro rows shift down by
+250 µm. The two results below are GRT-stage metrics, not final STA.
+
+| Metric | 7.2 x 5.0 mm (#93) | 7.2 x 4.75 mm (#96) |
+|---|---:|---:|
+| Die area (mm²) | 36.0 | 34.2 |
+| Instance area (mm²) | 13.269 | 13.239 |
+| SRAM macro area (mm²) | 9.105 | 9.105 |
+| Estimated Fmax (MHz) | 41.7112 | 39.1293 |
+| Setup WNS (ns) | +3.0431 | +1.9437 |
+| Hold WNS (ns) | -0.1932 | -0.0200 |
+| Hold violation count | 17 | 4 |
+| CUGR wire overflow (resource units) | 6.78 | 20.11 |
+| CUGR via overflow (resource units) | 151.36 | 220.49 |
+| Antenna-violating nets after GRT | 9 | 9 |
+
+The smaller die has 40.14% reported core instance utilization at GRT,
+with all 32 SRAM macros and zero placement violations. The larger
+baseline is about 38% core utilization. These are physical instance
+area fractions, not metal density or the configured 0.42 placement
+density. The smaller variant has higher routing overflow and lower
+estimated Fmax, but both estimates exceed the required 35.8347 MHz.
+Detailed routing, actual GDS, extracted timing and rule checks will
+determine whether the reduced area is viable. The baseline remains
+unchanged and its antenna cleanup runs separately.

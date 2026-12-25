@@ -31,7 +31,17 @@ keeps its 83.4% cycle reduction. These are not physical Fmax claims.
 | Configurable 128-bit memory + 16-lane GEMV | 930,223 |
 | Configurable 256-bit memory + 32-lane GEMV | **582,303** |
 
-**100 tok/s target:** the 256-bit RTL completes in 358,347 cycles/token with continuous eligible AXI reads. It needs at least **35.8347 MHz** of full-core clock and 363 MB/s sustained read payload (plus overhead). The preceding 64-bit [#92 global route](https://github.com/hulohot/tiny-npu/actions/runs/51727609034) estimates 39.97 MHz with zero setup/hold violations at its 40 ns constraint; that clock would project 111.5 tok/s for the wider RTL, **if** the new physical design achieves it. The 256-bit ASIC is a separate 27.5 ns target experiment, not measured hardware. Detailed routing and final GDS are still pending.
+**100 tok/s target reached in a routed timing projection:** the 256-bit RTL
+completes in 358,347 cycles/token with continuous eligible AXI reads.
+The [full-core routed SKY130 GDS and extracted STA](https://github.com/hulohot/tiny-npu/actions/runs/51820314499)
+measure **38.89 MHz** typical-corner Fmax, projecting **108.5 tok/s** (101.5 at
+the tested 27.5 ns clock). Setup and hold have zero violations at that
+constraint. The deterministic stalled-AXI case projects 66.8 tok/s at Fmax.
+100 tok/s requires at least 35.8347 MHz and 363 MB/s sustained read payload
+(plus overhead). This is an engineering layout with two detailed-router
+violations and outstanding antenna checks, not signoff or measured silicon.
+A separate 5% smaller die experiment has passed global routing; extracted
+timing and detailed-route data for that version are pending.
 
 The [engineering progress report](docs/PROGRESS.md) documents the
 full architecture roadmap, every major improvement, linked PRs,
@@ -41,7 +51,8 @@ measurements and reproduction details.
 
 See the [representative ECP5 FPGA mapping](docs/FPGA.md) for the actual SRAM, DSP and logic resource baseline and device-fit limit.
 
-The [first physical SKY130 implementation](docs/ASIC.md) contains a real routed 4×4 compute tile (75.1 MHz typical-corner extracted Fmax) and the full 16×16 macro-backed ASIC feasibility work.
+The [first physical SKY130 implementation](docs/ASIC.md) contains a real routed 4×4 compute tile (75.1 MHz typical-corner extracted Fmax) and the full routed 16×16 macro-backed ASIC, including extracted timing,
+GDS artifacts and the die-area experiment.
 
 ![Real routed Tiny NPU compute tile](docs/images/tiny-npu-tile4-layout.jpg)
 

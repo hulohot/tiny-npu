@@ -810,3 +810,30 @@ winning partial tail under DDR overlap, and all seven unaligned
 instruction byte lanes. Target-independent synthesis lowering preserved
 the 64 KiB synchronous SRAM and reported 7,770 coarse cells with no
 blackboxes or latches. This is not area, timing or technology mapping.
+
+## Full-length aligned AXI4 reads
+
+Longer read bursts reduce address-channel overhead in the high-bandwidth
+case; they do not remove the deliberate three-cycle read service interval
+of the default regression memory model. Writes remain bounded to 16 beats
+and aligned reads to 256 beats, with the same 4 KiB boundary, exact
+remaining byte count, single outstanding transaction, held response,
+and malformed RLAST/error drain semantics.
+
+| Context | #84 stalled | New stalled | #84 continuous-read | New continuous-read |
+|---|---:|---:|---:|---:|
+| 9 | 1,664,184 | 1,664,128 | 870,508 | 764,724 |
+| 15 | 1,696,780 | 1,696,704 | 901,672 | 795,720 |
+
+The 15-position aligned run still reads 3,630,848 bytes and 453,856
+accepted data beats, with read address transactions reduced from 28,648
+to 2,111. All golden checks, actual token and actual K/V contents match.
+The 11.8% additional peak-memory cycle reduction is a same-memory-model
+comparison; the default stalled cycles are virtually unchanged.
+New 795,720-cycle sensitivity corresponds to 94.4 projected tokens/s
+only if the full core achieves 75.1467 MHz and the high-memory service
+rate of this model; 100 would require 79.572 MHz at this cycle count.
+The actual full-chip Fmax, external memory controller, and silicon
+throughput are still unverified. Directed DMA tests exercise ARLEN=255,
+4 KiB and 64 KiB crossings, unaligned heads/tails, and mid-long-burst
+fault draining with committed-byte and guard checks.

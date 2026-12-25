@@ -85,7 +85,9 @@ static int overlap_cases() {
                 const SramByteView mem{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
                 bool ok=!bus.failed && bool(status(top)&4)==fault && bool(overlap)==expected_overlap &&
                         fetch_overlap>0 && stable && !pending &&
-                        bus.reads.size()==(fault?128:bytes);
+                        // A fault drains the complete outstanding burst; here the
+                        // revised 256-beat READ covers all 2048 command bytes.
+                        bus.reads.size()==bytes;
                 if(mode==0)ok &= held>0;
                 for(unsigned i=0;i<bus.reads.size();++i)ok &= bus.reads[i]==ext+i;
                 for(auto [addr,value]:golden)if(mem[addr]!=value){ok=false;break;}
@@ -287,11 +289,11 @@ int main(int argc, char** argv) {
         }
         return beats;
     };
-    auto bursts_for=[](uint32_t addr,unsigned count) {
+    auto bursts_for=[](uint32_t addr,unsigned count,unsigned max_beats) {
         std::vector<std::tuple<uint32_t,unsigned,unsigned>> bursts;
         while(count) {
             unsigned size=(addr%8==0 && count>=8)?8:1;
-            unsigned beats=size==8?std::min({16u,count/8,(4096u-(addr&4095u))/8}):1;
+            unsigned beats=size==8?std::min({max_beats,count/8,(4096u-(addr&4095u))/8}):1;
             bursts.emplace_back(addr,beats,size);
             addr+=size*beats; count-=size*beats;
         }
@@ -344,7 +346,7 @@ int main(int argc, char** argv) {
                         uint8_t((1u<<(size-first))-1));
                 addr+=size;
             }
-            auto tx=bursts_for(src,count),wt=bursts_for(dst,count);
+            auto tx=bursts_for(src,count,256),wt=bursts_for(dst,count,16);
             read_transactions.insert(read_transactions.end(),tx.begin(),tx.end());
             write_transactions.insert(write_transactions.end(),wt.begin(),wt.end());
             read_beats.insert(read_beats.end(),rb.begin(),rb.end());
@@ -426,8 +428,8 @@ int main(int argc, char** argv) {
                         fault.writes.size()==128 && !fault.write_addr && !fault.b_pending && fault.write_responses==1;
                     for(unsigned i=0;i<count;++i) ok &= fault.mem[addr+i]==(i<128?uint8_t(i+1):sentinel);
                 } else {
-                    ok &= fault.read_transactions==expected_tx && fault.read_beats.size()==16 &&
-                        fault.reads.size()==128 && !fault.read_addr;
+                    ok &= fault.read_transactions==std::vector<std::tuple<uint32_t,unsigned,unsigned>>{{addr,19,8}} &&
+                        fault.read_beats.size()==19 && fault.reads.size()==152 && !fault.read_addr;
                     for(unsigned i=0;i<count;++i) ok &= sram[in+i]==(i<8?uint8_t(i+1):sentinel);
                 }
                 if(!ok) std::cerr<<"FAIL: wide DMA response fault\n";
@@ -533,6 +535,39 @@ int main(int argc, char** argv) {
         if(result)return result;
     }
     std::cout<<"PASS: exact instructions at all seven unaligned SRAM byte lanes\n";
+    // Long aligned read bursts exercise ARLEN=255, the 4KiB boundary,
+    // the exact narrow final byte, and RRESP drain in the middle of a
+    // full-size burst. Writes deliberately retain their prior cap.
+    for(bool inject_fault:{false,true}) {
+        constexpr uint32_t src=0x1234fff8;
+        constexpr uint16_t local=0x4000;
+        constexpr unsigned count=4105;
+        AxiMemory bus;bus.stream_reads=true;
+        if(inject_fault)bus.read_error_addr=src+8+128*8;
+        std::vector<std::pair<uint16_t,uint8_t>> init={{local-1,sentinel},{local+count,sentinel},{out,sentinel}};
+        for(unsigned i=0;i<count;++i){init.emplace_back(local+i,sentinel);bus.mem[src+i]=uint8_t(i*37+11);}
+        result=run_npu_program_test<Vnpu_dma>(
+            inject_fault?"max_read_fault":"max_read_4k",
+            {load(src,local,count),{OP_VEC_COPY,0,out,local,0,0,1},{OP_END}},
+            init,[&](Vnpu_dma& top){
+                const SramByteView sram{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
+                std::vector<std::tuple<uint32_t,unsigned,unsigned>> want={{src,1,8},{src+8,256,8}};
+                if(!inject_fault){want.emplace_back(src+2056,256,8);want.emplace_back(src+4104,1,1);}
+                bool ok=!bus.failed&&!bus.read_addr&&bus.read_transactions==want&&
+                    sram[local-1]==sentinel&&sram[local+count]==sentinel&&
+                    bool(status(top)&4)==inject_fault;
+                const unsigned committed=inject_fault?8+128*8:count;
+                const unsigned drained=inject_fault?8+256*8:count;
+                ok &= bus.reads.size()==drained;
+                for(unsigned i=0;i<count;i++)
+                    ok &= sram[local+i]==(i<committed?bus.mem[src+i]:sentinel);
+                ok &= sram[out]==(inject_fault?sentinel:bus.mem[src]);
+                if(!ok)std::cerr<<"FAIL: maximum ARLEN, boundary, tail or long-burst error drain\n";
+                return ok;
+            },25000,[&](Vnpu_dma& top,unsigned cycle){bus.step(top,cycle);});
+        if(result)return result;
+    }
+    std::cout<<"PASS: 256-beat read bursts, 4KiB boundaries, narrow tail, and mid-burst fault drain\n";
     if(int rc=streaming_load_cases())return rc;
     return overlap_cases();
 }

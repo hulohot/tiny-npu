@@ -20,7 +20,7 @@ int main(int argc,char** argv){
         }
         dut.data_valid=0;auto expected=softmax_reference(x,row,causal);
         unsigned count=0;bool done=false;
-        for(unsigned c=0;c<100&&!done;++c){tick(dut);
+        for(unsigned c=0;c<200&&!done;++c){tick(dut);
             if(dut.out_valid){if(count>=n||dut.data_out!=expected[count]){std::cerr<<"FAIL softmax at "<<count<<'\n';return 1;}++count;}
             done=dut.done;
         }

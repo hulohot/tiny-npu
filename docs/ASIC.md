@@ -131,3 +131,41 @@ established; add the physical memory/host interface, pad ring,
 macro-backed inference tests, timing closure across relevant corners,
 signoff DRC/LVS and power/IR/EM analysis. No fabrication order or
 shuttle submission has been made.
+
+## Normalization timing repair experiment
+
+The [full optimized #86 core placement report](https://github.com/hulohot/tiny-npu/actions/runs/51696568408) has zero
+placement violations, but its placement-estimated typical-corner
+worst setup slack is -54.52 ns at the 40 ns feasibility clock
+(estimated Fmax 10.58 MHz). Reproducing timing from the actual
+`3_place.odb`, SDC, pinned library and routing RC configuration
+identified a path from LayerNorm's row counter to its output register
+(94.36 ns arrival) and another from Softmax's row counter to its
+output register (~83.55 ns arrival). These are not MAC paths.
+
+The normalization repair splits exact bounded restoring division
+into seven quotient-decision register stages, with explicit valid
+and metadata tag propagation. LayerNorm's affine numerator is
+registered between multiplication, addition and magnitude stages.
+Softmax computes each exponent once using a four-stage row scan
+(delta, banked ROM, bank select, sum/store), then streams the
+retained exponent into the ratio pipeline. It keeps the original
+integer ROM contents, rounding, saturation, mask and output order.
+This adds row-processing latency; it is a clock-frequency repair,
+not a claim of fewer cycles per token.
+
+Standalone typical-corner SKY130HD gate-only STA using identical
+Yosys/sv2v/OpenROAD versions, library, synthesis options and a
+14.168 ns constraint gives:
+
+| Standalone default engine | Before data arrival | After data arrival | Before / after mapped cell area |
+|---|---:|---:|---:|
+| LayerNorm | 86.46 ns | 12.16 ns | 105,975 / 137,312 µm² |
+| Softmax | 132.92 ns | 7.09 ns | 71,029 / 66,755 µm² |
+
+The after-change isolated slack is +1.77 ns and +6.97 ns,
+respectively. These are unplaced gate-only results (no extracted
+wire delay or CTS), not evidence of full-core timing closure.
+The full design will expose other critical paths and routing
+constraints. Re-map and measure the complete core and same model
+workload before extrapolating a token rate.

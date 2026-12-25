@@ -51,31 +51,69 @@ module softmax_engine #(
         25'h0000005, 25'h0000005, 25'h0000005, 25'h0000004, 25'h0000004, 25'h0000004, 25'h0000004, 25'h0000003,
         25'h0000003, 25'h0000003, 25'h0000003, 25'h0000003, 25'h0000002, 25'h0000002, 25'h0000002, 25'h0000002
     };
-    typedef enum logic [2:0] {IDLE,COLLECT,EXP_SUM,NORMALIZE,DRAIN} state_t;
+    typedef enum logic [2:0] {IDLE,COLLECT,EXP_DELTA,EXP_BANKS,EXP_SELECT,EXP_ACCUM,NORMALIZE,DRAIN} state_t;
     state_t state;
     logic [CW-1:0] count,width,valid_count;
     logic signed [DATA_WIDTH-1:0] max_val;
     logic signed [DATA_WIDTH-1:0] row_buf[0:MAX_SEQ_LEN-1];
     logic [28:0] sum;
     logic [8:0] delta;
+    logic [7:0] delta_hold;
+    logic exp_eligible;
+    logic [24:0] exp_banks [0:15];
     logic [24:0] exp_val;
+    logic [24:0] exp_buf [0:MAX_SEQ_LEN-1];
+    for(genvar bank=0;bank<16;bank++) begin : gen_exp_bank
+        // Slice each constant bank *before* the run-time selection. This
+        // also avoids synthesizing sixteen copies of a full-ROM barrel mux.
+        localparam logic [399:0] BankLut={
+            EXP_LUT[16*bank+15],
+            EXP_LUT[16*bank+14],
+            EXP_LUT[16*bank+13],
+            EXP_LUT[16*bank+12],
+            EXP_LUT[16*bank+11],
+            EXP_LUT[16*bank+10],
+            EXP_LUT[16*bank+9],
+            EXP_LUT[16*bank+8],
+            EXP_LUT[16*bank+7],
+            EXP_LUT[16*bank+6],
+            EXP_LUT[16*bank+5],
+            EXP_LUT[16*bank+4],
+            EXP_LUT[16*bank+3],
+            EXP_LUT[16*bank+2],
+            EXP_LUT[16*bank+1],
+            EXP_LUT[16*bank+0]
+        };
+        always_ff @(posedge clk) begin
+            if(state==EXP_BANKS)
+                exp_banks[bank]<=BankLut[25*int'(delta_hold[3:0])+:25];
+        end
+    end
     assign busy=state!=IDLE;
     // With max taken only over valid entries, a valid delta lies in 0..255.
     assign delta=9'($signed(max_val))-9'($signed(row_buf[count[IW-1:0]]));
-    assign exp_val=count<valid_count && !delta[8] ? EXP_LUT[delta[7:0]] : 25'd0;
 
     logic [31:0] numerator;
     logic num_valid, num_last;
+    logic exp_read_valid, exp_read_last;
+    logic [24:0] exp_read;
     logic [7:0] rounded;
     logic ratio_valid, ratio_last;
     // Register numerator before the exact seven-stage quotient pipeline.
     always_ff @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin numerator<='0; num_valid<=1'b0; num_last<=1'b0; end
-        else begin
-            num_valid<=state==NORMALIZE;
+        if (!rst_n) begin
+            numerator<='0; num_valid<=1'b0; num_last<=1'b0;
+            exp_read<='0; exp_read_valid<=1'b0; exp_read_last<=1'b0;
+        end else begin
+            exp_read_valid<=state==NORMALIZE;
             if(state==NORMALIZE) begin
-                numerator<=32'(exp_val)*32'd127;
-                num_last<=count==width-1'b1;
+                exp_read<=exp_buf[count[IW-1:0]];
+                exp_read_last<=count==width-1'b1;
+            end
+            num_valid<=exp_read_valid;
+            if(exp_read_valid) begin
+                numerator<=(32'(exp_read)<<7)-32'(exp_read);
+                num_last<=exp_read_last;
             end
         end
     end
@@ -89,6 +127,7 @@ module softmax_engine #(
         if(!rst_n) begin
             state<=IDLE; count<='0; width<='0; valid_count<='0;
             max_val<=DATA_WIDTH'(-128);sum<='0;data_out<='0;done<=1'b0;out_valid<=1'b0;
+            delta_hold<='0; exp_eligible<=1'b0; exp_val<='0;
         end else begin
             done<=1'b0;out_valid<=1'b0;
             case(state)
@@ -101,13 +140,27 @@ module softmax_engine #(
                 COLLECT: if(data_valid) begin
                     row_buf[count[IW-1:0]]<=$signed(data_in);
                     if(count<valid_count && $signed(data_in)>max_val) max_val<=$signed(data_in);
-                    if(count==width-1'b1) begin count<='0;state<=EXP_SUM;end
+                    if(count==width-1'b1) begin count<='0;state<=EXP_DELTA;end
                     else count<=count+1'b1;
                 end
-                EXP_SUM: begin
+                EXP_DELTA: begin
+                    delta_hold<=delta[7:0];
+                    exp_eligible<=count<valid_count && !delta[8];
+                    state<=EXP_BANKS;
+                end
+                // Partition the constant exponential ROM into sixteen
+                // small tables. Register bank values before the high-nibble
+                // selection; retain each exact exponent for normalization.
+                EXP_BANKS: state<=EXP_SELECT;
+                EXP_SELECT: begin
+                    exp_val<=exp_eligible ? exp_banks[delta_hold[7:4]] : 25'd0;
+                    state<=EXP_ACCUM;
+                end
+                EXP_ACCUM: begin
                     sum<=sum+29'(exp_val);
+                    exp_buf[count[IW-1:0]]<=exp_val;
                     if(count==width-1'b1) begin count<='0;state<=NORMALIZE;end
-                    else count<=count+1'b1;
+                    else begin count<=count+1'b1;state<=EXP_DELTA;end
                 end
                 NORMALIZE: begin
                     if(count==width-1'b1) state<=DRAIN;

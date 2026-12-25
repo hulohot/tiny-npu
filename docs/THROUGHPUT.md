@@ -904,3 +904,38 @@ because of added row pipeline latency. It would project 105.4 tok/s
 at the small tile's 75.1467 MHz estimated Fmax, and requires full-core
 71.3248 MHz and sustained DDR payload at least 363 MB/s for 100 tok/s.
 No full-core physical rate is established by this benchmark.
+
+## Registered COPY2D and SRAM bank mux timing experiment
+
+Full-core placement of the preceding #88 normalization repair reports
+25.17 MHz versus 10.58 MHz (2.38×). The new critical path traverses
+physical SRAM bank read, direct COPY2D, and another bank's write input
+in half a cycle; see [ASIC.md](ASIC.md). Register the COPY2D read byte
+before its write, replicate byte data on the masked write bus and use
+registered one-hot bank decode with bank-local byte selection on port A.
+These preserve byte addressing and SRAM capacity.
+
+| Same 15-position trained cached decode | Prior #88 | SRAM timing repair |
+|---|---:|---:|
+| Default deterministic AXI stalls | 1,614,232 | 1,630,512 |
+| Continuous eligible read beats | 713,248 | 729,628 |
+
+Both candidate runs selected token 257. A fresh build of exact #88
+reproduced 1,614,232 and 713,248 cycles with the identical fixture.
+The exported token and full K/V bytes compare exactly across all
+four replays. All eight layer and sixteen cache
+audits passed in each run. The complete eight-step actual trained
+generation again yielded IDs [1310,2576,3706,32189,13,1375,550,257],
+with 64 independent layer and 128 independent cache audits matching
+the fixed-point reference. The same prompt produces “Once upon a time,
+there was a little girl named Mia. She had a”. DDR payload remains
+3,630,848 read bytes and 15,876 write bytes per final token.
+
+The added capture cycle costs 1.01% under standard stalls and 2.30%
+under continuous reads compared with #88. The stalled count remains
+83.5% lower (6.08× equal-clock throughput) than the initial cached
+baseline. The new conditional threshold is 72.9628 MHz and at least
+363 MB/s sustained DDR read payload; at the separate small tile's
+75.1467 MHz reference it projects 103.0 tok/s. Neither that tile's
+clock nor the continuous-read scenario establishes full-core measured
+throughput. A new physical timing evaluation is pending.

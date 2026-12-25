@@ -182,7 +182,7 @@ module sram_top #(
     logic [63:0] sram0_word_wdata;
     logic [7:0] sram0_wstrb;
     assign sram0_word_wdata = dma_wr_en ? dma_wr_data :
-                             (64'(sram0_wdata_a) << (8*sram0_addr_a[2:0]));
+                             {8{sram0_wdata_a}}; // Only the selected byte strobe writes.
     assign sram0_wstrb = dma_wr_en ? dma_wr_strb :
                          (sram0_we_a ? (8'b1 << sram0_addr_a[2:0]) : 8'b0);
     

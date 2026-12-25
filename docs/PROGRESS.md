@@ -1,4 +1,4 @@
-# Tiny NPU engineering progress: 83.7% fewer cycles per token
+# Tiny NPU engineering progress: 83.5% fewer cycles per token
 
 A numerical RTL accelerator now runs trained transformer inference with
 independent fixed-point validation, on-chip greedy selection, a host-managed
@@ -26,9 +26,10 @@ throughout. Measured in Verilator 5.032 using the deterministic AXI model.
 | [#84](https://github.com/hulohot/tiny-npu/pull/84) Streaming vocabulary GEMV + word-wide microcode fetch | 1,696,780 | 82.9% |
 | [#85](https://github.com/hulohot/tiny-npu/pull/85) 256-beat aligned AXI4 reads | 1,696,704 | 82.9% |
 | [#86](https://github.com/hulohot/tiny-npu/pull/86) Streamed quantized single-token projections | 1,606,712 | 83.8% |
-| [#88](https://github.com/hulohot/tiny-npu/pull/88) Pipelined normalization for physical timing | **1,614,232** | **83.7%** |
+| [#88](https://github.com/hulohot/tiny-npu/pull/88) Pipelined normalization for physical timing | 1,614,232 | 83.7% |
+| Registered COPY2D and physical SRAM mux repair | **1,630,512** | **83.5%** |
 
-**6.14× equal-clock throughput for the same trained token-generation workload.**
+**6.08× equal-clock throughput for the same trained token-generation workload.**
 
 At #79, 1,490,465 cycles overlap GEMM with DDR loading, with no unexpected
 concurrent engine activity. A same-256-row-tile serial run takes 3,819,188
@@ -272,3 +273,18 @@ the same-fixture #86 replay. The new required full-core frequency is
 71.3248 MHz for 100 tok/s at sufficient memory service. At the
 representative 75.1467 MHz small-tile clock, the conditional rate
 would be 105.4 tok/s, not measured full-core throughput.
+
+### SRAM feedback-path timing experiment
+
+Full #88 placement confirms a 2.38× estimated Fmax improvement
+(10.58 → 25.17 MHz), but the critical path now crosses the SRAM
+read mux, unregistered COPY2D feedback and SRAM write mux in half
+a clock cycle. A captured COPY2D byte and locally selected SRAM
+byte lanes break that direct feedback path. A new physical run
+is required to establish any resulting clock improvement. The
+registered-copy latency adds 1.01% stalled cycles and 2.30%
+continuous-read cycles versus #88; 729,628 continuous cycles
+requires at least 72.9628 MHz for the conditional 100 tok/s target.
+All 24 RTL tests and 2,052 real-macro behavioral checks pass.
+The eight generated tokens and all independent layer/K/V audits
+remain unchanged.

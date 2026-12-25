@@ -102,6 +102,18 @@ int main(int argc, char** argv) {
     initial.emplace_back(0x7a01,sentinel);expected.emplace_back(0x7a01,23);
     initial.emplace_back(0x7a02,sentinel);expected.emplace_back(0x7a02,36);
     initial.emplace_back(0x7a03,sentinel);expected.emplace_back(0x7a03,49);
+    // Cross both physical depth-bank and 64-bit word boundaries;
+    // all destination lanes must honor the byte strobe and preserve guards.
+    constexpr uint16_t bank_src=0x4ffc, bank_dst=0x8ffd;
+    for(unsigned r=0;r<2;++r)
+        for(unsigned c=0;c<9;++c)
+            add(bank_src+r*13+c,uint8_t(173+r*19+c*7));
+    for(unsigned j=0;j<29;++j){
+        unsigned off=j?j-1:0;
+        initial.emplace_back(bank_dst-1+j,sentinel);
+        expected.emplace_back(bank_dst-1+j,j&&off/17<2&&off%17<9?
+            uint8_t(173+(off/17)*19+(off%17)*7):sentinel);
+    }
     program={
         {OP_VEC_COPY2D,0,tmp,gs,0,rows,cols,pitch,cols},
         {OP_VEC_COPY2D,0,out,tmp,0,rows,cols,cols,dst_pitch},
@@ -109,6 +121,7 @@ int main(int argc, char** argv) {
         {OP_VEC_COPY2D,0,0x6a01,gs,0,rows,0,pitch,11},
         {OP_VEC_COPY2D,0,0x7a01,out,0,1,3,0xff00,0xff00},
         {OP_VEC_COPY,0,0x7b01,0x7a01,0,0,3},
+        {OP_VEC_COPY2D,0,bank_dst,bank_src,0,2,9,13,17},
         {OP_END}
     };
     for(unsigned j=0;j<3;++j){initial.emplace_back(0x7b01+j,sentinel);expected.emplace_back(0x7b01+j,uint8_t(23+13*j));}
@@ -118,7 +131,7 @@ int main(int argc, char** argv) {
             bool ok=true;
             for(const auto& [addr,value]:expected)
                 if(mem[addr]!=value){std::cerr<<"COPY2D mismatch at "<<addr<<'\n';ok=false;}
-            if(ok)std::cout<<"PASS: COPY2D gather/scatter, strides, gaps, zero dimensions and guards\n";
+            if(ok)std::cout<<"PASS: COPY2D gather/scatter, strides, gaps, cross-bank byte lanes, zero dimensions and guards\n";
             return ok;
         },30000);
 }

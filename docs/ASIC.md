@@ -193,3 +193,35 @@ and K/V bytes compare exactly. The eight-step candidate generation
 also matched the fixed-point golden at all 64 layer and 128 cache
 snapshots. This requires a full-core clock of at least 71.3248 MHz
 at the same continuous memory service for conditional 100 tok/s.
+
+### Full-core placement result and remaining SRAM timing
+
+The exact [normalization candidate placement](https://github.com/hulohot/tiny-npu/actions/runs/51705867347)
+(`e7dead471cac2cc5ef0abbb16eec6915aaf92554`) reached 25.17 MHz
+estimated typical-corner Fmax, 2.38x the previous 10.58 MHz.
+At the 40 ns feasibility clock, setup WNS improved from -54.52 ns
+to -1.83 ns (TNS -63.08 ns; 79 setup violations), with zero hold
+and placement violations. Both use the 6.4 x 4.1 mm die and 32
+real SRAM macros; placed cell area is 12.909 mm². At 713,248
+continuous-read cycles this estimates 35.3 tokens/s, not measured
+hardware throughput.
+
+Reproduced placement STA identifies a macro bank 3 read output
+to bank 12 write input via COPY2D, with a 20 ns falling-to-rising
+half-cycle budget and 21.73 ns data-path arrival relative to launch.
+The path traverses the macro output bank/byte mux, direct copy
+datapath, and destination write steering. The next experiment adds
+a captured byte before COPY2D writes (one additional cycle per
+byte), uses byte strobes with replicated write data, and selects
+Port A's byte locally per physical bank before a parallel
+one-hot reduction. Port B retains the full word and registered
+one-hot bank selection. No memory capacity, macro clock polarity,
+consumer read latency, or external memory protocol change.
+All 24 RTL regressions pass, including cross-bank/byte-lane COPY2D
+coverage; 2,052 real OpenRAM behavioral macro checks also pass.
+The trained final context-15 token costs 1,630,512 default stalled
+cycles and 729,628 continuous-read cycles, with all independent
+numerical audits and exact token/cache outputs verified. The clock
+needed for conditional 100 tokens/s is now 72.9628 MHz with at
+least 363 MB/s sustained DDR read payload. New physical improvement
+requires measurement; no timing-closure claim.

@@ -16,24 +16,36 @@ module sram_word_bank #(parameter INIT_FILE="") (
 );
   wire [63:0] q_a[0:15], q_b[0:15];
   wire write_a=|wstrb_a;
-  logic [3:0] bank_a,bank_b;
+  logic [15:0] select_a,select_b;
   logic [2:0] lane_a,lane_b;
   logic pending_a,pending_b;
-  logic [63:0] held_a,held_b;
-  wire [63:0] word_a=pending_a?q_a[bank_a]:held_a;
-  assign word_b=pending_b?q_b[bank_b]:held_b;
-  assign rdata_a=word_a[8*lane_a+:8];
+  logic [7:0] held_a,live_a;
+  logic [63:0] held_b,live_b;
+  // Port A consumers only need one byte. Select its lane locally at each
+  // 4 KiB bank before the global bank reduction, instead of distributing
+  // 16 x 64 data bits to a shared wide mux. Decode bank select on request,
+  // so the macro output path uses a parallel one-hot reduction.
+  always_comb begin
+    live_a='0;
+    live_b='0;
+    for(int b=0;b<16;b++) begin
+      live_a |= q_a[b][8*lane_a+:8] & {8{select_a[b]}};
+      live_b |= q_b[b] & {64{select_b[b]}};
+    end
+  end
+  assign rdata_a=pending_a?live_a:held_a;
+  assign word_b=pending_b?live_b:held_b;
   assign rdata_b=word_b[8*lane_b+:8];
   always_ff @(posedge clk) begin
     // A read accepted at edge E becomes valid after the macro falling edge,
     // for consuming flops at E+1. Preserve it before the next macro access
     // invalidates the raw output. No extra consumer-visible cycle.
-    if (pending_a) held_a<=q_a[bank_a];
-    if (pending_b) held_b<=q_b[bank_b];
+    if (pending_a) held_a<=live_a;
+    if (pending_b) held_b<=live_b;
     pending_a<=re_a&&!write_a;
     pending_b<=re_b;
-    if (re_a&&!write_a) begin bank_a<=addr_a[15:12];lane_a<=addr_a[2:0];end
-    if (re_b) begin bank_b<=addr_b[15:12];lane_b<=addr_b[2:0];end
+    if (re_a&&!write_a) begin select_a<=16'b1<<addr_a[15:12];lane_a<=addr_a[2:0];end
+    if (re_b) begin select_b<=16'b1<<addr_b[15:12];lane_b<=addr_b[2:0];end
   end
   for(genvar b=0;b<16;b++) begin: bank
     for(genvar h=0;h<2;h++) begin: half

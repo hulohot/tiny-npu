@@ -27,8 +27,8 @@ module vec_mem_engine #(
     output logic [DATA_WIDTH-1:0] wr_data,
     output logic wr_en
 );
-    typedef enum logic [2:0] {
-        IDLE, START_ALU, READ_SRAM, FEED_ALU, WRITE_SRAM, WAIT_ALU, COMPLETE, COPY2D_WRITE
+    typedef enum logic [3:0] {
+        IDLE, START_ALU, READ_SRAM, FEED_ALU, WRITE_SRAM, WAIT_ALU, COMPLETE, COPY2D_CAPTURE, COPY2D_WRITE
     } state_t;
     state_t state;
     logic [15:0] a_base, b_base, dst_base, count, index;
@@ -36,7 +36,7 @@ module vec_mem_engine #(
     logic [15:0] rows_left, a_stride, d_stride;
     logic copy2d;
     assign copy2d = op == 3'b111;
-    logic [DATA_WIDTH-1:0] imm, alu_out;
+    logic [DATA_WIDTH-1:0] imm, alu_out, copy_byte;
     logic alu_busy, alu_done, alu_out_valid;
     logic binary_op;
 
@@ -49,7 +49,7 @@ module vec_mem_engine #(
     assign wr_addr = dst_base + index;
     assign rd_en = (state == READ_SRAM);
     assign rd_en_b = rd_en && binary_op;
-    assign wr_data = copy2d ? rd_data : alu_out;
+    assign wr_data = copy2d ? copy_byte : alu_out;
     assign wr_en = ((state == WRITE_SRAM) && alu_out_valid) || state == COPY2D_WRITE;
 
     // Use the entire 16-bit instruction count; 4096 must not truncate to zero.
@@ -73,6 +73,7 @@ module vec_mem_engine #(
             index <= '0;
             op <= '0;
             imm <= '0;
+            copy_byte <= '0;
         end else begin
             case (state)
                 IDLE: if (start) begin
@@ -93,8 +94,14 @@ module vec_mem_engine #(
                 START_ALU: state <= READ_SRAM;
                 // The SRAM samples addresses at this edge; data is valid
                 // during FEED_ALU on the following cycle.
-                READ_SRAM: state <= copy2d ? COPY2D_WRITE : FEED_ALU;
-                // Copy one synchronous read byte directly to the destination.
+                READ_SRAM: state <= copy2d ? COPY2D_CAPTURE : FEED_ALU;
+                // Register the accepted byte before issuing the write, avoiding
+                // a macro-falling-edge to macro-rising-edge combinational path.
+                COPY2D_CAPTURE: begin
+                    copy_byte <= rd_data;
+                    state <= COPY2D_WRITE;
+                end
+                // Commit the captured byte to the destination.
                 // Row strides are in bytes; no multiplication or ALU launch.
                 COPY2D_WRITE: begin
                     if (index == count - 16'd1) begin

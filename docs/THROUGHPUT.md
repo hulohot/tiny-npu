@@ -871,3 +871,36 @@ for 100 tokens/s, before overhead). The default stalled benchmark
 projects 46.8 tokens/s at that reference clock. The full physical
 accelerator, DDR controller and measured silicon throughput are
 not established by this cycle benchmark.
+
+
+## Pipelined normalization for physical timing
+
+This is a targeted clock-frequency repair, not an equal-clock cycle
+speedup. In the first full placed chip, the row-counter-to-output
+normalization paths exceeded the 40 ns feasibility constraint.
+The exact divider pipeline, staged LayerNorm numerator and banked
+softmax exponential ROM are described with isolated mapped timing in
+[ASIC.md](ASIC.md).
+
+| Same 15-position trained cached decode | Prior #86 | Timing repair |
+|---|---:|---:|
+| Default deterministic AXI stalls | 1,606,712 | 1,614,232 |
+| Continuous eligible read beats | 705,784 | 713,248 |
+
+The prior RTL was rebuilt and replayed on exactly the new fixture,
+reproducing both baseline counts. Both implementations returned token
+257 and byte-identical exported K/V caches; each passed all eight
+layer and sixteen cache audits. The new RTL separately ran the
+eight-step generation from prompt IDs [7454,2402,257,640,11,612,373,257],
+selecting 1310,2576,3706,32189,13,1375,550,257 with all 64 layer and
+128 cache audits passing. Only a final host tokenizer text-rendering
+call failed with the installed tokenizers API; all RTL launches and
+hardware output bytes were verified.
+
+On the original stalled model, 1,614,232 cycles is 83.7% fewer than
+the initial 9,908,916 baseline, 6.14x equal-clock throughput.
+The continuous-read sensitivity is 1.06% slower in cycles than #86
+because of added row pipeline latency. It would project 105.4 tok/s
+at the small tile's 75.1467 MHz estimated Fmax, and requires full-core
+71.3248 MHz and sustained DDR payload at least 363 MB/s for 100 tok/s.
+No full-core physical rate is established by this benchmark.

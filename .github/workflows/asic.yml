@@ -1,0 +1,148 @@
+name: SKY130 full ASIC feasibility
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/asic.yml'
+      - 'scripts/asic/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sky130-full-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full-asic:
+    # Use only the project's own branches automatically; no untrusted fork
+    # can trigger a long physical-design build.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    container: debian:13
+    timeout-minutes: 355
+    defaults:
+      run:
+        shell: bash
+    env:
+      QT_QPA_PLATFORM: offscreen
+      ASIC_THREADS: '4'
+    steps:
+      - name: Install system tools
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git unzip make time yosys verilator build-essential \
+            python3 python3-venv python3-yaml python3-matplotlib libgl1 libegl1 \
+            libxkbcommon0 libfontconfig1 libdbus-1-3 rsync \
+            libsm6 libice6 libx11-xcb1 libxcb-cursor0 libxcb-icccm4 \
+            libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xkb1 libxkbcommon-x11-0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install pinned public design tools
+        run: bash scripts/asic/install_ci_tools.sh "$RUNNER_TEMP/asic-tools"
+      - name: Verify real macro bank and generate mapped full core
+        run: |
+          set -euo pipefail
+          # The checked-out workspace is mounted from the host into the container.
+          # Trust only this specific, explicitly checked-out project directory.
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          bash scripts/asic/test_bank.sh "$RUNNER_TEMP/bank-test"
+          mkdir -p artifacts
+          cp "$RUNNER_TEMP/bank-test/"{build,test}.log artifacts/
+          ASIC_SYNTH_ONLY=1 bash scripts/asic/run_sky130.sh full "$GITHUB_WORKSPACE/asic-build"
+          run="$(find "$GITHUB_WORKSPACE/asic-build" -mindepth 1 -maxdepth 1 -type d -name 'run.*' -print -quit)"
+          test -s "$run/mapped.v"
+          git rev-parse HEAD^{tree} > "$run/git-tree.txt"
+          echo "ASIC_RUN=$run" >> "$GITHUB_ENV"
+          tail -100 "$run/synth.log"
+      - name: Preserve synthesis and provenance
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky130-synthesis
+          path: |
+            artifacts/
+            asic-build/run.*/synth.log
+            asic-build/run.*/mapped.v
+            asic-build/run.*/provenance.txt
+            asic-build/run.*/git-tree.txt
+            asic-build/run.*/rtl_sha256.txt
+            asic-build/run.*/config.mk
+            asic-build/run.*/constraint.sdc
+            asic-build/run.*/synth.ys
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Floorplan and placement
+        run: |
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          bash scripts/asic/continue_sky130.sh "$ASIC_RUN" place
+      - name: Preserve placement logs and database
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky130-place
+          path: |
+            asic-build/run.*/place.log
+            asic-build/run.*/output/logs/**/2_*.log
+            asic-build/run.*/output/logs/**/3_*.log
+            asic-build/run.*/output/logs/**/3_*.json
+            asic-build/run.*/output/results/**/3_place.odb
+            asic-build/run.*/output/results/**/3_place.sdc
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Clock tree and global/detail routing
+        run: |
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          bash scripts/asic/continue_sky130.sh "$ASIC_RUN" route
+      - name: Preserve route logs and database
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky130-route
+          path: |
+            asic-build/run.*/route.log
+            asic-build/run.*/output/logs/**/4_*.log
+            asic-build/run.*/output/logs/**/5_*.log
+            asic-build/run.*/output/logs/**/5_*.json
+            asic-build/run.*/output/results/**/5_route.odb
+            asic-build/run.*/output/results/**/5_route.sdc
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Extract, merge and render actual GDS
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/asic-tools/env.sh"
+          bash scripts/asic/continue_sky130.sh "$ASIC_RUN" finish
+          result="$ASIC_RUN/output/results/sky130hd/tiny_npu_full/base"
+          logs="$ASIC_RUN/output/logs/sky130hd/tiny_npu_full/base"
+          test -s "$result/6_final.gds"
+          test -s "$logs/6_report.json"
+          grep -F 'All LEF cells have matching GDS/OAS cells' "$logs/6_1_merge.log"
+          python3 scripts/asic/render_gds.py "$result/6_final.gds" \
+            "$ORFS_ROOT/flow/platforms/sky130hd/sky130hd.lyp" "$ASIC_RUN/layout.png"
+          cat "$logs/6_report.json"
+      - name: Preserve full physical evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky130-full-gds
+          path: |
+            asic-build/run.*/finish.log
+            asic-build/run.*/layout.png
+            asic-build/run.*/provenance.txt
+            asic-build/run.*/git-tree.txt
+            asic-build/run.*/output/logs/**/6_*.log
+            asic-build/run.*/output/logs/**/6_*.json
+            asic-build/run.*/output/reports/**/6_*
+            asic-build/run.*/output/results/**/6_final.gds
+          retention-days: 14
+          if-no-files-found: warn

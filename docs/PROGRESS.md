@@ -1,4 +1,4 @@
-# Tiny NPU engineering progress: 83.8% fewer cycles per token
+# Tiny NPU engineering progress: 83.7% fewer cycles per token
 
 A numerical RTL accelerator now runs trained transformer inference with
 independent fixed-point validation, on-chip greedy selection, a host-managed
@@ -25,9 +25,10 @@ throughout. Measured in Verilator 5.032 using the deterministic AXI model.
 | [#80](https://github.com/hulohot/tiny-npu/pull/80) Elastic LOAD commits + aligned DDR payloads | 2,041,916 | 79.4% |
 | [#84](https://github.com/hulohot/tiny-npu/pull/84) Streaming vocabulary GEMV + word-wide microcode fetch | 1,696,780 | 82.9% |
 | [#85](https://github.com/hulohot/tiny-npu/pull/85) 256-beat aligned AXI4 reads | 1,696,704 | 82.9% |
-| Streamed quantized single-token projections | **1,606,712** | **83.8%** |
+| [#86](https://github.com/hulohot/tiny-npu/pull/86) Streamed quantized single-token projections | 1,606,712 | 83.8% |
+| [#88](https://github.com/hulohot/tiny-npu/pull/88) Pipelined normalization for physical timing | **1,614,232** | **83.7%** |
 
-**6.17× equal-clock throughput for the same trained token-generation workload.**
+**6.14× equal-clock throughput for the same trained token-generation workload.**
 
 At #79, 1,490,465 cycles overlap GEMM with DDR loading, with no unexpected
 concurrent engine activity. A same-256-row-tile serial run takes 3,819,188
@@ -256,3 +257,18 @@ reproduction commands, layout images, and fabrication prerequisites.
 - Larger model shapes, precision calibration, quality evaluation, and
   reductions in model weight traffic. The current trained model is a
   research checkpoint, not a production-scale LLM.
+
+
+### Timing-driven normalization repair
+
+The first full placed design identified LayerNorm and softmax output
+arithmetic as the dominant paths. Pipelining exact arithmetic and
+banking the exp LUT reduces isolated gate-only paths (not full-core
+routed timing); [ASIC timing evidence](ASIC.md) gives details. It adds
+0.47% cycles to the directly comparable stalled 15-position trained
+decode, and 1.06% to the continuous-read sensitivity (713,248 cycles).
+All independently audited tensors and actual cache/token bytes match
+the same-fixture #86 replay. The new required full-core frequency is
+71.3248 MHz for 100 tok/s at sufficient memory service. At the
+representative 75.1467 MHz small-tile clock, the conditional rate
+would be 105.4 tok/s, not measured full-core throughput.

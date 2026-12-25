@@ -132,6 +132,17 @@ macro-backed inference tests, timing closure across relevant corners,
 signoff DRC/LVS and power/IR/EM analysis. No fabrication order or
 shuttle submission has been made.
 
+### Durable physical-design CI
+
+The opt-in `SKY130 full ASIC feasibility` workflow is intended to run
+on the project's own ASIC-change PRs, or by manual dispatch. It uses
+a Debian 13 container and pinned public OpenROAD, sv2v, ORFS, SRAM
+views and KLayout sources. Each completed phase preserves its logs
+and checkpoint in a GitHub Actions artifact; a runner failure is not
+a routed GDS. The full feasibility build disables timing-driven
+global-placement repair while retaining routability-driven placement.
+This obtains an initial physical baseline, not timing closure.
+
 ## Normalization timing repair experiment
 
 The [full optimized #86 core placement report](https://github.com/hulohot/tiny-npu/actions/runs/51696568408) has zero
@@ -169,3 +180,16 @@ wire delay or CTS), not evidence of full-core timing closure.
 The full design will expose other critical paths and routing
 constraints. Re-map and measure the complete core and same model
 workload before extrapolating a token rate.
+
+
+On the exact trained 15-position cached decode, the normalizers' extra
+row latency costs 7,520 cycles under the original stalled model
+(0.47%): 1,606,712 → 1,614,232. Under the separately modeled
+continuous-read case it costs 7,464 cycles (1.06%): 705,784 →
+713,248. Replaying the unchanged program, weight, and cache fixture on
+the prior #86 RTL reproduced both baseline counts. All eight layer
+audits and sixteen K/V audits passed on each replay; exported token
+and K/V bytes compare exactly. The eight-step candidate generation
+also matched the fixed-point golden at all 64 layer and 128 cache
+snapshots. This requires a full-core clock of at least 71.3248 MHz
+at the same continuous memory service for conditional 100 tok/s.

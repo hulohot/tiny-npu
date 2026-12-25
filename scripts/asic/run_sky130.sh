@@ -105,7 +105,8 @@ export MACRO_ROWS_HALO_Y = 20
 export SKIP_FLOORPLAN_REPAIR_TIMING = 1
 export SKIP_CTS_REPAIR_TIMING = 1
 export SKIP_INCREMENTAL_REPAIR = 1
-export TNS_END_PERCENT = 5"
+export TNS_END_PERCENT = 5
+export GPL_TIMING_DRIVEN = 0"
 fi
 cat > synth.ys <<YS
 read_liberty -lib $lib

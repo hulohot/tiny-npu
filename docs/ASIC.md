@@ -131,3 +131,14 @@ established; add the physical memory/host interface, pad ring,
 macro-backed inference tests, timing closure across relevant corners,
 signoff DRC/LVS and power/IR/EM analysis. No fabrication order or
 shuttle submission has been made.
+
+### Durable physical-design CI
+
+The opt-in `SKY130 full ASIC feasibility` workflow is intended to run
+on the project's own ASIC-change PRs, or by manual dispatch. It uses
+a Debian 13 container and pinned public OpenROAD, sv2v, ORFS, SRAM
+views and KLayout sources. Each completed phase preserves its logs
+and checkpoint in a GitHub Actions artifact; a runner failure is not
+a routed GDS. The full feasibility build disables timing-driven
+global-placement repair while retaining routability-driven placement.
+This obtains an initial physical baseline, not timing closure.

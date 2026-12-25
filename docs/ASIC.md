@@ -611,3 +611,57 @@ fresh timing. It also checks the full patched ODB without rerouting in
 9.7 GiB computer could not complete the single whole-die DRC query.
 All individual DRC reports are preserved; overlapping nonzero markers
 may be duplicated, and an incomplete scan is not a DRC pass.
+
+### Full-die engineering milestone: 108.5 tok/s and zero router DRC
+
+The [completed #102 spacing ECO](https://github.com/hulohot/tiny-npu/actions/runs/51859721192)
+uses exact commit `136e46b1c523938c2d5353538d6fe893c4020101`,
+tree `486b310e13aa5ac1c31c52e3df062e9d38f05354`.
+All sixteen tile boxes cover the full 7.2 × 5.0 mm die with 20 µm
+overlap at each seam; all sixteen individual reports and the aggregate
+are exactly empty. The local marker check is also empty.
+The single-net physical patch did not change RTL, logical connectivity,
+clock or floorplan. An independent check of the patched ODB found 122
+antenna-violating nets / 168 pins, unchanged from #101.
+
+| Final metric | Verified result |
+|---|---:|
+| Area | 36.0 mm² |
+| Typical minimum STA period / Fmax | 25.72 ns / 38.87 MHz |
+| Setup WNS at 27.5 ns | +1.1354 ns |
+| Hold WNS at 27.5 ns | +0.0621 ns |
+| Setup / hold TNS and endpoint violations | 0 / 0 |
+| Independent router DRC markers | 0 (16/16 regions) |
+| Antenna nets / pins | 122 / 168 |
+| Stalled / continuous-read simulated cycles/token | 582,303 / 358,347 |
+| Projected continuous-read tokens/s at 27.5 ns | 101.5 |
+| Projected continuous-read tokens/s at typical Fmax | 108.5 |
+
+The exact standard CI merge test passed 25/25 tests, lint and stable
+regression. Actual routed ODB, GDS, timing and DRC archives were downloaded
+and checked against their artifact digests and exact head. The sixteen
+tile coordinates and zero-byte individual reports were independently
+verified. The GDS merge confirms matching LEF/GDS cells.
+
+| Workflow artifact | ID | SHA256 (archive) |
+|---|---:|---|
+| Routed checkpoint | 17877711288 | `7624457e82aecb5adfd437a43fb737eb1d9d2776238e18807da70e2d2a989e43` |
+| Actual GDS | 17877671472 | `53506c4d4b3a5b636ab08804e9229e165114f4830be9c540dcad8ab83958d0b6` |
+| Extracted STA / SPEF | 17877193891 | `232bd9643089f18639dc803e226e0b3414ee9bab102bc98315d40ccb30787a85` |
+| Complete tiled DRC | 17878450521 | `77bc3b55a7e67b6ac8d9051b8371ca838d1f516e530f474ac1b2e8011be6619d` |
+
+Routed ODB SHA256 `b5bfe03a218d04fa00e6431eab7654742beca901c93e7a5b8803194e29d48d02`.
+Actual GDS SHA256 `d394b4aaa4c9b003b3ee0d74832d91bcc847760d27d1351da2d40875506fc2ce`.
+Artifacts have 14-day GitHub retention; the GDS/report bundle is also
+saved outside CI for the owner. The pinned baseline flow can be rebuilt;
+the checkpoint-specific ECO experiments require their exact source
+archives.
+
+**Limitations:** these independent OpenROAD router checks are not a
+foundry DRC/LVS signoff. Antenna repair, multi-corner timing, power/IR/EM,
+pad/IO and actual DDR integration and sustained bandwidth remain
+outstanding. The throughput is a conditional projection from bit-exact
+RTL cycle measurements and typical extracted STA, not silicon data.
+No fabrication commitment is made. The 34.2 mm² compact variant
+(40.14% core instance utilization, one remaining router marker, 343
+antenna nets) also meets the conditional 100 tok/s target at 27.5 ns.

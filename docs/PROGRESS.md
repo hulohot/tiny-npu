@@ -356,3 +356,25 @@ That is 94.1% fewer cycles than the first cached baseline
 and cuts the conditional full-core 100 tok/s clock threshold
 from 74.76 to 35.83 MHz. The new ASIC flow explicitly targets
 27.5 ns, and actual timing and GDS remain pending.
+
+### Full-core SKY130 milestone reached
+
+The final 36.0 mm² [routed engineering implementation](https://github.com/hulohot/tiny-npu/actions/runs/51859721192)
+contains all 256 MACs and 32 SRAM macros (64 KiB), with actual GDS,
+zero router DRC markers across 16 overlapping regions, and positive
+setup (+1.1354 ns) and hold (+0.0621 ns) WNS at 27.5 ns (zero endpoint
+violations and TNS). The typical extracted Fmax is 38.87 MHz,
+projecting **108.5 tok/s** with continuous eligible DDR beats,
+or 101.5 tok/s at 27.5 ns. The stalled case projects 66.8 tok/s
+at Fmax. This is the same bit-exact trained-model workload with
+94.1% fewer stalled cycles/token. The 5% smaller 34.2 mm² die
+also passes timing, projecting 101.7 tok/s, with one residual
+router spacing marker. See [ASIC](ASIC.md) for exact artifacts,
+physical experiments, and distinctions from foundry signoff.
+
+Remaining work: 122 antenna-violating nets on the roomy layout,
+foundry DRC/LVS, multicorner and power/IR/EM signoff, actual external
+DDR controller/board validation at ≥363 MB/s read payload plus
+overhead, and hardware measurement. The project has demonstrated
+a viable engineering layout and a conditional throughput target,
+not manufactured silicon.

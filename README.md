@@ -33,13 +33,14 @@ keeps its 83.4% cycle reduction. These are not physical Fmax claims.
 
 **100 tok/s target reached in a routed timing projection:** the 256-bit RTL
 completes in 358,347 cycles/token with continuous eligible AXI reads.
-The [full-core routed SKY130 GDS and extracted STA](https://github.com/hulohot/tiny-npu/actions/runs/51853230748)
+The [full-core routed SKY130 GDS and extracted STA](https://github.com/hulohot/tiny-npu/actions/runs/51859721192)
 measure **38.87 MHz** typical-corner Fmax, projecting **108.5 tok/s** (101.5 at
 the tested 27.5 ns clock). Setup and hold have zero violations at that
 constraint. The deterministic stalled-AXI case projects 66.8 tok/s at Fmax.
 100 tok/s requires at least 35.8347 MHz and 363 MB/s sustained read payload
-(plus overhead). The timing-passing engineering layout has one router
-spacing marker and 122 antenna-violating nets (88.6% fewer than the original).
+(plus overhead). The same timing-passing engineering layout has **zero router DRC markers**
+across all 16 overlapping die regions. 122 antenna-violating nets remain
+(88.6% fewer than the original).
 The [5% smaller routed die after antenna repair](https://github.com/hulohot/tiny-npu/actions/runs/51848654197)
 (34.2 mm², 40.14% core utilization at GRT) reaches 36.46 MHz extracted Fmax,
 projecting **101.7 tok/s**, with zero setup and hold endpoint violations

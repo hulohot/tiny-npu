@@ -1,4 +1,4 @@
-# Tiny NPU engineering progress: 82.9% fewer cycles per token
+# Tiny NPU engineering progress: 83.8% fewer cycles per token
 
 A numerical RTL accelerator now runs trained transformer inference with
 independent fixed-point validation, on-chip greedy selection, a host-managed
@@ -24,9 +24,10 @@ throughout. Measured in Verilator 5.032 using the deterministic AXI model.
 | [#79](https://github.com/hulohot/tiny-npu/pull/79) Double-buffered vocabulary prefetch | 2,321,076 | 76.6% |
 | [#80](https://github.com/hulohot/tiny-npu/pull/80) Elastic LOAD commits + aligned DDR payloads | 2,041,916 | 79.4% |
 | [#84](https://github.com/hulohot/tiny-npu/pull/84) Streaming vocabulary GEMV + word-wide microcode fetch | 1,696,780 | 82.9% |
-| 256-beat aligned AXI4 reads | **1,696,704** | **82.9%** |
+| [#85](https://github.com/hulohot/tiny-npu/pull/85) 256-beat aligned AXI4 reads | 1,696,704 | 82.9% |
+| Streamed quantized single-token projections | **1,606,712** | **83.8%** |
 
-**5.84× equal-clock throughput for the same trained token-generation workload.**
+**6.17× equal-clock throughput for the same trained token-generation workload.**
 
 At #79, 1,490,465 cycles overlap GEMM with DDR loading, with no unexpected
 concurrent engine activity. A same-256-row-tile serial run takes 3,819,188
@@ -93,6 +94,31 @@ tile's 75.1467 MHz extracted frequency this would project 94.4 tok/s,
 if the full accelerator achieved that clock and DDR service rate. The
 100 tok/s performance objective remains a projected target, not a
 measured full-chip result.
+
+### Streamed quantized projection: the conditional 100 tok/s milestone
+
+The same aligned single-row streaming datapath now supports ordinary
+non-accumulating requantized projections with K=8..64 in multiples of
+eight. The compact compiler can opt into physically transposed weight
+bytes for eligible projections, preserving logical matrices and scales.
+The dedicated output-byte register drains before completion. Prefill,
+ineligible shapes, and accumulating operations retain the existing path.
+
+At context 15, 40 existing projection matrices change only physical
+layout. The 1,616 instructions and 3,630,848 DDR read bytes are unchanged.
+Default-stall execution improves from 1,696,704 to 1,606,712 cycles/token
+(5.3% further, 83.8% overall). The separately measured continuous-read
+sensitivity improves from 795,720 to 705,784 cycles/token (11.3% further).
+All eight layer and sixteen cache audits, actual token 257 and exported
+K/V bytes are exact, as are the context-9 result and cache.
+
+At the representative 4×4 tile's 75.1467 MHz typical-corner extracted
+estimate, the continuous-read run projects 106.5 tokens/s while the
+default-stall run projects 46.8 tokens/s. To sustain 100 tokens/s at
+705,784 cycles/token requires a full-core clock of at least 70.5784 MHz
+and actual memory service sufficient for at least 363 MB/s read payload,
+plus protocol and system overhead. Neither full-core routed timing,
+DDR service nor measured silicon performance is established by this test.
 
 ## 2. Earlier tiny GPT-2 full-vocabulary throughput
 

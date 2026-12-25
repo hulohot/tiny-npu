@@ -62,7 +62,8 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
                    blocks: list[dict], heads: int = 1, residual_frac: int = 4, lm_head: dict | None = None, ucode_base: int = UCODE_BASE,
                    reuse_workspace: bool = False, audit_layers: bool = False,
                    compact_workspace: bool = False, strided_heads: bool = False,
-                   kv_cache: list[dict] | None = None, align_ddr: bool = False) -> PackedProgram:
+                   kv_cache: list[dict] | None = None, align_ddr: bool = False,
+                   stream_projections: bool = False) -> PackedProgram:
     """Compile one or more sequential pre-norm causal transformer blocks.
 
     Q4 matrix weights are row-major [input, output]; gamma/beta and optional
@@ -81,6 +82,8 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         raise ValueError("align_ddr must be boolean")
     if type(strided_heads) is not bool:
         raise ValueError("strided_heads must be boolean")
+    if type(stream_projections) is not bool or (stream_projections and not (compact_workspace and reuse_workspace)):
+        raise ValueError("streamed projections require compact reusable workspace")
     if type(compact_workspace) is not bool or (compact_workspace and not reuse_workspace):
         raise ValueError("compact_workspace requires reuse_workspace")
     if any(type(x) is not int for x in (tokens, hidden, ffn, heads)):
@@ -239,7 +242,22 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
             return out
 
         def project(name, a, wname, bname, in_width, out_width, in_frac=4, out_frac=4):
-            w = weight(wname, (in_width, out_width))
+            # Single-token linear projections can load the same exact
+            # logical matrix in transposed physical order. These compact
+            # workspace weight slots are temporary, not audited outputs.
+            stream = (stream_projections and tokens==1 and
+                      8<=in_width<=64 and in_width%8==0 and a%8==0 and
+                      matrix_slot is not None and matrix_slot%8==0)
+            if stream:
+                values=block[wname]
+                _qbytes(values,in_width*out_width,pre+wname)
+                transposed=[values[i*out_width+j] for j in range(out_width) for i in range(in_width)]
+                w=allocate(pre+wname,(out_width,in_width),transposed,
+                           weight_scale=scales.get(wname),matrix_slot=matrix_slot)
+                tensors[pre+wname]["logical_shape"]=[in_width,out_width]
+                tensors[pre+wname]["storage"]="transposed"
+            else:
+                w = weight(wname, (in_width, out_width))
             multiplier, shift = scales.get(wname, (1,4))
             # Requant code scale = weight scale * 2^(out_frac-in_frac).
             shift += in_frac-out_frac
@@ -248,7 +266,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
                 shift=0
             if multiplier>255 or shift>62:
                 raise ValueError(f"{pre}{name}: requant multiplier/shift not representable")
-            out = gemm(pre+name, a, w, tokens, out_width, in_width, multiplier, shift,frac=out_frac)
+            out = gemm(pre+name, a, w, tokens, out_width, in_width, multiplier, shift,transpose=stream,frac=out_frac)
             if bname in block:
                 bias = block[bname]
                 _qbytes(bias, out_width, pre+bname)
@@ -472,6 +490,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         **({"compact_workspace":True,"matrix_slot_bytes":matrix_capacity}
            if compact_workspace else {}),
         **({"strided_heads":True} if strided_heads else {}),
+        **({"stream_projections":True} if stream_projections else {}),
         **({"align_ddr":True,"alignment_padding_bytes":alignment_padding} if align_ddr else {}),
         **({"cache_tokens":context_tokens,"past_tokens":past,"cache_outputs":cache_outputs,
             "external_checks":external_checks} if kv_cache is not None else {}),

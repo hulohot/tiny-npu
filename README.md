@@ -1,11 +1,11 @@
-# Tiny NPU: 82.9% fewer cycles per token
+# Tiny NPU: 83.8% fewer cycles per token
 
 A learning-focused SystemVerilog NPU prototype with Verilator-based regression tests.
 
 [![GitHub Codespaces](https://img.shields.io/badge/GitHub%20Codespaces-Ready-blue?logo=github)](https://codespaces.new/hulohot/tiny-npu)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**9,908,916 → 1,696,704 simulated cycles/token (5.84× throughput at equal clock).**
+**9,908,916 → 1,606,712 simulated cycles/token (6.17× throughput at equal clock).**
 The same trained TinyStories GPT-2 3M cached decode at 15 input positions
 now preserves the exact token, all eight layer snapshots and all sixteen
 K/V tensors with just 64 KiB SRAM. Measurements use Verilator 5.032 and
@@ -19,9 +19,10 @@ the same deterministic AXI model; they do not assert a physical Fmax.
 | Double-buffered DDR/GEMM overlap | 2,321,076 |
 | Pipelined DDR load beats + aligned weights | 2,041,916 |
 | Streaming vocabulary GEMV + word-wide microcode fetch | 1,696,780 |
-| Full-length AXI4 read bursts | **1,696,704** |
+| Full-length AXI4 read bursts | 1,696,704 |
+| Streamed quantized single-token projections | **1,606,712** |
 
-**100 tok/s target:** the optimized RTL also completes in 795,720 cycles/token in an explicitly continuous-read AXI sensitivity run, equivalent to 94.4 projected tok/s at 75.1 MHz. This is not the default stalled-memory benchmark or full-ASIC measured frequency.
+**100 tok/s target:** the optimized RTL also completes in 705,784 cycles/token in an explicitly continuous-read AXI sensitivity run, equivalent to **106.5 projected tok/s** at the small compute tile’s 75.1467 MHz. Sustaining 100 tok/s in this scenario requires a full-core clock of at least 70.5784 MHz and sufficient actual memory service (at least 363 MB/s of read payload). This is not the default stalled-memory benchmark or a measured full-ASIC rate.
 
 The [engineering progress report](docs/PROGRESS.md) documents the
 full architecture roadmap, every major improvement, linked PRs,

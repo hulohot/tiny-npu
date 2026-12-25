@@ -558,3 +558,56 @@ only that one drive strength, verifies all target-cell pins remain
 connected to the same nets, legalizes and incrementally updates routing,
 then performs explicit detailed routing and fresh actual extraction.
 The pre-ECO estimate is not a final timing or DRC result.
+
+### Actual timing recovery and compact antenna repair
+
+Two exact routed experiments retain the 27.5 ns clock, 256-bit memory,
+32 SRAM macros, and 358,347 continuous-read cycles/token:
+
+| Routed checkpoint | Roomy #101 setup ECO | Compact #100 antenna pass |
+|---|---:|---:|
+| Die area (mm²) | 36.0 | 34.2 |
+| Typical STA Fmax (MHz) | 38.87 | 36.46 |
+| Setup WNS (ns) | +1.1354 | +0.0714 |
+| Hold WNS (ns) | +0.0621 | +0.1120 |
+| Setup / hold TNS and violations | 0 / 0 | 0 / 0 |
+| Projected continuous-read tok/s at Fmax | 108.5 | 101.7 |
+| TritonRoute markers (spacing, no short) | 1 | 1 |
+| Antenna-violating nets / pins | 122 / 168 | 343 / 515 |
+
+The [roomy setup ECO](https://github.com/hulohot/tiny-npu/actions/runs/51853230748)
+fixes all 63 setup violations after actual rerouting and independent RCX.
+The new routed ODB (artifact 17876851992) SHA256 is
+`3acdcf17afe751498de0495185a408517977c39c723e3a2a27b6e2248daa74eb`;
+GDS (17876683637) SHA256 is
+`351999a2a4930ee36f89f8ec31c97056afb4f0d7184833cfee8cd6d483eea718`;
+actual timing artifact 17876033891. The 122 remaining antenna nets
+represent 88.6% fewer than the initial 1,074. A new met5 spacing
+marker between VSS and net3418 remains at (2915.14,147.68)–(2916.74,149.14) µm.
+
+The [compact antenna pass](https://github.com/hulohot/tiny-npu/actions/runs/51848654197)
+reduces antenna nets from 1,132 to 343 (69.7%) while retaining positive
+setup/hold slack. It has one new met5 VSS/write-data spacing marker.
+Routed, GDS and extracted timing artifacts are 17875930906, 17875073997
+and 17875279837. The independent physical stages are experiments; no
+foundry DRC/LVS, IR or multicorner signoff has been performed.
+
+### Targeted single-net spacing ECO
+
+The exact #101 marker occurs where a vertical met5 escape segment ends
+1.46 µm above a VSS stripe. Moving the M4M5 via directly to the horizontal
+met5 trunk creates a macro-obstruction short; raising it 0.20 µm creates
+a met4 spacing violation. Instead, move only that via up 0.09 µm,
+extend its met4 segment correspondingly, and shorten the met5 EOL
+extension to 0.71 µm. The exact source net has two terminals and 30
+decoded paths; the guard confirms precisely three path edits and 27
+unchanged, unchanged terminal connectivity, and full-route completeness.
+Using the pinned router's independent DRC check in the local 16×14 µm
+region, the exact original marker is reproduced, and the patched ODB
+has zero local markers. This is not yet a full-die or timing result.
+The next run checks antenna, exports a GDS, and independently extracts
+fresh timing. It also checks the full patched ODB without rerouting in
+16 overlapping tiles (20 µm overlap at each seam), because the local
+9.7 GiB computer could not complete the single whole-die DRC query.
+All individual DRC reports are preserved; overlapping nonzero markers
+may be duplicated, and an incomplete scan is not a DRC pass.

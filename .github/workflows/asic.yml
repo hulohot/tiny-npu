@@ -77,6 +77,8 @@ jobs:
             asic-build/run.*/git-tree.txt
             asic-build/run.*/rtl_sha256.txt
             asic-build/run.*/config.mk
+            asic-build/run.*/macro_place.tcl
+            asic-build/run.*/global_connect.tcl
             asic-build/run.*/constraint.sdc
             asic-build/run.*/synth.ys
           retention-days: 14
@@ -132,6 +134,7 @@ jobs:
             asic-build/run.*/output/results/**/5_1_grt.odb
             asic-build/run.*/output/results/**/5_1_grt.sdc
             asic-build/run.*/output/results/**/*.guide
+            asic-build/run.*/output/reports/**/congestion*.rpt
           retention-days: 14
           if-no-files-found: warn
       - name: Detailed routing

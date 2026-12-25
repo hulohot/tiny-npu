@@ -1003,3 +1003,39 @@ clock) than the original cached baseline. The conditional throughput
 threshold is now 73.8762 MHz and sustained DDR payload at least
 363 MB/s; 75.1467 MHz small-tile clock would project 101.7 tok/s,
 not measured full-ASIC throughput.
+
+## Staged tiled GEMM writeback and roomy floorplan
+
+The #91 compact timing report identifies a long full-cycle path
+from tiled row selection through requantization to a physical
+SRAM input. #90 global routing completed with residual congestion;
+see [ASIC.md](ASIC.md). Separate the tiled result address, selected
+sum, signed scaled multiply, and formatted output into registered
+stages. Capture address and sum on the same edge for commands that
+do not read previous C. Preserve sequential output and accumulation
+semantics; the fast GEMV datapath is unchanged. A new wider-channel
+physical experiment enables CTS and incremental timing repair.
+
+| Same trained workload | #91 | Staged tiled writeback |
+|---|---:|---:|
+| Context-15 cached decode, deterministic AXI stalls | 1,639,046 | 1,647,986 |
+| Context-15 cached decode, continuous eligible read beats | 738,762 | 747,590 |
+| 8-position prefill, deterministic AXI stalls | 2,090,094 | 2,237,554 |
+
+Fresh builds of the exact prior and new revisions replay the same
+fixtures. The four final-token outputs and full K/V byte dumps
+match exactly; the prefill token and cache also match. All eight
+new RTL replay steps preserve the same tokens and cache bytes
+as the freshly completed actual autoregression, with all 64 layer
+and 128 K/V goldens audited independently. All 24 RTL tests pass,
+including 3,850 ordered tiled output writes, irregular transposition,
+accumulation and quantization, and 17 consecutive streaming rows.
+Final-token payload remains 3,630,848 read and 15,876 write bytes.
+
+The new stages cost 0.55% stalled and 1.19% continuous cycles for
+context-15 decode, and 7.06% prefill cycles. The stalled decode
+remains 83.4% below original cached baseline (6.01× equal-clock
+throughput). To project 100 tok/s requires 74.7590 MHz of full-core
+clock and adequate 363 MB/s sustained DDR payload. The separate
+75.1467 MHz small-tile reference projects 100.5 tok/s; full-core
+physical timing remains much lower and not measured hardware.

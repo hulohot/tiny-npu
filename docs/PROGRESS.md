@@ -1,4 +1,4 @@
-# Tiny NPU engineering progress: 83.5% fewer cycles per token
+# Tiny NPU engineering progress: 83.4% fewer cycles per token
 
 A numerical RTL accelerator now runs trained transformer inference with
 independent fixed-point validation, on-chip greedy selection, a host-managed
@@ -29,9 +29,10 @@ throughout. Measured in Verilator 5.032 using the deterministic AXI model.
 | [#88](https://github.com/hulohot/tiny-npu/pull/88) Pipelined normalization for physical timing | 1,614,232 | 83.7% |
 | [#89](https://github.com/hulohot/tiny-npu/pull/89) Registered COPY2D and physical SRAM mux repair | 1,630,512 | 83.5% |
 | [#90](https://github.com/hulohot/tiny-npu/pull/90) Fully pipelined streamed GEMV | 1,630,752 | 83.5% |
-| Registered vector operands and instruction assembly | **1,639,046** | **83.5%** |
+| [#91](https://github.com/hulohot/tiny-npu/pull/91) Registered vector operands and instruction assembly | 1,639,046 | 83.5% |
+| Staged tiled GEMM writeback | **1,647,986** | **83.4%** |
 
-**6.05× equal-clock throughput for the same trained token-generation workload.**
+**6.01× equal-clock throughput for the same trained token-generation workload.**
 
 At #79, 1,490,465 cycles overlap GEMM with DDR loading, with no unexpected
 concurrent engine activity. A same-256-row-tile serial run takes 3,819,188
@@ -320,3 +321,21 @@ The same actual trained cached decode now uses 1,639,046 stalled and
 byte for byte. This adds 0.51% and 1.22% cycles, respectively,
 with a conditional 100 tok/s target of 73.8762 MHz. New physical
 results and route completion are still needed.
+
+### Staged tiled writeback and routability
+
+The first #90 full-core global route completes, with 402,929 routed
+nets and 30.87 m of estimated wire, yet residual route congestion
+and antenna violations remain; post-global-route timing estimate
+is 21.11 MHz. #91's compact placement/CTS estimate is 27.62 MHz.
+Its longest full-cycle path runs through tiled output selection,
+requantization and SRAM write steering. Stage result addresses,
+sums, scaling and output formatting; enlarge macro routing corridors
+with a 36 mm² feasibility die and enable CTS/incremental route repair.
+The 26.24 mm² compact experiment remains reproducible. All 24 RTL
+regressions pass; 3,850 exact ordered tiled output-byte writes
+and guards are checked, as is the existing one-word/cycle GEMV.
+The same final trained cached decode adds 0.55% stalled and 1.19%
+continuous cycles versus #91, with identical token/cache bytes.
+The 8-token prefill takes 7.06% more cycles. Conditional 100 tok/s
+now requires 74.7590 MHz. New physical evaluation remains pending.

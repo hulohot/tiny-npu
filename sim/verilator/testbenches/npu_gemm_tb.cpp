@@ -46,6 +46,7 @@ int main(int argc, char** argv) {
     std::vector<Read> read_expected;
     std::vector<std::pair<uint16_t,bool>> read_actual;
     std::vector<unsigned> read_cycles;
+    std::vector<uint16_t> write_expected, write_actual;
     unsigned measured_edge=0;
     bool unexpected_read=false;
     auto preserve = [&](uint16_t addr, uint8_t val) {
@@ -89,6 +90,15 @@ int main(int argc, char** argv) {
             preserve(t.b+(t.transpose ? j*t.k+k : k*t.n+j),uint8_t(v));
         }
         unsigned stride=t.requant ? 1 : 4;
+        // Result writes are in output-tile order, then row/column and
+        // byte order. The registered writeback stages must never emit a
+        // stale/duplicated byte or advance before a previous value read.
+        for(unsigned mb=0;mb<t.m;mb+=16)
+            for(unsigned nb=0;nb<t.n;nb+=16)
+                for(unsigned i=mb;i<std::min<unsigned>(mb+16,t.m);++i)
+                    for(unsigned j=nb;j<std::min<unsigned>(nb+16,t.n);++j)
+                        for(unsigned byte=0;byte<stride;++byte)
+                            write_expected.push_back(uint16_t(t.c+(i*t.n+j)*stride+byte));
         preserve(t.c-1,sentinel); preserve(t.c+t.m*t.n*stride,sentinel);
         for (unsigned i=0;i<t.m;++i) for(unsigned j=0;j<t.n;++j) {
             unsigned off=(i*t.n+j)*stride;
@@ -143,10 +153,12 @@ int main(int argc, char** argv) {
                     read_cycles.push_back(measured_edge);
                 } else if(state!=10) unexpected_read=true; // PREV_REQ
             }
+            if(root.npu_top__DOT__gemm_wr_en)
+                write_actual.push_back(root.npu_top__DOT__gemm_wr_addr);
             ++measured_edge;
         });
     if(status) return status;
-    bool correct=!unexpected_read && a_captures==expected_a_reads && b_captures==expected_b_reads &&
+    bool correct=write_actual==write_expected && !unexpected_read && a_captures==expected_a_reads && b_captures==expected_b_reads &&
         read_expected.size()==read_actual.size() && read_expected.size()==expected_a_reads+expected_b_reads;
     for(size_t i=0;i<read_expected.size() && i<read_actual.size();++i) {
         const auto& e=read_expected[i];
@@ -154,10 +166,11 @@ int main(int argc, char** argv) {
         if(!e.first) correct &= i>0 && read_cycles[i]==read_cycles[i-1]+1;
     }
     if(!correct) {
-        std::cerr<<"FAIL: GEMM operand read address, count, order or within-row timing mismatch\n";
+        std::cerr<<"FAIL: GEMM operand read or ordered result write address/count/timing mismatch\n";
         return 1;
     }
     std::cout<<"PASS: "<<a_captures<<" A and "<<b_captures<<" B operand word chunks, exact addresses and consecutive within-row reads\n";
+    std::cout<<"PASS: "<<write_actual.size()<<" exact ordered tiled output-byte writes and guards\n";
     // Two separate reductions in one program: the second must reset the
     // earlier positive maximum, and compare signed negative scores.
     // First tile's dst is intentionally untouched until SELECT_LAST.

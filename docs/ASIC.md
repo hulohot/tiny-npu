@@ -310,3 +310,62 @@ baseline. All four byte dumps and independent numerical audits
 match. The required continuous-case full-core clock for 100 tok/s
 is now 73.8762 MHz at the same DDR service. New physical timing
 results are pending.
+
+### Global route evidence and roomy floorplan/tiled writeback experiment
+
+The exact [#90 global route checkpoint](https://github.com/hulohot/tiny-npu/actions/runs/51720062360)
+completed with 402,929 routed nets (402,985 reported net metric),
+30.8709 m estimated wire and 2,018,934 estimated vias. The actual
+CUGR report has residual congestion: initial overflow 3,182;
+after antenna repair, aggregate wire overflow 2,542.48 and via
+overflow 478.66 (resource-demand units), with 112 antenna-violating
+nets and 169 pins still reported. Setup WNS -8.55082 ns and hold
+WNS -0.624197 ns at 40 ns (1,119 setup and 125 hold violations);
+global-route Fmax estimate 21.1087 MHz, not extracted final
+timing. Detailed routing is still running. This is real routing
+evidence but not a DRC-clean GDS or timing closure.
+
+The subsequent exact [#91 placement/CTS](https://github.com/hulohot/tiny-npu/actions/runs/51723529039)
+(`1834f3b0a4c6c28c629bf23a4cec79d6b3b1a717`) has zero
+setup/hold violations at 40 ns; placement estimate 27.7461 MHz
+(WNS +3.959 ns), CTS estimate 27.6244 MHz (setup WNS +3.800 ns,
+hold WNS +0.327 ns). This is slightly slower than the preceding
+29.29 MHz CTS estimate despite removing the targeted paths.
+Reproduced placement STA now identifies the full-cycle
+`gemm.row_idx[0]` through the tiled accumulator-result selection,
+requantization and SRAM write-data steering to macro bank 15
+half 0 `din0[19]`, arrival 35.94 ns; the previous half-cycle
+vector path is no longer in the sixteen worst endpoints.
+
+The new experiment registers tiled result address and selected
+accumulator sum, scaled multiply and final formatted data before
+writeback. It preserves sequential result/previous-value ordering,
+four-byte little-endian raw results and exact quantization; the
+fast GEMV stream is unchanged. This intentionally adds tiled
+writeback pipeline latency instead of asserting false timing paths.
+
+For the congestion/timing problem, the default full-core
+`ASIC_FULL_FLOORPLAN=roomy` is a 7.2 x 5.0 mm (36 mm²) die,
+with 880 µm horizontal macro pitch (previous 760), 700 µm within-pair
+vertical row spacing (previous 500), 30 µm macro halos, and
+0.42 placement density (previous 0.50). All 32 identical macros
+retain their logical addresses and R0 orientations. CTS timing repair
+and incremental global-route design/timing repair are enabled,
+with 25% TNS repair target instead of 5%. The compact setting
+`ASIC_FULL_FLOORPLAN=compact` retains the old floorplan and repair
+settings for comparisons. This increases die area by 37.2% to
+provide routing resources; it may change wire distance and timing,
+so any improvement from the combined RTL/floorplan experiment
+must be measured rather than attributed to one change alone.
+The macro placement coordinates, global connections and congestion
+reports are now preserved in CI artifacts.
+
+The final staged RTL passes a fresh build of all 24 CTests,
+including 3,850 exact ordered output bytes and unchanged full-rate
+streaming GEMV. Actual pinned trained-model replay at context 15
+is 1,647,986 stalled and 747,590 continuous cycles; exact prior
+#91 is 1,639,046 and 738,762 on the identical fixture. All four
+actual token/cache files compare byte-identically. The 8-position
+prefill also compares exactly at 2,237,554 versus 2,090,094 cycles.
+A full-context eight-step replay validates all 64 layer/128 cache
+audits. The new floorplan's actual physical run is still pending.

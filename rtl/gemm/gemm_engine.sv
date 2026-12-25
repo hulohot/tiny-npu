@@ -65,7 +65,8 @@ module gemm_engine #(
         IDLE, TILE_INIT, B_REQ, B_CAPTURE, B_ROW,
         A_REQ, A_CAPTURE, ARRAY_START, ARRAY_FEED, ARRAY_COLLECT,
         PREV_REQ, PREV_CAPTURE, STORE_RESULT, DONE_STATE, STORE_TOKEN,
-        FAST_A_REQ, FAST_A_CAP, FAST_B_REQ, FAST_B_CAP, FAST_DRAIN, FAST_WRITE_DRAIN
+        FAST_A_REQ, FAST_A_CAP, FAST_B_REQ, FAST_B_CAP, FAST_DRAIN, FAST_WRITE_DRAIN,
+        RESULT_ADDR, RESULT_CAPTURE, RESULT_SCALE, RESULT_FORMAT
     } state_t;
     state_t state;
 
@@ -83,7 +84,10 @@ module gemm_engine #(
     logic [IDX_W-1:0] row_idx, col_idx;
     logic [TIME_W-1:0] feed_cycle;
     logic [1:0] byte_idx;
-    logic signed [ACC_WIDTH-1:0] previous, output_sum;
+    logic signed [ACC_WIDTH-1:0] previous, output_sum, result_sum;
+    logic [SRAM_ADDR_WIDTH-1:0] result_addr;
+    logic [31:0] result_bits;
+    logic signed [63:0] result_scaled;
 
     logic [DATA_WIDTH-1:0] weight_row_buffer [0:ARRAY_SIZE-1];
     // Static activation and accumulation row banks. Local column
@@ -215,26 +219,35 @@ module gemm_engine #(
     // Round-half-up, matching the Python golden reference for the INT8 path.
     // Widen before multiply; for shifts >= 63 every possible INT32*uint8
     // value rounds to zero. Raw output is signed INT32 little endian.
+    function automatic logic [7:0] requantize_scaled(
+        input logic signed [63:0] product,
+        input logic [7:0] shift_amount
+    );
+        logic signed [63:0] scaled;
+        begin
+            scaled = product;
+            if (shift_amount >= 8'd63) scaled = '0;
+            else if (shift_amount != 0)
+                scaled = (scaled + (64'sd1 <<< (shift_amount-8'd1))) >>> shift_amount;
+            if (scaled > 64'sd127) requantize_scaled = 8'h7f;
+            else if (scaled < -64'sd128) requantize_scaled = 8'h80;
+            else requantize_scaled = scaled[7:0];
+        end
+    endfunction
     function automatic logic [7:0] requantize(
         input logic signed [ACC_WIDTH-1:0] acc,
         input logic [7:0] multiplier, input logic [7:0] shift_amount
     );
-        logic signed [63:0] scaled;
+        logic signed [63:0] product;
         begin
-            scaled = 64'($signed(acc)) * $signed({1'b0,multiplier});
-            if (shift_amount >= 8'd63) scaled = '0;
-            else if (shift_amount != 0)
-                scaled = (scaled + (64'sd1 <<< (shift_amount-8'd1))) >>> shift_amount;
-            if (scaled > 64'sd127) requantize = 8'h7f;
-            else if (scaled < -64'sd128) requantize = 8'h80;
-            else requantize = scaled[7:0];
+            product = 64'($signed(acc)) * $signed({1'b0,multiplier});
+            requantize = requantize_scaled(product,shift_amount);
         end
     endfunction
     assign selected_accum = $signed(accum_column[row_idx*ACC_WIDTH +: ACC_WIDTH]);
     assign output_sum = selected_accum +
                         (add_previous ? previous : ACC_WIDTH'(0));
-    assign store_bits = quantize ? {24'd0,requantize(output_sum,q_scale,q_shift)} :
-                                   32'(output_sum);
+    assign store_bits = result_bits;
 
     always_comb begin
         sram_rd_en = 1'b0;
@@ -276,15 +289,14 @@ module gemm_engine #(
             end
             PREV_REQ: begin
                 sram_rd_en = 1'b1;
-                sram_rd_addr = c_base + SRAM_ADDR_WIDTH'(c_offset) +
-                               SRAM_ADDR_WIDTH'(byte_idx);
+                sram_rd_addr = result_addr + SRAM_ADDR_WIDTH'(byte_idx);
             end
             default: begin end
         endcase
     end
     assign sram_wr_en = fast_store_valid || (state == STORE_RESULT && !selecting) || state == STORE_TOKEN;
     assign sram_wr_addr = fast_store_valid ? fast_store_addr :
-        c_base + (state == STORE_TOKEN ? SRAM_ADDR_WIDTH'(0) : c_offset) + SRAM_ADDR_WIDTH'(byte_idx);
+        (state == STORE_TOKEN ? c_base : result_addr) + SRAM_ADDR_WIDTH'(byte_idx);
     assign sram_wr_data = fast_store_valid ? fast_store_data :
         DATA_WIDTH'(state == STORE_TOKEN ? best_token[8*byte_idx +: 8] : store_bits[8*byte_idx +: 8]);
     assign busy = (state != IDLE);
@@ -374,6 +386,7 @@ module gemm_engine #(
             best_valid <= 1'b0; best_score <= '0; best_token <= '0;
             row_idx <= '0; col_idx <= '0; feed_cycle <= '0;
             byte_idx <= '0; previous <= '0;
+            result_addr <= '0; result_sum <= '0; result_bits <= '0; result_scaled <= '0;
             fast_word_idx <= '0; fast_words <= '0; fast_n <= '0;
             fast_ptr <= '0; fast_partial <= '0;
             fast_weight_cap <= '0; fast_act_cap <= '0;
@@ -501,7 +514,7 @@ module gemm_engine #(
                     previous <= '0; k_base <= '0;
                     for (int c=0; c<ARRAY_SIZE; c++) weight_row_buffer[c] <= '0;
                     // K=0 produces zero (or existing C when accumulating).
-                    if (k_dim == 0) state <= add_previous ? PREV_REQ : STORE_RESULT;
+                    if (k_dim == 0) state <= RESULT_ADDR;
                     else state <= B_REQ;
                 end
                 B_REQ: state <= B_CAPTURE;
@@ -559,34 +572,62 @@ module gemm_engine #(
                             state <= B_REQ;
                         end else begin
                             byte_idx <= '0; previous <= '0;
-                            state <= add_previous ? PREV_REQ : STORE_RESULT;
+                            state <= RESULT_ADDR;
                         end
                     end else col_idx <= col_idx + 1'b1;
+                end
+                // Tiled output processing is not the one-word/cycle
+                // streaming path. Register the address and selected sum
+                // before formatting data for the SRAM input pins.
+                RESULT_ADDR: begin
+                    result_addr <= c_base + c_offset;
+                    if (add_previous) state <= PREV_REQ;
+                    else begin
+                        // Address and sum are independent; take both
+                        // registers on the same edge when there is no
+                        // previous SRAM value to read.
+                        result_sum <= output_sum;
+                        state <= selecting ? STORE_RESULT :
+                                 (quantize ? RESULT_SCALE : RESULT_FORMAT);
+                    end
                 end
                 PREV_REQ: state <= PREV_CAPTURE;
                 PREV_CAPTURE: begin
                     if (quantize) begin
                         previous <= ACC_WIDTH'($signed(sram_rd_data));
                         byte_idx <= '0;
-                        state <= STORE_RESULT;
+                        state <= RESULT_CAPTURE;
                     end else begin
                         previous[8*byte_idx +: 8] <= 8'(sram_rd_data);
                         if (byte_idx == 2'd3) begin
                             byte_idx <= '0;
-                            state <= STORE_RESULT;
+                            state <= RESULT_CAPTURE;
                         end else begin
                             byte_idx <= byte_idx + 1'b1;
                             state <= PREV_REQ;
                         end
                     end
                 end
+                RESULT_CAPTURE: begin
+                    result_sum <= output_sum;
+                    state <= quantize ? RESULT_SCALE : RESULT_FORMAT;
+                end
+                RESULT_SCALE: begin
+                    result_scaled <= 64'($signed(result_sum)) * $signed({1'b0,q_scale});
+                    state <= RESULT_FORMAT;
+                end
+                RESULT_FORMAT: begin
+                    result_bits <= quantize ? {24'd0,requantize_scaled(result_scaled,q_shift)} :
+                                             32'(result_sum);
+                    state <= STORE_RESULT;
+                end
                 STORE_RESULT: begin
                     // Compare each complete signed INT32 once, before serialization.
                     // An explicit valid bit permits the most negative possible score.
-                    if (selecting && (!best_valid || output_sum > best_score ||
-                        (output_sum == best_score && candidate_token < best_token))) begin
+                    if (selecting && (!best_valid || result_sum > best_score ||
+                        (result_sum == best_score && candidate_token < best_token))) begin
                         best_valid <= 1'b1;
-                        best_score <= output_sum;
+                        best_score <= result_sum;
                         best_token <= candidate_token;
                     end
                     if (!selecting && !quantize && byte_idx != 2'd3)
@@ -595,10 +636,10 @@ module gemm_engine #(
                         byte_idx <= '0; previous <= '0;
                         if (!last_c_col) begin
                             col_idx <= col_idx + 1'b1;
-                            state <= add_previous ? PREV_REQ : STORE_RESULT;
+                            state <= RESULT_ADDR;
                         end else if (!last_c_row) begin
                             col_idx <= '0; row_idx <= row_idx + 1'b1;
-                            state <= add_previous ? PREV_REQ : STORE_RESULT;
+                            state <= RESULT_ADDR;
                         end else if (more_n_tiles) begin
                             n_base <= n_base + 16'(ARRAY_SIZE);
                             state <= TILE_INIT;

@@ -972,3 +972,34 @@ equal clock (6.08× throughput). Conditional 100 tok/s needs
 72.9892 MHz and sustained 363 MB/s read payload plus overhead;
 75.1467 MHz small-tile reference would project 103.0 tok/s. This
 is not a measured full-core clock or hardware throughput.
+
+## Vector operand and microcode-word capture
+
+#90 CTS estimates 29.29 MHz with no setup or hold violations at
+the 40 ns feasibility clock. Two remaining half-cycle macro-read
+paths feed vector arithmetic and microcode bit assembly directly.
+See [ASIC.md](ASIC.md). The registered capture states separate
+those arithmetic and mux paths; linear COPY uses the registered
+byte-copy route and preserves the original per-byte forward order.
+
+| Same 15-position trained cached decode | #90 | Capture repair |
+|---|---:|---:|
+| Default deterministic AXI stalls | 1,630,752 | 1,639,046 |
+| Continuous eligible read beats | 729,892 | 738,762 |
+
+Fresh builds of #90 and the candidate replay the same final-token
+fixture, reproducing all four counts. All four actual token and
+full K/V cache byte dumps match, each with eight layer and sixteen
+cache audits passing. The full actual eight-step generation
+again produces the same eight token IDs and all 64 layer/128
+cache audits. AXI payload remains unchanged at 3,630,848 read and
+15,876 write bytes. There are 24 passing regression tests, including
+forward-overlap COPY, in-place vector addition, 4 KiB bank crossing
+and all seven unaligned instruction start lanes.
+
+The extra capture cycles cost 0.51% stalled and 1.22% continuous
+relative to #90, leaving 83.5% fewer stalled cycles (6.05× equal
+clock) than the original cached baseline. The conditional throughput
+threshold is now 73.8762 MHz and sustained DDR payload at least
+363 MB/s; 75.1467 MHz small-tile clock would project 101.7 tok/s,
+not measured full-ASIC throughput.

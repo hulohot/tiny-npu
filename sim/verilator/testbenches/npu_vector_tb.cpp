@@ -46,6 +46,22 @@ int main(int argc, char** argv) {
         expected.emplace_back(large_dst + i, value);
     }
 
+    // Preserve the former forward byte-copy semantics even when the
+    // destination overlaps source and straddles a 4 KiB depth bank.
+    constexpr uint16_t alias=0x6ffd, alias_count=11;
+    for(unsigned i=0;i<=alias_count;i++) {
+        initial.emplace_back(alias+i,uint8_t(0x32+i));
+        expected.emplace_back(alias+i,0x32);
+    }
+    add(alias-1,sentinel); add(alias+alias_count+1,sentinel);
+    // Both operands are read for each element before writing in place.
+    constexpr uint16_t in_place=0x7ffd, rhs=0x9005;
+    for(unsigned i=0;i<av.size();++i) {
+        initial.emplace_back(in_place+i,uint8_t(av[i]));
+        add(rhs+i,bv[i]);
+        expected.emplace_back(in_place+i,uint8_t(std::clamp(av[i]+bv[i],-128,127)));
+    }
+    add(in_place-1,sentinel); add(in_place+av.size(),sentinel);
     const uint16_t n = av.size();
     // Intentionally omit BARRIER: dependent instructions must serialize.
     std::vector<Instruction> program = {
@@ -54,6 +70,8 @@ int main(int argc, char** argv) {
         {OP_VEC_MUL, 0, mul, a, b, 0, n},
         {OP_VEC_COPY, 0, zero, a, 0, 0, 0},
         {OP_VEC_COPY, 0, large_dst, large_src, 0, 0, large_count},
+        {OP_VEC_COPY, 0, alias+1, alias, 0, 0, alias_count},
+        {OP_VEC_ADD, 0, in_place, in_place, rhs, 0, n},
         {OP_END}
     };
 
@@ -73,7 +91,7 @@ int main(int argc, char** argv) {
                 std::cerr << std::dec << errors << " SRAM byte mismatches\n";
                 return false;
             }
-            std::cout << "PASS: ADD/MUL/COPY, dependent dispatch, zero count, 4096 elements and sentinels\n";
+            std::cout << "PASS: ADD/MUL/COPY, dependent dispatch, zero count, 4096 elements, overlapping copy, in-place add and sentinels\n";
             return true;
         }, 30000);
     if(legacy_status)return legacy_status;

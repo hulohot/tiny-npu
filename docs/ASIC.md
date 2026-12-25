@@ -269,3 +269,44 @@ reproduced 1,630,512 → 1,630,752 stalled cycles and 729,628 →
 independent numerical audits passing. All 24 RTL regressions
 pass, including the new 17-row full-rate stream directed test.
 Conditional 100 tok/s requires 72.9892 MHz at the stated DDR service.
+
+### GEMV timing result; vector and instruction capture
+
+The exact [GEMV pipeline placement and CTS](https://github.com/hulohot/tiny-npu/actions/runs/51720062360)
+(`4ba253ba5c2700f7b92c247f3fc813bf636aa73d`) is the first
+full-core revision with zero setup and hold violations at the
+40 ns feasibility constraint. Estimated Fmax is 29.3187 MHz
+at placement (WNS +2.794 ns, zero TNS and placement violations)
+and 29.2901 MHz after CTS (WNS +3.027 ns setup, +0.193 ns hold,
+zero TNS, estimated clock skew 0.599 ns). Same 26.24 mm² die
+and 32 SRAM macros; CTS placed instance area 12.852 mm².
+The prior 729,892 continuous cycles project 40.1 tok/s at
+the CTS estimate. Global/detail route and extracted signoff
+are not complete. Max slew/capacitance still have violations.
+
+Reproduced timing from the actual placed and CTS checkpoints:
+the dominant half-cycle path now runs from bank 15, half 1,
+Port B dout1[30] through the shared read word and byte muxes
+and vector arithmetic to `vec.alu.data_out[3]`. It reaches
+36.92 ns with an ideal 20 ns launch, and +3.03 ns slack after
+CTS. Nearby paths from macro outputs to assembled microcode
+bits traverse the instruction alignment/assembly network;
+the tiled GEMM column-counter to SRAM input is also among
+the longest full-cycle paths.
+
+The next experiment captures both vector operands before
+arithmetic, routes linear COPY through the existing registered
+byte-copy path (keeping forward-overlap ordering and avoiding
+an extra ALU cycle), and captures each accepted 64-bit instruction
+word before alignment/assembly. The latter adds one state per
+fetched SRAM word while preserving the grant and unaligned
+assembly semantics. Full physical timing and measured cycle
+cost are required before assigning a new projection.
+
+All 24 final RTL tests pass. The same trained final-token fixture
+replays at 1,639,046 stalled and 738,762 continuous cycles,
+versus 1,630,752 and 729,892 in the freshly rebuilt exact #90
+baseline. All four byte dumps and independent numerical audits
+match. The required continuous-case full-core clock for 100 tok/s
+is now 73.8762 MHz at the same DDR service. New physical timing
+results are pending.

@@ -28,9 +28,10 @@ throughout. Measured in Verilator 5.032 using the deterministic AXI model.
 | [#86](https://github.com/hulohot/tiny-npu/pull/86) Streamed quantized single-token projections | 1,606,712 | 83.8% |
 | [#88](https://github.com/hulohot/tiny-npu/pull/88) Pipelined normalization for physical timing | 1,614,232 | 83.7% |
 | [#89](https://github.com/hulohot/tiny-npu/pull/89) Registered COPY2D and physical SRAM mux repair | 1,630,512 | 83.5% |
-| Fully pipelined streamed GEMV | **1,630,752** | **83.5%** |
+| [#90](https://github.com/hulohot/tiny-npu/pull/90) Fully pipelined streamed GEMV | 1,630,752 | 83.5% |
+| Registered vector operands and instruction assembly | **1,639,046** | **83.5%** |
 
-**6.08× equal-clock throughput for the same trained token-generation workload.**
+**6.05× equal-clock throughput for the same trained token-generation workload.**
 
 At #79, 1,490,465 cycles overlap GEMM with DDR loading, with no unexpected
 concurrent engine activity. A same-256-row-tile serial run takes 3,819,188
@@ -304,3 +305,18 @@ cycles and 729,892 continuous cycles; all four #89/new same-fixture
 replays preserve exact output/cache bytes. This adds only 0.015%
 and 0.036% cycles respectively; a full physical re-evaluation
 remains necessary.
+
+### Vector and fetch capture
+
+The GEMV pipeline has zero setup/hold violations at 40 ns in both
+placement and CTS, with estimated 29.29 MHz post-CTS. Vector
+arithmetic and instruction assembly still span half-cycle macro
+read paths. Register the vector operands and accepted instruction
+word; use direct capture for ordinary linear COPY. All 24 regressions
+pass, including in-place and forward-overlap vector operations and
+instructions at seven unaligned lanes spanning a 4 KiB bank boundary.
+The same actual trained cached decode now uses 1,639,046 stalled and
+738,762 continuous cycles; token/cache outputs match prior RTL
+byte for byte. This adds 0.51% and 1.22% cycles, respectively,
+with a conditional 100 tok/s target of 73.8762 MHz. New physical
+results and route completion are still needed.

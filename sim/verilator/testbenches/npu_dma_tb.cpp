@@ -531,10 +531,10 @@ int main(int argc, char** argv) {
             [&](Vnpu_dma& top) {
                 const SramByteView sram{top.rootp->npu_top__DOT__sram__DOT__sram0__DOT__mem};
                 return sram[out]==0x42;
-            },1000,{}, {},0xf600+lane);
+            },1000,{}, {},0xeff8+lane);
         if(result)return result;
     }
-    std::cout<<"PASS: exact instructions at all seven unaligned SRAM byte lanes\n";
+    std::cout<<"PASS: exact instructions at all seven unaligned SRAM byte lanes crossing a depth-bank boundary\n";
     // Long aligned read bursts exercise ARLEN=255, the 4KiB boundary,
     // the exact narrow final byte, and RRESP drain in the middle of a
     // full-size burst. Writes deliberately retain their prior cap.

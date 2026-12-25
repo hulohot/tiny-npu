@@ -190,7 +190,7 @@ module sram_top #(
     // (two reads for the normal aligned instruction, three if unaligned).
     // A GEMM request can delay a READ, never an accepted capture.
     // Streaming GEMV explicitly yields when code fetch is waiting.
-    typedef enum logic [1:0] {UC_IDLE, UC_READ, UC_CAPTURE} uc_state_t;
+    typedef enum logic [1:0] {UC_IDLE, UC_READ, UC_CAPTURE, UC_ASSEMBLE} uc_state_t;
     uc_state_t uc_state;
     logic [15:0] uc_base;
     logic [3:0] uc_index;
@@ -199,6 +199,7 @@ module sram_top #(
     logic [4:0] uc_remaining;
     logic uc_byte_en;
     logic uc_byte_grant;
+    logic [63:0] uc_word;
     assign uc_byte_addr = uc_base + 16'(uc_index);
     assign uc_byte_en = (uc_state == UC_READ);
     assign ucode_port_request = uc_byte_en;
@@ -301,6 +302,7 @@ module sram_top #(
             uc_base <= '0;
             uc_index <= '0;
             ucode_rd_data <= '0;
+            uc_word <= '0;
             ucode_rd_valid <= 1'b0;
         end else begin
             ucode_rd_valid <= 1'b0;
@@ -312,10 +314,17 @@ module sram_top #(
                 end
                 UC_READ: if (uc_byte_grant) uc_state <= UC_CAPTURE;
                 UC_CAPTURE: begin
+                    // Capture the accepted word before the byte alignment
+                    // and instruction assembly muxes. GEMM can use port B
+                    // again while this private word is assembled.
+                    uc_word <= gemm_rd_word;
+                    uc_state <= UC_ASSEMBLE;
+                end
+                UC_ASSEMBLE: begin
                     for (int i=0; i<8; i++) begin
                         if (i<int'(uc_count))
                             ucode_rd_data[8*(int'(uc_index)+i) +: 8] <=
-                                gemm_rd_word[8*(int'(uc_byte_addr[2:0])+i) +: 8];
+                                uc_word[8*(int'(uc_byte_addr[2:0])+i) +: 8];
                     end
                     if ({1'b0,uc_index}+{1'b0,uc_count}>=5'd16) begin
                         ucode_rd_valid <= 1'b1;

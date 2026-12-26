@@ -190,3 +190,48 @@ token 131,072, exercised large-K tiled GEMM and a tie over internal tile
 boundaries, and matched raw/greedy results. Legacy GEMM regression also
 passed. No trained full-vocabulary or full-Qwen claim follows from this
 synthetic boundary test.
+
+## 77.65% fewer cycles per Qwen-shaped decoder block
+
+The bounded wide-K GEMV path processes one row of activations in chunks
+of eight SRAM words and reuses each chunk across up to 32 output rows.
+One signed INT32 partial sum per row persists across chunks. Only the
+last K chunk performs requantization or signed greedy comparison; the
+same full-K sum semantics and tie rule apply as in tiled GEMM. No
+K-dependent activation register array is required. The additional
+32-entry partial-sum register bank and selection logic are a physical
+area/timing tradeoff; mapping and timing are not established here.
+
+The path is used for aligned transposed single-input-row GEMV, K above
+64 and up to the configured limit, N at most 32, and requantized or
+selection output without accumulation. K must be a multiple of eight
+bytes; address-range and output/operand word-disjoint checks protect
+in-place hazards. Other commands fall back to the existing tiled path.
+The original K<=64 streamed GEMV remains unchanged. Set the RTL
+parameter `CHUNKED_GEMV_MAX_K=64` (or CMake
+`-DNPU_CHUNKED_GEMV_MAX_K=64`) to disable the new path.
+
+Same fixtures, Verilator 5.032, deterministic stalled AXI:
+
+| Exact numerical workload | 64-bit before | 64-bit after | 256-bit before | 256-bit after |
+|---|---:|---:|---:|---:|
+| Q projection 896→896 | 699,606 | 431,498 | 418,951 | 124,447 |
+| K projection 896→128 | 140,202 | 77,202 | 99,543 | 32,483 |
+| Down contraction 4864→17 | 110,690 | 47,094 | 80,047 | 12,027 |
+| Full position-zero synthetic decoder block | — | — | 9,268,995 | 2,071,595 |
+
+The same full-block byte fixture passed all 18 DDR audits and 12
+retained tensor checks. GEMM cycles fell from 7,740,172 to 543,400;
+DDR traffic is unchanged (14,913,280 read bytes, 28,060 write bytes).
+These are simulation cycle counts, not a routed Fmax or token rate.
+
+Independent projection and selection tests run on 64-, 128-, and
+256-bit memory paths. They exercise 896/4864-wide contractions, a short
+last K chunk (904), unaligned K fallback (897), N=33 fallback, signed
+saturation/cancellation, and negative tied winners across global
+token ID 131072. Raw signed logits remain independently checked on the
+tiled path, against which the chunked greedy result is compared.
+
+```sh
+ctest --test-dir sim/verilator/build -R NPU_Chunked_GEMV --output-on-failure
+```

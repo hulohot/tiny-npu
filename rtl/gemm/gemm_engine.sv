@@ -8,7 +8,8 @@ module gemm_engine #(
     parameter ACC_WIDTH = 32,
     parameter ARRAY_SIZE = 16,
     parameter SRAM_ADDR_WIDTH = 16,
-    parameter WORD_BYTES = 8
+    parameter WORD_BYTES = 8,
+    parameter CHUNKED_GEMV_MAX_K = 4864
 )(
     input  logic                      clk,
     input  logic                      rst_n,
@@ -118,13 +119,30 @@ module gemm_engine #(
     logic [WORD_BYTES*8-1:0] fast_activation [0:7];
     logic [2:0] fast_word_idx;
     logic [3:0] fast_words;
+    // Large K uses at most eight cached activation words, reused across
+    // an output tile of up to 32 rows. Keep only per-row 32-bit partial
+    // accumulators across K chunks; no K-sized register array or read mux.
+    localparam int CHUNK_ROWS=32;
+    logic fast_chunked;
+    logic [15:0] fast_k_base, fast_chunk_bytes, fast_launch_words;
+    logic [16:0] fast_next_chunk, fast_remaining_words;
+    logic fast_chunk_eligible, fast_last_chunk;
+    logic [SRAM_ADDR_WIDTH-1:0] fast_next_ptr;
+    logic signed [ACC_WIDTH-1:0] chunk_partial [0:CHUNK_ROWS-1];
+    logic [4:0] chunk_result_row;
+    logic signed [ACC_WIDTH-1:0] chunk_combined, fast_full_result;
+    logic fast_full_valid;
+    logic [31:0] fast_full_token;
+    logic fast_final_valid;
+    logic signed [ACC_WIDTH-1:0] fast_final_result;
+    logic [31:0] fast_final_token;
     logic [15:0] fast_n;
     logic [SRAM_ADDR_WIDTH-1:0] fast_ptr;
     logic fast_last_word, fast_last_row, fast_eligible, fast_wide, fast_wide_eligible;
     logic [SRAM_ADDR_WIDTH-1:0] fast_stride, fast_a_ptr;
     assign fast_wide_eligible = (dim_k[LANE_BITS-1:0]==0 && src_a_addr[LANE_BITS-1:0]==0 && src_b_addr[LANE_BITS-1:0]==0);
     assign fast_stride = fast_wide ? SRAM_ADDR_WIDTH'(WORD_BYTES) : SRAM_ADDR_WIDTH'(8);
-    assign fast_a_ptr = a_base + (fast_wide ? (SRAM_ADDR_WIDTH'(fast_word_idx)<<LANE_BITS) : (SRAM_ADDR_WIDTH'(fast_word_idx)<<3));
+    assign fast_a_ptr = a_base + SRAM_ADDR_WIDTH'(fast_k_base) + (fast_wide ? (SRAM_ADDR_WIDTH'(fast_word_idx)<<LANE_BITS) : (SRAM_ADDR_WIDTH'(fast_word_idx)<<3));
     // Small or unaligned-to-wide GEMV still consumes eight aligned bytes.
     function automatic logic [WORD_BYTES*8-1:0] select_fast_word(
         input logic [WORD_BYTES*8-1:0] word, input logic [SRAM_ADDR_WIDTH-1:0] addr);
@@ -162,11 +180,39 @@ module gemm_engine #(
     logic fast_output_disjoint;
     assign fast_output_disjoint = WORD_BYTES==8 || select_token ||
         ((32'(dst_addr)+32'(dim_n)+32'(WORD_BYTES-1))>>LANE_BITS) <= (32'(src_b_addr)>>LANE_BITS) ||
-        ((32'(src_b_addr)+32'(dim_n)*32'(dim_k[6:0])+32'(WORD_BYTES-1))>>LANE_BITS) <= (32'(dst_addr)>>LANE_BITS);
+        ((32'(src_b_addr)+32'(dim_n)*32'(dim_k)+32'(WORD_BYTES-1))>>LANE_BITS) <= (32'(dst_addr)>>LANE_BITS);
+    logic chunk_dst_disjoint, chunk_ranges_valid;
+    // The activation must survive until the last K chunk. For quantized
+    // output require word-disjoint A/C and B/C, even on the 64-bit path.
+    assign chunk_dst_disjoint = select_token ||
+        ((((32'(dst_addr)+32'(dim_n)+32'(WORD_BYTES-1))>>LANE_BITS) <= (32'(src_a_addr)>>LANE_BITS) ||
+          ((32'(src_a_addr)+32'(dim_k)+32'(WORD_BYTES-1))>>LANE_BITS) <= (32'(dst_addr)>>LANE_BITS)) &&
+         (((32'(dst_addr)+32'(dim_n)+32'(WORD_BYTES-1))>>LANE_BITS) <= (32'(src_b_addr)>>LANE_BITS) ||
+          ((32'(src_b_addr)+32'(dim_n)*32'(dim_k)+32'(WORD_BYTES-1))>>LANE_BITS) <= (32'(dst_addr)>>LANE_BITS)));
+    assign chunk_ranges_valid = 32'(src_a_addr)+32'(dim_k)<=32'd65536 &&
+        32'(src_b_addr)+32'(dim_n)*32'(dim_k)<=32'd65536 &&
+        32'(dst_addr)+(select_token ? (select_score ? 32'd8 : 32'd4) : 32'(dim_n))<=32'd65536;
+    assign fast_chunk_eligible = dim_k>64 && int'(dim_k)<=CHUNKED_GEMV_MAX_K &&
+        dim_n<=16'(CHUNK_ROWS) && chunk_dst_disjoint && chunk_ranges_valid;
+    assign fast_launch_words=fast_wide_eligible ? (dim_k>>LANE_BITS) : (dim_k>>3);
+    assign fast_chunk_bytes=fast_wide ? (16'(fast_words)<<LANE_BITS) : (16'(fast_words)<<3);
+    assign fast_next_chunk={1'b0,fast_k_base}+{1'b0,fast_chunk_bytes};
+    assign fast_last_chunk=!fast_chunked || fast_next_chunk>={1'b0,k_dim};
+    assign fast_remaining_words=fast_wide ? (({1'b0,k_dim}-fast_next_chunk)>>LANE_BITS) :
+                                                   (({1'b0,k_dim}-fast_next_chunk)>>3);
+    // At a chunk row end, jump across the unconsumed K span to the
+    // next output row's same chunk; legacy path remains consecutive.
+    assign fast_next_ptr=fast_chunked && fast_last_word ?
+        fast_ptr + SRAM_ADDR_WIDTH'(k_dim-fast_chunk_bytes) + fast_stride : fast_ptr + fast_stride;
+    assign chunk_result_row=selecting ? fast_result_token[4:0]-token_offset[4:0] : fast_result_token[4:0];
+    assign chunk_combined=fast_result+(fast_k_base==0 ? ACC_WIDTH'(0) : chunk_partial[chunk_result_row]);
+    assign fast_final_valid=fast_chunked ? fast_full_valid : fast_result_valid;
+    assign fast_final_result=fast_chunked ? fast_full_result : fast_result;
+    assign fast_final_token=fast_chunked ? fast_full_token : fast_result_token;
     assign fast_eligible = DATA_WIDTH==8 && ACC_WIDTH==32 && fast_output_disjoint &&
         dim_m==1 && transpose_b && !accumulate &&
         ((select_token && !requant_en) || (!select_token && requant_en)) &&
-        dim_n!=0 && dim_k>=8 && dim_k<=64 && dim_k[2:0]==0 &&
+        dim_n!=0 && dim_k>=8 && (dim_k<=64 || fast_chunk_eligible) && dim_k[2:0]==0 &&
         src_a_addr[2:0]==0 && src_b_addr[2:0]==0;
     assign fast_last_word = {1'b0,fast_word_idx}+4'd1==fast_words;
     assign fast_last_row = {1'b0,fast_n}+17'd1>={1'b0,n_dim};
@@ -297,7 +343,7 @@ module gemm_engine #(
             end
             FAST_A_REQ: begin
                 sram_rd_en = 1'b1;
-                sram_rd_addr = a_base;
+                sram_rd_addr = a_base + SRAM_ADDR_WIDTH'(fast_k_base);
             end
             FAST_A_CAP: begin
                 sram_rd_en = !fast_last_word;
@@ -309,7 +355,7 @@ module gemm_engine #(
             end
             FAST_B_CAP: begin
                 sram_rd_en = !ucode_port_request && !(fast_last_word && fast_last_row);
-                sram_rd_addr = fast_ptr + fast_stride;
+                sram_rd_addr = fast_next_ptr;
             end
             PREV_REQ: begin
                 sram_rd_en = 1'b1;
@@ -413,6 +459,7 @@ module gemm_engine #(
             result_addr <= '0; result_sum <= '0; result_bits <= '0; result_scaled <= '0;
             fast_word_idx <= '0; fast_words <= '0; fast_n <= '0; fast_wide <= 1'b0;
             fast_ptr <= '0; fast_partial <= '0;
+            fast_chunked<=1'b0; fast_k_base<='0; fast_full_valid<=1'b0; fast_full_result<='0; fast_full_token<='0;
             fast_weight_cap <= '0; fast_act_cap <= '0;
             fast_cap_valid <= 1'b0; fast_cap_end <= 1'b0; fast_cap_token <= '0;
             fast_product_valid <= 1'b0; fast_product_end <= 1'b0; fast_product_token <= '0;
@@ -457,19 +504,31 @@ module gemm_engine #(
                     fast_result_valid <= 1'b1;
                 end else fast_partial <= fast_total;
             end
+            // The row partial array is written by every nonfinal chunk;
+            // first chunk overwrites stale entries. A registered final
+            // chunk sum separates the dynamic row mux/add from requant
+            // and comparison. Legacy K<=64 still uses its old stage.
+            fast_full_valid<=1'b0;
+            if(fast_chunked && fast_result_valid) begin
+                if(fast_last_chunk) begin
+                    fast_full_result<=chunk_combined;
+                    fast_full_token<=fast_result_token;
+                    fast_full_valid<=1'b1;
+                end else chunk_partial[chunk_result_row]<=chunk_combined;
+            end
             fast_store_valid <= 1'b0;
-            if (fast_result_valid) begin
+            if (fast_final_valid) begin
                 if (selecting) begin
-                    if (!best_valid || fast_result > best_score ||
-                        (fast_result == best_score && fast_result_token < best_token)) begin
+                    if (!best_valid || fast_final_result > best_score ||
+                        (fast_final_result == best_score && fast_final_token < best_token)) begin
                         best_valid <= 1'b1;
-                        best_score <= fast_result;
-                        best_token <= fast_result_token;
+                        best_score <= fast_final_result;
+                        best_token <= fast_final_token;
                     end
                 end else begin
                     fast_store_valid <= 1'b1;
-                    fast_store_addr <= c_base + SRAM_ADDR_WIDTH'(fast_result_token);
-                    fast_store_data <= DATA_WIDTH'(requantize(fast_result,q_scale,q_shift));
+                    fast_store_addr <= c_base + SRAM_ADDR_WIDTH'(fast_final_token);
+                    fast_store_data <= DATA_WIDTH'(requantize(fast_final_result,q_scale,q_shift));
                 end
             end
             case (state)
@@ -487,7 +546,8 @@ module gemm_engine #(
                     if (fast_eligible) begin
                         fast_word_idx <= '0;
                         fast_wide <= fast_wide_eligible;
-                        fast_words <= fast_wide_eligible ? 4'(dim_k>>LANE_BITS) : 4'(dim_k>>3);
+                        fast_chunked<=fast_chunk_eligible; fast_k_base<='0;
+                        fast_words <= fast_chunk_eligible && fast_launch_words>8 ? 4'd8 : 4'(fast_launch_words);
                         fast_n <= '0;
                         fast_ptr <= src_b_addr;
                         fast_partial <= '0;
@@ -510,7 +570,7 @@ module gemm_engine #(
                     fast_cap_valid <= 1'b1;
                     fast_cap_end <= fast_last_word;
                     fast_cap_token <= selecting ? token_offset+32'(fast_n) : 32'(fast_n);
-                    fast_ptr <= fast_ptr + fast_stride;
+                    fast_ptr <= fast_next_ptr;
                     if (fast_last_word) begin
                         fast_word_idx <= '0;
                         if (fast_last_row) state <= FAST_DRAIN;
@@ -528,9 +588,15 @@ module gemm_engine #(
                     // until the final row has reached the compare/store
                     // stage and the last quantized write has committed.
                     if (!(fast_cap_valid || fast_product_valid || fast_pair_valid ||
-                          fast_valid || fast_result_valid || fast_store_valid)) begin
+                          fast_valid || fast_result_valid || fast_full_valid || fast_store_valid)) begin
                         byte_idx <= '0;
-                        state <= !selecting ? FAST_WRITE_DRAIN : (last_selection ? STORE_TOKEN : DONE_STATE);
+                        if(!fast_last_chunk) begin
+                            fast_k_base<=16'(fast_next_chunk);
+                            fast_words<=fast_remaining_words>8 ? 4'd8 : 4'(fast_remaining_words);
+                            fast_word_idx<='0; fast_n<='0;
+                            fast_ptr<=b_base+SRAM_ADDR_WIDTH'(fast_next_chunk);
+                            state<=FAST_A_REQ;
+                        end else state <= !selecting ? FAST_WRITE_DRAIN : (last_selection ? STORE_TOKEN : DONE_STATE);
                     end
                 end
                 // Keep the original explicit completion fence for writes.

@@ -9,7 +9,8 @@ module npu_top #(
     parameter ARRAY_SIZE = 16,
     parameter SRAM0_SIZE = 65536,  // 64KB
     parameter SRAM1_SIZE = 8192,    // 8KB
-    parameter WORD_BYTES = 8       // 8, 16 or 32
+    parameter WORD_BYTES = 8,      // 8, 16 or 32
+    parameter CHUNKED_GEMV_MAX_K = 4864 // set <=64 to disable chunked streaming
 )(
     input  logic        clk,
     input  logic        rst_n,
@@ -372,7 +373,7 @@ module npu_top #(
     // Engines
     // ========================================================================
     
-    gemm_engine #(.DATA_WIDTH(DATA_WIDTH), .WORD_BYTES(WORD_BYTES)) gemm (
+    gemm_engine #(.DATA_WIDTH(DATA_WIDTH), .WORD_BYTES(WORD_BYTES), .CHUNKED_GEMV_MAX_K(CHUNKED_GEMV_MAX_K)) gemm (
         .clk(clk),
         .rst_n(rst_n),
         .start(gemm_start),

@@ -5,6 +5,11 @@
 #include <iostream>
 #include <vector>
 
+// Match the configured packed RTL limit (default architecture).
+#ifndef NPU_CHUNKED_GEMV_MAX_K
+#define NPU_CHUNKED_GEMV_MAX_K 4864
+#endif
+
 // Simulation-only profiling: no new RTL counters or synthesized logic.
 // Track engine/fetch cycles plus the explicitly permitted overlap.
 // Every edge belongs to one active domain, an allowed two-domain overlap,
@@ -82,7 +87,7 @@ struct PackedProfile {
     bool validate(const std::vector<uint8_t>& program, unsigned measured,
                   size_t expected_reads, size_t expected_writes) const {
         std::array<uint64_t,NUM_ENGINES> expected{};
-        uint64_t expected_fast=0, expected_fast_a=0, expected_fast_b=0, expected_fast_write=0, expected_score_write=0;
+        uint64_t expected_fast=0, expected_fast_a=0, expected_fast_b=0, expected_fast_write=0, expected_score_write=0, expected_chunked=0;
         for(size_t i=0;i<program.size();i+=16) {
             switch(program[i]) {
                 case 0x01: ++expected[DMA_LOAD]; break;
@@ -100,13 +105,23 @@ struct PackedProfile {
                     const bool safe_write=NPU_WORD_BYTES==8 || (flags&0xf)==0x9 ||
                         (dst+n+NPU_WORD_BYTES-1)/NPU_WORD_BYTES<=b/NPU_WORD_BYTES ||
                         (b+uint64_t(n)*k+NPU_WORD_BYTES-1)/NPU_WORD_BYTES<=dst/NPU_WORD_BYTES;
-                    if (((flags&0xf)==0x9 || (flags&0xf)==0x3) && m==1 && n!=0 && k>=8 && k<=64 &&
-                        k%8==0 && a%8==0 && b%8==0 && safe_write) {
-                        ++expected_fast;
-                        if ((flags&0xf)==0x3) ++expected_fast_write;
+                    const bool chunk_safe=(flags&0xf)==0x9 ||
+                        (((dst+n+NPU_WORD_BYTES-1)/NPU_WORD_BYTES<=a/NPU_WORD_BYTES ||
+                           (a+k+NPU_WORD_BYTES-1)/NPU_WORD_BYTES<=dst/NPU_WORD_BYTES) &&
+                         ((dst+n+NPU_WORD_BYTES-1)/NPU_WORD_BYTES<=b/NPU_WORD_BYTES ||
+                           (b+uint64_t(n)*k+NPU_WORD_BYTES-1)/NPU_WORD_BYTES<=dst/NPU_WORD_BYTES));
+                    const bool chunk_ranges=a+k<=65536 && b+uint64_t(n)*k<=65536 &&
+                        dst+((flags&0xf)==0x9?(extended?8:4):n)<=65536;
+                    const bool chunked=k>64 && k<=NPU_CHUNKED_GEMV_MAX_K && n<=32 && chunk_safe && chunk_ranges;
+                    if (((flags&0xf)==0x9 || (flags&0xf)==0x3) && m==1 && n!=0 && k>=8 &&
+                        (k<=64 || chunked) && k%8==0 && a%8==0 && b%8==0 && safe_write) {
                         const unsigned step=(k%NPU_WORD_BYTES==0 && a%NPU_WORD_BYTES==0 && b%NPU_WORD_BYTES==0) ? NPU_WORD_BYTES : 8;
-                        expected_fast_a+=k/step;
-                        expected_fast_b+=uint64_t(n)*(k/step);
+                        const unsigned words=k/step;
+                        expected_fast+=chunked ? (words+7)/8 : 1;
+                        if(chunked) ++expected_chunked;
+                        if ((flags&0xf)==0x3) ++expected_fast_write;
+                        expected_fast_a+=words;
+                        expected_fast_b+=uint64_t(n)*words;
                     }
                     break;
                 }
@@ -125,7 +140,7 @@ struct PackedProfile {
             gemm_states[17]>=expected_fast && gemm_states[18]==expected_fast_b &&
             // Six drain edges per selection, plus one for the final
             // quantized SRAM write to commit. Keep exact stream counts.
-            gemm_states[19]==6*expected_fast+expected_fast_write && gemm_states[20]==expected_fast_write &&
+            gemm_states[19]==6*expected_fast+expected_fast_write+expected_chunked && gemm_states[20]==expected_fast_write &&
             gemm_states[25]==4*expected_score_write &&
             read_bytes==expected_reads && write_bytes==expected_writes &&
             expected_r==r && ar==rlast && aw==b && expected_w==w && aw==wlast;

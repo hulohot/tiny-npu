@@ -2,7 +2,7 @@
 
 SystemVerilog accelerator for quantized transformer inference, from numerical RTL simulation to physical implementation. The design uses a programmable microcode engine, a tiled MAC array, vector processing and off-chip weight streaming.
 
-**Current baseline:** trained GPT-2 and a 4.62M Llama-style checkpoint with verified KV-cached RTL decode. Official Qwen2-0.5B has a verified [single decoder block](docs/QWEN_REAL_WEIGHTS.md) at position zero; full-model generation remains a development target.
+**Current baseline:** trained GPT-2 and a 4.62M Llama-style checkpoint with verified KV-cached RTL decode. Official Qwen2-0.5B has a verified [single decoder block](docs/QWEN_REAL_WEIGHTS.md) at position zero; full-model generation and mixed-precision fidelity remain development targets.
 
 ## Results
 
@@ -19,7 +19,7 @@ Benchmark: pinned TinyStories GPT-2 3M, 15-position cached decode, 256-bit memor
 
 [Benchmark methodology and history](docs/THROUGHPUT.md) · [Physical design and GDS artifacts](docs/ASIC.md)
 
-The trained [Llama-style experiment](docs/LLAMA.md) generated six verified tokens from "Once upon"; its cached context-8 replay used 304,039 continuous-read RTL cycles. No Llama physical clock or silicon rate is established.
+The trained [Llama-style experiment](docs/LLAMA.md) generated six verified tokens from "Once upon"; its cached context-8 replay used 304,039 continuous-read RTL cycles. No Llama physical clock or silicon rate is established. Qwen2 wide-K GEMV reduced the real first-block simulation from 9.27M to 2.07M cycles; full-model precision and throughput remain separate gates.
 
 ## Architecture
 
@@ -37,7 +37,7 @@ AXI4 ── DMA ── 64 KiB SRAM ── 16 × 16 INT8 MAC array / GEMV
 - 256 MACs; up to 32 signed GEMV lanes. 32 physical SRAM macros in the SKY130 implementation.
 - Fixed-point causal attention, quantized projections, residual updates and on-chip greedy selection.
 - Host-managed incremental K/V cache; prefill up to 8 tokens, total context up to 16.
-- 26 regression tests cover numerical arithmetic, packed programs, DMA, cache and wide-memory behavior.
+- 32 regression tests cover numerical arithmetic, packed programs, DMA, cache and wide-memory behavior.
 
 The compiler currently supports hidden dimensions up to 64. The trained model uses external weights; the full parameter set does not fit in on-chip SRAM. See [architecture specification](docs/ARCHITECTURE.md).
 

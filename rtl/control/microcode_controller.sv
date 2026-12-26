@@ -40,6 +40,8 @@ module microcode_controller #(
     output logic [2:0]                gemm_select,
     output logic                      gemm_requant,
     output logic [15:0]               gemm_imm,
+    output logic [31:0]               gemm_token_base,
+    output logic                      gemm_score_export,
     output logic [15:0]               gemm_src_a,
     output logic [15:0]               gemm_src_b,
     output logic [15:0]               gemm_dst,
@@ -211,7 +213,7 @@ module microcode_controller #(
     assign a_bytes = 34'(gemm_dim_m)*34'(gemm_dim_k);
     assign b_bytes = 34'(gemm_dim_n)*34'(gemm_dim_k);
     assign c_bytes = (gemm_select[0] && gemm_dim_m==1 && !gemm_requant && !gemm_accumulate)
-                     ? 34'd4 : (34'(gemm_dim_m)*34'(gemm_dim_n) << (gemm_requant ? 0 : 2));
+                     ? (gemm_score_export ? 34'd8 : 34'd4) : (34'(gemm_dim_m)*34'(gemm_dim_n) << (gemm_requant ? 0 : 2));
     assign code_bytes = 34'(ucode_end)<<4;
     assign load_bytes = 34'(current_instr.m);
     assign valid_gemm_ranges = in_sram(gemm_src_a,a_bytes) && in_sram(gemm_src_b,b_bytes) &&
@@ -263,7 +265,7 @@ module microcode_controller #(
             
             // Output registers reset
             gemm_dim_m <= '0; gemm_dim_k <= '0; gemm_dim_n <= '0;
-            gemm_transpose_b <= '0; gemm_accumulate <= '0; gemm_requant <= '0; gemm_select <= '0; gemm_imm <= '0;
+            gemm_transpose_b <= '0; gemm_accumulate <= '0; gemm_requant <= '0; gemm_select <= '0; gemm_imm <= '0; gemm_token_base <= '0; gemm_score_export <= 1'b0;
             gemm_src_a <= '0; gemm_src_b <= '0; gemm_dst <= '0;
             softmax_m <= '0; softmax_n <= '0; softmax_causal <= '0;
             softmax_src <= '0; softmax_dst <= '0;
@@ -333,7 +335,19 @@ module microcode_controller #(
                                 if (dispatch_ready) begin
                                     gemm_start <= 1'b1;
                                     gemm_prefetch_enabled <= current_instr.flags[6];
-                                    gemm_dim_m <= current_instr.m;
+                                    // Extended raw-selection mode: flag7 plus SELECT.
+                                    // Encode global token_base[31:16] in M, [15:0] in IMM;
+                                    // the physical GEMM remains a single activation row.
+                                    if(current_instr.flags[7] && current_instr.flags[3] &&
+                                       !current_instr.flags[1] && !current_instr.flags[2]) begin
+                                        gemm_dim_m <= 16'd1;
+                                        gemm_token_base <= {current_instr.m,current_instr.imm};
+                                        gemm_score_export <= 1'b1;
+                                    end else begin
+                                        gemm_dim_m <= current_instr.m;
+                                        gemm_token_base <= {16'd0,current_instr.imm};
+                                        gemm_score_export <= 1'b0;
+                                    end
                                     gemm_dim_k <= current_instr.k;
                                     gemm_dim_n <= current_instr.n;
                                     gemm_transpose_b <= current_instr.flags[0];

@@ -281,6 +281,7 @@ verilate(test_npu_axil
 )
 
 # End-to-end numerical packed regression
+set(NPU_CHUNKED_GEMV_MAX_K "4864" CACHE STRING "Largest K for bounded GEMV streaming; <=64 disables chunked mode")
 add_executable(test_npu_packed
     ${TESTBENCH_DIR}/npu_packed_tb.cpp
 )
@@ -288,8 +289,9 @@ verilate(test_npu_packed
     SOURCES ${RTL_SOURCES}
     TOP_MODULE npu_top
     PREFIX Vnpu_packed
-    VERILATOR_ARGS ${VERILATOR_COMMON_ARGS}
+    VERILATOR_ARGS ${VERILATOR_COMMON_ARGS} -GCHUNKED_GEMV_MAX_K=${NPU_CHUNKED_GEMV_MAX_K}
 )
+target_compile_definitions(test_npu_packed PRIVATE NPU_CHUNKED_GEMV_MAX_K=${NPU_CHUNKED_GEMV_MAX_K})
 
 # Optional wide-memory simulation uses the same independent packed checks.
 set(NPU_WIDE_BYTES "32" CACHE STRING "Width in bytes for the wide packed regression")
@@ -298,9 +300,9 @@ verilate(test_npu_packed_wide
     SOURCES ${RTL_SOURCES}
     TOP_MODULE npu_top
     PREFIX Vnpu_packed
-    VERILATOR_ARGS ${VERILATOR_COMMON_ARGS} -GWORD_BYTES=${NPU_WIDE_BYTES}
+    VERILATOR_ARGS ${VERILATOR_COMMON_ARGS} -GWORD_BYTES=${NPU_WIDE_BYTES} -GCHUNKED_GEMV_MAX_K=${NPU_CHUNKED_GEMV_MAX_K}
 )
-target_compile_definitions(test_npu_packed_wide PRIVATE NPU_WORD_BYTES=${NPU_WIDE_BYTES})
+target_compile_definitions(test_npu_packed_wide PRIVATE NPU_WORD_BYTES=${NPU_WIDE_BYTES} NPU_CHUNKED_GEMV_MAX_K=${NPU_CHUNKED_GEMV_MAX_K})
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 set(PACKED_FIXTURE_DIR ${CMAKE_CURRENT_BINARY_DIR}/packed_fixtures)
@@ -411,6 +413,12 @@ add_test(NAME NPU_Tiled_Projection_Wide COMMAND ${Python3_EXECUTABLE} -m python.
 set_tests_properties(NPU_Tiled_Projection_Wide PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. RUN_SERIAL TRUE)
 add_test(NAME NPU_Qwen_Block COMMAND ${Python3_EXECUTABLE} -m python.tests.test_qwen_block_rtl $<TARGET_FILE:test_npu_packed_wide>)
 set_tests_properties(NPU_Qwen_Block PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. RUN_SERIAL TRUE)
+add_test(NAME NPU_Vocabulary_Chunks COMMAND ${Python3_EXECUTABLE} -m python.tests.test_vocabulary_chunk_rtl $<TARGET_FILE:test_npu_packed_wide>)
+set_tests_properties(NPU_Vocabulary_Chunks PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. RUN_SERIAL TRUE)
+add_test(NAME NPU_Chunked_GEMV COMMAND ${Python3_EXECUTABLE} -m python.tests.test_chunked_gemv_rtl $<TARGET_FILE:test_npu_packed> --memory-word-bytes 8)
+set_tests_properties(NPU_Chunked_GEMV PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+add_test(NAME NPU_Chunked_GEMV_Wide COMMAND ${Python3_EXECUTABLE} -m python.tests.test_chunked_gemv_rtl $<TARGET_FILE:test_npu_packed_wide> --memory-word-bytes ${NPU_WIDE_BYTES})
+set_tests_properties(NPU_Chunked_GEMV_Wide PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. RUN_SERIAL TRUE)
 
 add_test(NAME Host_Greedy COMMAND ${Python3_EXECUTABLE} -m unittest python.tests.test_rtl_greedy)
 set_tests_properties(Host_Greedy PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../..")

@@ -1,0 +1,190 @@
+{
+  "scope": "Actual numerical RTL experiments, not full Qwen generation or physical timing",
+  "model": "Qwen/Qwen2-0.5B",
+  "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "stage7_head": "710a73952c9bf262141492222e52ae57fc603599",
+  "full_first_block": {
+    "legacy_cycles": 9268995,
+    "legacy_gemm_cycles": 7740172,
+    "chunked": {
+      "cycles": 2071595,
+      "gemm_cycles": 543400,
+      "actual_output_sha256": "6b3d3b71eb24c589fab698b9a8cb8564b6c75d2c7793e8474de24194691fd405",
+      "rtl_log_sha256": "19312250766fdf0ae5a211211197ec234ba03929870ae552f316c78c5b266c8a",
+      "audits": 18,
+      "read_bytes": 14913280,
+      "write_bytes": 28060
+    },
+    "identical_actual_output": true,
+    "cycle_reduction": 0.7765027384306498
+  },
+  "actual_two_layer_handoff": {
+    "completed_layers": 2,
+    "layers": [
+      {
+        "layer": 0,
+        "format": {
+          "layer": 0,
+          "residual_frac": 7,
+          "q_frac": -1,
+          "k_frac": -1,
+          "v_frac": 8,
+          "up_frac": 4,
+          "fp_input_max": 0.064453125,
+          "fp_output_max": 1.204729308043256,
+          "fp_gate_max": 3.127294448691136,
+          "fp_gated_max": 7.185353346553891
+        },
+        "predecessor_sha256": null,
+        "input_sha256": "ab8ffaef0ab25331bbbd545b06c6fc29473b8f016e6ceeec503de1d459abb942",
+        "actual_output_sha256": "6b3d3b71eb24c589fab698b9a8cb8564b6c75d2c7793e8474de24194691fd405",
+        "storage_clipped": 0,
+        "parameter_clipped_codes": {
+          "g1": 0,
+          "g2": 0,
+          "bq": 0,
+          "bk": 0,
+          "bv": 0
+        },
+        "input_nonzero": 768,
+        "output_nonzero": 875,
+        "output_saturated": 1,
+        "fp64_global_cosine": 0.9801413519437994,
+        "fp64_global_mae": 0.026299658644276473,
+        "audits": 18,
+        "cycles": 9268995,
+        "read_bytes": 14913280,
+        "write_bytes": 28060,
+        "wall_seconds": 193.35355247100006,
+        "rtl_log_sha256": "634735f97916e2e53333a924a203a742a3055e52fceed920ab2cca9114b8b3fd"
+      },
+      {
+        "layer": 1,
+        "format": {
+          "layer": 1,
+          "residual_frac": 3,
+          "q_frac": 2,
+          "k_frac": -1,
+          "v_frac": 6,
+          "up_frac": 2,
+          "fp_input_max": 1.204729308043256,
+          "fp_output_max": 12.906349865545987,
+          "fp_gate_max": 7.7026728816688665,
+          "fp_gated_max": 21.02564076995345
+        },
+        "predecessor_sha256": "6b3d3b71eb24c589fab698b9a8cb8564b6c75d2c7793e8474de24194691fd405",
+        "input_sha256": "3538250daa84c2788177bff2fe4fb8fcaa2a9ddb84a01e93f5ac84b22ebf5171",
+        "actual_output_sha256": "1ceb9cca429b9c11cb2369f6ca27eeadb60f3ec58dea83b9c3f0bf57af66932d",
+        "storage_clipped": 0,
+        "parameter_clipped_codes": {
+          "g1": 0,
+          "g2": 0,
+          "bq": 0,
+          "bk": 0,
+          "bv": 1
+        },
+        "input_nonzero": 596,
+        "output_nonzero": 798,
+        "output_saturated": 0,
+        "fp64_global_cosine": 0.9305802580339062,
+        "fp64_global_mae": 0.1746921778512917,
+        "audits": 18,
+        "cycles": 9268995,
+        "read_bytes": 14913280,
+        "write_bytes": 28060,
+        "wall_seconds": 181.95977025799993,
+        "rtl_log_sha256": "fddcaacc05eaf99c68b93d950fb6253e7613e1d4731b5a6dad1c3e77144c415b"
+      }
+    ],
+    "total_cycles": 18537990,
+    "calibration_strategy": "max"
+  },
+  "actual_partial_vocab": {
+    "scope": "Isolated partial-vocabulary experiment, not model token generation",
+    "input_residual_sha256": "6b3d3b71eb24c589fab698b9a8cb8564b6c75d2c7793e8474de24194691fd405",
+    "legacy": {
+      "model": "Qwen/Qwen2-0.5B",
+      "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+      "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+      "layers": 1,
+      "position": 0,
+      "input_residual_sha256": "6b3d3b71eb24c589fab698b9a8cb8564b6c75d2c7793e8474de24194691fd405",
+      "input_frac": 7,
+      "gamma_clipped": 85,
+      "common_weight_scale": [
+        101,
+        16
+      ],
+      "start": 131060,
+      "count": 33,
+      "chunk_rows": 8192,
+      "scope": "Isolated partial-vocabulary experiment, not model token generation",
+      "chunks": [
+        {
+          "start": 131060,
+          "count": 33,
+          "token": 131072,
+          "score": 21904,
+          "cycles": 34303,
+          "read_bytes": 31360,
+          "write_bytes": 8,
+          "actual_output_sha256": "f0bd195c0d427330b49cf08b05fa64d017bb1a232c56c801c98ff7882f65b4f3",
+          "rtl_log_sha256": "8175ab6b1c3543e1f2070fdc1bfe637dc552a14196b8b5352a5acf08cb2a315c"
+        }
+      ],
+      "actual_token": 131072,
+      "actual_score": 21904,
+      "independent_fixed_point_match": true,
+      "fp64_token": 131070,
+      "fp64_match": false,
+      "fp64_rank_of_actual": 6,
+      "cycles": 34303,
+      "read_bytes": 31360,
+      "decoded_actual_token": " g\u00f3p",
+      "decoded_fp64_token": "\u6c17\u306b"
+    },
+    "chunked": {
+      "model": "Qwen/Qwen2-0.5B",
+      "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+      "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+      "layers": 1,
+      "position": 0,
+      "input_residual_sha256": "6b3d3b71eb24c589fab698b9a8cb8564b6c75d2c7793e8474de24194691fd405",
+      "input_frac": 7,
+      "gamma_clipped": 85,
+      "common_weight_scale": [
+        101,
+        16
+      ],
+      "start": 131060,
+      "count": 33,
+      "chunk_rows": 4096,
+      "scope": "Isolated partial-vocabulary experiment, not model token generation",
+      "chunks": [
+        {
+          "start": 131060,
+          "count": 33,
+          "token": 131072,
+          "score": 21904,
+          "cycles": 20359,
+          "read_bytes": 31360,
+          "write_bytes": 8,
+          "actual_output_sha256": "f0bd195c0d427330b49cf08b05fa64d017bb1a232c56c801c98ff7882f65b4f3",
+          "rtl_log_sha256": "5c7aa4fd3f950ab022d5850bda43ec20e8628ca3fff9ebaeddc3ce3da2f08b7f"
+        }
+      ],
+      "actual_token": 131072,
+      "actual_score": 21904,
+      "independent_fixed_point_match": true,
+      "fp64_token": 131070,
+      "fp64_match": false,
+      "fp64_rank_of_actual": 6,
+      "cycles": 20359,
+      "read_bytes": 31360,
+      "decoded_actual_token": " g\u00f3p",
+      "decoded_fp64_token": "\u6c17\u306b"
+    },
+    "identical_actual_winner_bytes": true
+  }
+}

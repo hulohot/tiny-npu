@@ -142,3 +142,96 @@ residual bytes matched the independent reference. A separate rerun with
 an intentionally incorrect output check failed and removed the previous
 generic output. These are full one-block simulated cycles, not complete
 Qwen2 token latency or measured silicon throughput.
+
+## Staged large-vocabulary output and exact global greedy reduction
+
+The Qwen2-0.5B vocabulary has 151,936 tokens; it cannot be represented by
+a 16-bit global token base. A complete 151,936×896 weight table also cannot
+fit one SRAM or microcode image. The new `compile_vocabulary_chunk`
+primitive therefore emits bounded launches, each streaming output-major
+weight tiles and covering the entire input dimension of each dot product.
+Optional final RMSNorm uses the numerical hardware. Each launch returns
+either all signed INT32 raw logits or one winner tuple.
+
+Extended raw selection uses GEMM flag bit7 together with raw SELECT
+(bit3, without requantization/accumulation). In this mode M encodes the
+global token-base high 16 bits, IMM the low 16 bits; the controller
+normalizes physical M to 1. Existing flags3/4/5 retain select/first/last
+semantics. On SELECT_LAST the hardware writes an eight-byte little-endian
+record: uint32 global token, then signed INT32 winning raw dot product.
+Legacy selection (flag7 clear) still writes exactly four token bytes.
+The comparator uses signed score, explicit valid state, and lowest global
+token index for equal scores. SRAM hazards account for the eight-byte
+result and simulation profiling decodes the logical M and score writes.
+
+```sh
+python -m python.tools.compile_vocabulary_chunk spec.json packed_chunk
+ctest --test-dir sim/verilator/build -R NPU_Vocabulary_Chunks --output-on-failure
+```
+
+For a real large LM head, quantize all vocabulary weights with a single
+shared weight scale, then slice output-row chunks without changing that
+scale. The Python API accepts pre-quantized signed INT8 bytes to avoid
+materializing a full vocabulary as Python integers. Each chunk's verified
+`actual_output.bin` is the only source for the global host reduction:
+`reduce_chunk_winners([(start,count,bytes), ...])` or
+`reduce_raw_chunks([(start,count,bytes), ...])`. The host performs only
+exact signed score comparisons (lowest token ID ties); it does not
+calculate any data-dependent dot product for the returned token.
+This is a staged host reduction, not an all-vocabulary on-chip reduction
+or a complete model inference claim.
+
+The Verilator 5.032 regression passed for all 151,936 synthetic vocabulary
+rows (hidden width 8), checking every actual raw signed logit and each
+actual extended greedy tuple. All scores were negative; tokens 70,000
+and 151,935 tied at score -8, and both independent raw/greedy reductions
+returned token 70,000. A separate 896-wide RMS-normalized chunk crossed
+token 131,072, exercised large-K tiled GEMM and a tie over internal tile
+boundaries, and matched raw/greedy results. Legacy GEMM regression also
+passed. No trained full-vocabulary or full-Qwen claim follows from this
+synthetic boundary test.
+
+## 77.65% fewer cycles per Qwen-shaped decoder block
+
+The bounded wide-K GEMV path processes one row of activations in chunks
+of eight SRAM words and reuses each chunk across up to 32 output rows.
+One signed INT32 partial sum per row persists across chunks. Only the
+last K chunk performs requantization or signed greedy comparison; the
+same full-K sum semantics and tie rule apply as in tiled GEMM. No
+K-dependent activation register array is required. The additional
+32-entry partial-sum register bank and selection logic are a physical
+area/timing tradeoff; mapping and timing are not established here.
+
+The path is used for aligned transposed single-input-row GEMV, K above
+64 and up to the configured limit, N at most 32, and requantized or
+selection output without accumulation. K must be a multiple of eight
+bytes; address-range and output/operand word-disjoint checks protect
+in-place hazards. Other commands fall back to the existing tiled path.
+The original K<=64 streamed GEMV remains unchanged. Set the RTL
+parameter `CHUNKED_GEMV_MAX_K=64` (or CMake
+`-DNPU_CHUNKED_GEMV_MAX_K=64`) to disable the new path.
+
+Same fixtures, Verilator 5.032, deterministic stalled AXI:
+
+| Exact numerical workload | 64-bit before | 64-bit after | 256-bit before | 256-bit after |
+|---|---:|---:|---:|---:|
+| Q projection 896→896 | 699,606 | 431,498 | 418,951 | 124,447 |
+| K projection 896→128 | 140,202 | 77,202 | 99,543 | 32,483 |
+| Down contraction 4864→17 | 110,690 | 47,094 | 80,047 | 12,027 |
+| Full position-zero synthetic decoder block | — | — | 9,268,995 | 2,071,595 |
+
+The same full-block byte fixture passed all 18 DDR audits and 12
+retained tensor checks. GEMM cycles fell from 7,740,172 to 543,400;
+DDR traffic is unchanged (14,913,280 read bytes, 28,060 write bytes).
+These are simulation cycle counts, not a routed Fmax or token rate.
+
+Independent projection and selection tests run on 64-, 128-, and
+256-bit memory paths. They exercise 896/4864-wide contractions, a short
+last K chunk (904), unaligned K fallback (897), N=33 fallback, signed
+saturation/cancellation, and negative tied winners across global
+token ID 131072. Raw signed logits remain independently checked on the
+tiled path, against which the chunked greedy result is compared.
+
+```sh
+ctest --test-dir sim/verilator/build -R NPU_Chunked_GEMV --output-on-failure
+```

@@ -1096,3 +1096,28 @@ checkpoint, `test_npu_packed_wide`, `--kv-cache --prefetch-vocab
 steps. Replay the final fixture using `TINY_NPU_STREAM_READS=1`
 for the continuous-read sensitivity; compare actual cache and
 token bytes. No model files are tracked.
+
+
+## Consolidated trained cached-decode history
+
+The following table preserves the preceding same-workload headline series from the root README. Counts use the deterministic per-beat AXI stall model; widening the interface changes bytes delivered per beat.
+
+| Trained decode optimization | Cycles/token |
+|---|---:|
+| Initial K/V-cached RTL generation | 9,908,916 |
+| 64-bit masked SRAM writes | 7,174,976 |
+| Word-wide GEMM and transposed column loads | 3,806,260 |
+| Double-buffered DDR/GEMM overlap | 2,321,076 |
+| Pipelined DDR load beats + aligned weights | 2,041,916 |
+| Streaming vocabulary GEMV + word-wide microcode fetch | 1,696,780 |
+| Full-length AXI4 read bursts | 1,696,704 |
+| Streamed quantized single-token projections | 1,606,712 |
+| Pipelined normalization for physical timing | 1,614,232 |
+| Registered COPY2D and physical SRAM mux repair | 1,630,512 |
+| Fully pipelined streamed GEMV | 1,630,752 |
+| Registered vector operands and instruction assembly | 1,639,046 |
+| Staged tiled GEMM output writeback (64-bit) | 1,647,986 |
+| Configurable 128-bit memory + 16-lane GEMV | 930,223 |
+| Configurable 256-bit memory + 32-lane GEMV | **582,303** |
+
+At the final verified physical candidate, typical extracted STA reports 38.87 MHz with zero setup and hold violations at 27.5 ns and zero router DRC markers across 16 regions. The 358,347 continuous-read cycle count projects 108.5 tok/s at Fmax (101.5 at 27.5 ns), assuming sustained memory service. The stalled case projects 66.8 tok/s at Fmax. See [ASIC.md](ASIC.md) for the exact artifacts, residual antenna violations and signoff limitations. These are not hardware measurements.

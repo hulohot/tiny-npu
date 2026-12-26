@@ -1,6 +1,30 @@
-# Tiny NPU Contributor Roadmap
+# Engineering roadmap
 
-Prioritized issue queue (quality drive).
+The objective is a reproducible numerical transformer accelerator, with architecture support, measured simulation throughput and physical evidence reported separately. The GPT-2 baseline is fixed at the merged 256-bit implementation; changes must preserve its numerical results and regression coverage.
+
+## Milestones and acceptance gates
+
+| Phase | Work | Acceptance gate |
+|---|---|---|
+| 0 — Baseline | GPT-2, host-managed K/V cache, 256-bit streaming memory, SKY130 place and route | Complete: 25 tests; exact trained TinyStories output/cache; 94.1% fewer stalled cycles; 108.5 tok/s projected; zero router markers at timing-passing candidate |
+| 1 — Llama-style block | RMSNorm; rotary position embeddings (RoPE); SiLU-gated FFN (SwiGLU); independent query and K/V head counts | Unit-level and complete synthetic block RTL tests against independent fixed-point goldens; causal and shared-K/V behavior; GPT-2 regression unchanged |
+| 2 — Trained Llama-style decode | Pinned small checkpoint; weight/tokenizer packer; multi-layer prefill and cache append; vocabulary projection | Actual numerical RTL-selected tokens, per-layer and K/V byte comparisons across multiple generated tokens, floating-point accuracy analysis and cycle counters |
+| 3 — Qwen2 | Select and pin a real small Qwen2 checkpoint; resolve architecture-specific biases and head dimensions; tile larger hidden/FFN/vocabulary dimensions; scale context and cache residency | Real checkpoint prefill and autoregressive decoding, independent reference comparison, exact dimensions and system-memory traffic documented |
+| 4 — Hardware closure | Antenna, foundry DRC/LVS, multicorner STA, EM/IR/power, compatible DDR interface and physical bandwidth | Signoff evidence on an exact source/layout revision, measured hardware inference and matching software inference |
+
+Phase 1 begins with small synthetic shapes that fit the current 64 KiB workspace. It deliberately avoids claiming trained model support before checkpoint tests pass. Phase 2 selects a checkpoint based on fit and measured error; large checkpoint support is a separate compiler, memory and quantization problem. The throughput baseline is TinyStories GPT-2 3M only; it does not extrapolate to Llama/Qwen2. For the existing 100 tok/s target, 363 MB/s sustained read payload is required; larger models need a fresh bandwidth budget.
+
+## Design and verification policy
+
+- Keep existing opcodes and formats backward-compatible; introduce new modes only with explicit compiler/tests.
+- Separate synthetic unit/block tests, trained-checkpoint numerical tests, simulation cycle measurements and physical STA.
+- Compare independent fixed-point outputs at each layer and every cache update; report floating-point disagreement separately.
+- Track area, memory footprint, traffic and cycles for each milestone before selecting a physical configuration.
+- Keep all standard CI gates green; preserve exact immutable checkpoint/source provenance and report outstanding signoff checks.
+
+## Historical maintenance queue
+
+The following earlier reliability issue queue is retained for context. It is not the current architecture roadmap; verify issue status before reopening work.
 
 ## P0 (next)
 1. #4 RTL warnings: eliminate remaining WIDTHTRUNC/WIDTHEXPAND in gemm_engine

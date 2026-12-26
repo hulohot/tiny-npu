@@ -84,8 +84,8 @@ module npu_top #(
     logic gemm_start, gemm_busy, gemm_done;
     logic softmax_start, softmax_busy, softmax_done;
     logic layernorm_start, layernorm_busy, layernorm_done;
-    logic gelu_start, gelu_busy, gelu_done, gelu_high_precision;
-    logic [1:0] layernorm_format;
+    logic gelu_start, gelu_busy, gelu_done, gelu_high_precision, silu_mode;
+    logic [2:0] layernorm_format;
     logic vec_start, vec_busy, vec_done;
     logic dma_start, dma_busy, dma_done;
     logic dma_error, dma_fault;
@@ -104,6 +104,7 @@ module npu_top #(
     logic [15:0] gelu_count, gelu_src, gelu_dst;
     
     logic [2:0] vec_op;
+    logic vec_mul_q4;
     logic [15:0] vec_count;
     logic [15:0] vec_rows, vec_src_stride;
     logic [15:0] vec_imm;
@@ -283,14 +284,14 @@ module npu_top #(
         .layernorm_src(layernorm_src), .layernorm_dst(layernorm_dst),
         .layernorm_gamma(layernorm_gamma), .layernorm_beta(layernorm_beta),
         
-        .gelu_start(gelu_start), .gelu_high_precision(gelu_high_precision),
+        .gelu_start(gelu_start), .gelu_high_precision(gelu_high_precision), .silu_mode(silu_mode),
         .gelu_busy(gelu_busy),
         .gelu_count(gelu_count),
         .gelu_src(gelu_src), .gelu_dst(gelu_dst),
         
         .vec_start(vec_start),
         .vec_busy(vec_busy),
-        .vec_op(vec_op),
+        .vec_op(vec_op), .vec_mul_q4(vec_mul_q4),
         .vec_count(vec_count),
         .vec_rows(vec_rows), .vec_src_stride(vec_src_stride),
         .vec_imm(vec_imm),
@@ -451,7 +452,7 @@ module npu_top #(
     vec_mem_engine #(.DATA_WIDTH(DATA_WIDTH)) vec (
         .clk(clk), .rst_n(rst_n),
         .start(vec_start), .busy(vec_busy), .done(vec_done),
-        .operation(vec_op), .num_elements(vec_count),
+        .operation(vec_op), .mul_q4(vec_mul_q4), .num_elements(vec_count),
         .immediate(vec_imm[DATA_WIDTH-1:0]),
         .num_rows(vec_rows), .src_stride(vec_src_stride), .dst_stride(vec_imm),
         .src_a_addr(vec_src_a), .src_b_addr(vec_src_b), .dst_addr(vec_dst),
@@ -461,7 +462,7 @@ module npu_top #(
     );
 
     gelu_mem_engine #(.DATA_WIDTH(DATA_WIDTH)) gelu (
-        .clk(clk), .rst_n(rst_n), .start(gelu_start), .high_precision(gelu_high_precision),
+        .clk(clk), .rst_n(rst_n), .start(gelu_start), .high_precision(gelu_high_precision), .silu_mode(silu_mode),
         .busy(gelu_busy), .done(gelu_done), .num_elements(gelu_count),
         .src_addr(gelu_src), .dst_addr(gelu_dst),
         .rd_addr(gelu_rd_addr), .rd_data(gelu_rd_data), .rd_en(gelu_rd_en),

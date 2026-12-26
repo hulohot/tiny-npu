@@ -1,4 +1,6 @@
 #include <cstdint>
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <vector>
 #include <verilated.h>
@@ -15,6 +17,7 @@ static void tick(Vvec_engine* dut) {
 int main(int argc, char** argv) {
     Verilated::commandArgs(argc, argv);
     auto* dut = new Vvec_engine;
+    dut->mul_q4=0;
 
     dut->clk = 0;
     dut->rst_n = 0;
@@ -85,6 +88,23 @@ int main(int argc, char** argv) {
         }
     }
 
+    // Q4 multiply must saturate the full rounded product, not truncate before saturation.
+    for(bool q4:{false,true,false}) {
+        dut->operation=0b010; dut->mul_q4=q4; dut->num_elements=8; dut->start=1;
+        tick(dut); dut->start=0;
+        const int a[8]={-128,127,-128,127,19,-19,8,-8};
+        const int b[8]={-128,127,127,-128,8,8,1,1};
+        for(int i=0;i<8;i++){
+            dut->data_a_in=uint8_t(a[i]);dut->data_b_in=uint8_t(b[i]);
+            dut->data_a_valid=1;dut->data_b_valid=1;tick(dut);
+            int want=std::clamp(int(std::floor(double(a[i]*b[i])/(q4?16:128)+0.5)),-128,127);
+            if(!dut->out_valid||dut->data_out!=uint8_t(want)) {
+                std::cerr<<"FAIL: multiply format/saturation"<<std::endl; delete dut; return 1;
+            }
+        }
+        dut->data_a_valid=0;dut->data_b_valid=0;
+        for(int i=0;i<4;i++)tick(dut);
+    }
     std::cout << "vec_engine_tb: PASS" << std::endl;
 
     dut->final();

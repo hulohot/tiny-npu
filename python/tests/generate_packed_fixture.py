@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse
 import json
+import math
 import numpy as np
 
 from python.tools.compile_block import compile_blocks, Instruction
@@ -35,7 +36,10 @@ def reference(spec):
     """Independent array math; does not inspect emitted instructions."""
     m,d,f=spec["tokens"],spec["hidden"],spec["ffn"]
     heads=spec.get("heads",1)
+    llama=spec.get('architecture','gpt2')=='llama'
+    kv_heads=spec.get('kv_heads') or heads
     h=d//heads
+    kv_width=kv_heads*h
     rf=spec.get("residual_frac",4)
     pf=4 if rf==4 else 10
     golden={}
@@ -47,12 +51,51 @@ def reference(spec):
         return np.clip(a,-128,127).astype(np.int8)
     def mm(a,b,scale=1,shift=4):
         return saturate(np.floor((a.astype(np.int64)@b.astype(np.int64))*scale/(2**shift)+0.5))
+    def rms(a,g):
+        # Mathematical integer reference for Q4 RMS normalization: exact
+        # population sum of squares, integer sqrt of the scaled radicand,
+        # then independent quotient/remainder ties-to-even rounding.
+        ans=[]
+        for row in a.astype(int):
+            width=len(row)
+            root=math.isqrt((width*sum(int(v)**2 for v in row)<<32)+(width*width<<24))
+            vals=[]
+            for x,z in zip(row,g.astype(int)):
+                num=int(x)*int(z)*width*(1<<16)
+                q,r=divmod(abs(num),root)
+                q+=int(2*r>root or (2*r==root and q%2))
+                vals.append(-q if num<0 else q)
+            ans.append(vals)
+        return saturate(ans)
+    def rotate(name, a, prefix, width):
+        # Independently rotate split-half components directly, not via GEMM;
+        # record the coefficient image separately for verifying loads.
+        arr=a.reshape(m,width//h,h).astype(np.int64)
+        out=np.empty_like(arr)
+        half=h//2
+        theta=spec.get('rope_theta',10000.0)
+        for row in range(m):
+            freq=theta**(-2*np.arange(half)/h)
+            c=np.round(64*np.cos(row*freq)).astype(np.int64)
+            t=np.round(64*np.sin(row*freq)).astype(np.int64)
+            out[row,:,:half]=(arr[row,:,:half]*c-arr[row,:,half:]*t+32)//64
+            out[row,:,half:]=(arr[row,:,:half]*t+arr[row,:,half:]*c+32)//64
+            if name=='Q' or kv_width!=d:
+                coeff=np.zeros((width,width),dtype=np.int8)
+                for base in range(0,width,h):
+                    for i in range(half):
+                        coeff[base+i,base+i]=c[i]
+                        coeff[base+i,base+i+half]=t[i]
+                        coeff[base+i+half,base+i]=-t[i]
+                        coeff[base+i+half,base+i+half]=c[i]
+                save(prefix+f"rope_coef{name}{row}",coeff)
+        return save(prefix+"rotated_"+name,saturate(out).reshape(m,width))
     x=save("input",np.array(spec["input_codes"]).reshape(m,d))
     for i,b in enumerate(spec["blocks"]):
         prefix=f"block{i}."
         def norm(name,a,gamma,beta):
-            g=save(prefix+gamma,b[gamma]); z=save(prefix+beta,b[beta])
-            return save(prefix+name,layernorm_golden(a,g,z,input_frac_bits=rf))
+            g=save(prefix+gamma,b[gamma]); z=save(prefix+beta,[0]*d if llama else b[beta])
+            return save(prefix+name,rms(a,g) if llama else layernorm_golden(a,g,z,input_frac_bits=rf))
         def proj(name,a,w,bias,iw,ow,in_frac=4,out_frac=4):
             wgt=save(prefix+w,np.array(b[w]).reshape(iw,ow))
             multiplier,shift=b.get("weight_scales",{}).get(w,(1,4))
@@ -63,15 +106,18 @@ def reference(spec):
             return y
         n=norm("ln1",x,"g1","b1")
         q=proj("Q",n,"wq","bq",d,d,out_frac=pf)
-        k=proj("K",n,"wk","bk",d,d,out_frac=pf)
-        v=proj("V",n,"wv","bv",d,d,out_frac=pf)
+        k=proj("K",n,"wk","bk",d,kv_width,out_frac=pf)
+        v=proj("V",n,"wv","bv",d,kv_width,out_frac=pf)
+        if llama:
+            q=rotate("Q",q,prefix,d); k=rotate("K",k,prefix,kv_width)
         if heads==1:
             logits=save(prefix+"logits",mm(q,k.T,1,2*pf-4+(d.bit_length()-1)//2))
             p=save(prefix+"prob",softmax_golden(logits,True))
             context=save(prefix+"context",mm(p,v,129,14))
         else:
             # Independent NumPy vectorized head layout, no instruction inspection.
-            qh,kh,vh=(a.reshape(m,heads,h).transpose(1,0,2) for a in (q,k,v))
+            qh=q.reshape(m,heads,h).transpose(1,0,2)
+            kh,vh=(np.repeat(a.reshape(m,kv_heads,h).transpose(1,0,2),heads//kv_heads,axis=0) for a in (k,v))
             logits=mm(qh,kh.transpose(0,2,1),1,2*pf-4+(h.bit_length()-1)//2)
             probs=np.array([softmax_golden(row,True) for row in logits])
             contexts=mm(probs,vh,129,14)
@@ -85,13 +131,16 @@ def reference(spec):
         r=save(prefix+"residual1",saturate(x.astype(int)+out))
         n2=norm("ln2",r,"g2","b2")
         exp=proj("expand",n2,"w1","bf1",d,f,out_frac=pf)
-        act=save(prefix+"gelu",gelu_golden(exp,frac_bits=pf))
+        act=save(prefix+"gelu",saturate(np.rint(exp.astype(float)/(1+np.exp(-exp.astype(float)/16)))) if llama else gelu_golden(exp,frac_bits=pf))
+        if llama:
+            up=proj("up",n2,"w_up","b_up",d,f,out_frac=pf)
+            act=save(prefix+"gated",saturate((act.astype(np.int64)*up.astype(np.int64)+8)//16))
         con=proj("contract",act,"w2","bf2",f,d,pf,rf)
         x=save(prefix+"output",saturate(r.astype(int)+con))
     if "lm_head" in spec:
         head=spec["lm_head"]
-        g=save("final.gamma",head["gamma"]); b=save("final.beta",head["beta"])
-        final=save("final.norm",layernorm_golden(x[-1:],g,b,input_frac_bits=rf))
+        g=save("final.gamma",head["gamma"]); b=save("final.beta",[0]*d if llama else head["beta"])
+        final=save("final.norm",rms(x[-1:],g) if llama else layernorm_golden(x[-1:],g,b,input_frac_bits=rf))
         mat=np.asarray(head["weights"],dtype=np.int8).reshape(head["vocab"],d)
         output=(final.astype(np.int64)@mat.astype(np.int64).T).astype("<i4").ravel()
         tile=min(head.get("tile_rows",8192),head["vocab"])

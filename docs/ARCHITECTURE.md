@@ -129,6 +129,7 @@ The following table describes the target ISA. The current engine implementations
 | 0x0A | VEC_COPY | Vector | Contiguous byte copy | dst, src0, N=elements |
 | 0x0B | VEC_COPY2D | Vector | Strided row copy | dst, src0, M=rows, N=bytes/row, K=src_stride, imm=dst_stride |
 | 0x0C | VEC_COMBINE | Vector | Balanced-byte partial sums to INT64/INT16 | dst, src0=HH plane, N=rows, K=plane stride bytes, imm=scale/shift, flag0=INT16 |
+| 0x0D | RMS16 | LayerNorm | Signed INT16 two-pass RMSNorm | dst, src0=input, src1=gamma, M=rows, N=width, flags=input frac, K.low=gamma frac, imm.high=epsilon exponent, imm.low=output frac |
 | 0xFE | BARRIER | - | Wait all engines | - |
 | 0xFF | END | - | End of program | - |
 

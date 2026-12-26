@@ -284,3 +284,56 @@ combine logic.
 ```sh
 ctest --test-dir sim/verilator/build -R NPU_Precision_Projection --output-on-failure
 ```
+
+## Signed INT16 two-pass RMSNorm
+
+Opcode 0x0D selects a separate SRAM-backed RMSNorm datapath without
+changing the existing LayerNorm or Q4 RMSNorm opcode. Each input and
+gamma element is a little-endian signed INT16. M is the row count,
+N is hidden width 1..1024, and gamma is shared over all rows. The flags
+byte, K low byte, and IMM low byte are signed binary points
+(input, gamma, output respectively), each in [-16,16]. The IMM high byte
+selects epsilon exponent E in [16,24], i.e. epsilon=2^-E. Default E=20
+approximates Qwen2's 1e-6 with the explicitly defined 2^-20 value, not
+a claim of exact floating-point equivalence.
+
+Let S=sum(x_i²) over N signed input codes, and F_x, F_g, F_y denote
+the three binary points. The first pass accumulates S and computes the
+following exact integer denominator:
+
+```
+D = isqrt((N*S << 64) + (N*N << (64+2*F_x-E)))
+```
+
+The second pass rereads x_i and gamma_i and calculates the signed ratio
+
+```
+y_i = saturate_int16(round_nearest_even(x_i*gamma_i*N*2^(32+F_y-F_g) / D))
+```
+
+The floor integer square root, nearest-even ties and signed saturation
+are part of the hardware contract. Bounds guarantee nonnegative shifts,
+nonzero D, a 41-bit sum and 116-bit radicand. The restoring square root
+runs 58 fixed steps and restoring division runs 108 fixed steps per
+element. Its quotient saturates rather than wraps. There is no
+row-sized register cache and no host data-dependent activation math.
+This is a conservative numerical implementation, not optimized physical
+timing or area. Identical source/destination addresses are safe;
+otherwise source/destination intervals must be disjoint. Gamma cannot
+overlap writes. Odd byte addresses are supported.
+
+Independent exact integer reference matched all retained tensors, output
+bytes, SRAM guards and DMA checks with both 64- and 256-bit stalled-AXI runners.
+896×2 rows, full signed random data, fracs (6,14,12), took 225,443
+cycles (220,538 layernorm cycles); the 1024-element in-place odd-address
+extrema case, fracs (-16,-16,16), took 129,347 cycles. Additional tests
+cover 897 hidden width, zero three-row in-place, and true signed
+nearest-even half ties (-0.5→0, -1.5→-2, +0.5→0, +1.5→2).
+
+```sh
+ctest --test-dir sim/verilator/build -R NPU_Precision_RMSNorm --output-on-failure
+```
+
+This establishes an isolated higher-precision normalization primitive.
+It is not yet integrated with projection, residual additions, attention
+or SwiGLU in a complete high-precision model.

@@ -156,6 +156,7 @@ set(RTL_SOURCES
     ${ENGINES_DIR}/rmsnorm_wide_mem_engine.sv
     ${ENGINES_DIR}/rmsnorm_precision_mem_engine.sv
     ${ENGINES_DIR}/softmax_mem_engine.sv
+    ${ENGINES_DIR}/softmax_precision_mem_engine.sv
     ${MEM_DIR}/sram_top.sv
     ${MEM_DIR}/dma_engine.sv
     ${CTRL_DIR}/microcode_controller.sv
@@ -446,3 +447,8 @@ add_test(NAME Host_Greedy COMMAND ${Python3_EXECUTABLE} -m unittest python.tests
 set_tests_properties(Host_Greedy PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 
 add_test(NAME NPU_AXIL COMMAND test_npu_axil)
+
+add_test(NAME NPU_Precision_Softmax COMMAND ${Python3_EXECUTABLE} -m python.tests.test_precision_softmax_rtl $<TARGET_FILE:test_npu_packed> --memory-word-bytes 8)
+set_tests_properties(NPU_Precision_Softmax PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+add_test(NAME NPU_Precision_Softmax_Wide COMMAND ${Python3_EXECUTABLE} -m python.tests.test_precision_softmax_rtl $<TARGET_FILE:test_npu_packed_wide> --memory-word-bytes ${NPU_WIDE_BYTES})
+set_tests_properties(NPU_Precision_Softmax_Wide PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. RUN_SERIAL TRUE)

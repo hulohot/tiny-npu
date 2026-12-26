@@ -7,7 +7,9 @@ module softmax_mem_engine #(
     input logic clk,rst_n,start,
     output logic busy,done,
     input logic [15:0] rows,cols,src_addr,dst_addr,
-    input logic causal,
+    input logic causal,precision_mode,
+    input logic [7:0] precision_frac,
+    input logic [15:0] visible_prefix,
     output logic [15:0] rd_addr,
     input logic [DATA_WIDTH-1:0] rd_data,
     output logic rd_en,
@@ -17,19 +19,30 @@ module softmax_mem_engine #(
 );
     localparam int CW=$clog2(MAX_SEQ_LEN+1);
     localparam int IW=$clog2(MAX_SEQ_LEN);
-    typedef enum logic [2:0] {IDLE,START_ROW,READ,FEED,DRAIN,COMPLETE} state_t;
+    typedef enum logic [2:0] {IDLE,START_ROW,READ,FEED,DRAIN,COMPLETE,PRECISION} state_t;
     state_t state;
     logic [15:0] remaining,width,src_base,dst_base,idx,out_idx;
     logic [IW-1:0] row;
     logic causal_hold,core_busy,core_done,core_valid;
+    logic pstart,pbusy,pdone,pren,pwen;
+    logic [15:0] praddr,pwaddr;
+    logic [DATA_WIDTH-1:0] pdata,legacy_data;
+    assign pstart=state==IDLE && start && precision_mode;
+    softmax_precision_mem_engine #(.DATA_WIDTH(DATA_WIDTH)) precision (
+        .clk(clk),.rst_n(rst_n),.start(pstart),.busy(pbusy),.done(pdone),
+        .rows(rows),.cols(cols),.src_addr(src_addr),.dst_addr(dst_addr),
+        .frac($signed(precision_frac)),.visible_prefix(visible_prefix),.causal(causal),
+        .rd_addr(praddr),.rd_data(rd_data),.rd_en(pren),.wr_addr(pwaddr),.wr_data(pdata),.wr_en(pwen)
+    );
+    assign wr_data=state==PRECISION ? pdata : legacy_data;
     assign busy=state!=IDLE;
     assign done=state==COMPLETE;
-    assign rd_addr=src_base+idx;assign rd_en=state==READ;
-    assign wr_addr=dst_base+out_idx;assign wr_en=state==DRAIN && core_valid;
+    assign rd_addr=state==PRECISION ? praddr : src_base+idx;assign rd_en=state==PRECISION ? pren : state==READ;
+    assign wr_addr=state==PRECISION ? pwaddr : dst_base+out_idx;assign wr_en=state==PRECISION ? pwen : state==DRAIN && core_valid;
     softmax_engine #(.DATA_WIDTH(DATA_WIDTH),.MAX_SEQ_LEN(MAX_SEQ_LEN)) core(
         .clk(clk),.rst_n(rst_n),.start(state==START_ROW),.busy(core_busy),.done(core_done),
         .seq_len(CW'(width)),.causal_mask(causal_hold),.row_in(row),
-        .data_in(rd_data),.data_valid(state==FEED),.data_out(wr_data),.out_valid(core_valid)
+        .data_in(rd_data),.data_valid(state==FEED),.data_out(legacy_data),.out_valid(core_valid)
     );
     always_ff @(posedge clk or negedge rst_n) begin
         if(!rst_n) begin
@@ -40,7 +53,7 @@ module softmax_mem_engine #(
                 IDLE:if(start) begin
                     remaining<=rows;width<=cols;src_base<=src_addr;dst_base<=dst_addr;
                     row<='0;causal_hold<=causal;
-                    state<=rows==0||cols==0||rows>16'(MAX_SEQ_LEN)||cols>16'(MAX_SEQ_LEN)?COMPLETE:START_ROW;
+                    state<=pstart ? PRECISION : rows==0||cols==0||rows>16'(MAX_SEQ_LEN)||cols>16'(MAX_SEQ_LEN)?COMPLETE:START_ROW;
                 end
                 START_ROW:begin idx<='0;out_idx<='0;state<=READ;end
                 READ:state<=FEED;
@@ -55,6 +68,7 @@ module softmax_mem_engine #(
                         end
                     end else out_idx<=out_idx+1'b1;
                 end
+                PRECISION:if(pbusy&&pdone) state<=COMPLETE;
                 COMPLETE:state<=IDLE;
                 default:state<=IDLE;
             endcase

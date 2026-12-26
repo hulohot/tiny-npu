@@ -2,7 +2,7 @@
 
 SystemVerilog accelerator for quantized transformer inference, from numerical RTL simulation to physical implementation. The design uses a programmable microcode engine, a tiled MAC array, vector processing and off-chip weight streaming.
 
-**Current baseline:** trained GPT-2 and a 4.62M Llama-style checkpoint with verified KV-cached RTL decode. Full Qwen2 checkpoint support remains a development target.
+**Current baseline:** trained GPT-2 and a 4.62M Llama-style checkpoint with verified KV-cached RTL decode. Official Qwen2-0.5B has a verified [single decoder block](docs/QWEN_REAL_WEIGHTS.md) at position zero; full-model generation remains a development target.
 
 ## Results
 

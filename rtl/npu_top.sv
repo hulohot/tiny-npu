@@ -102,7 +102,9 @@ module npu_top #(
     logic [2:0] gemm_select;
     logic [15:0] gemm_src_a, gemm_src_b, gemm_dst;
     
-    logic softmax_causal;
+    logic softmax_causal,softmax_precision;
+    logic [7:0] softmax_frac;
+    logic [15:0] softmax_visible;
     logic [15:0] softmax_m, softmax_n, softmax_src, softmax_dst;
     
     logic [15:0] layernorm_dim, layernorm_rows, layernorm_src, layernorm_dst, layernorm_gamma, layernorm_beta;
@@ -282,6 +284,7 @@ module npu_top #(
         .softmax_m(softmax_m),
         .softmax_n(softmax_n),
         .softmax_causal(softmax_causal),
+        .softmax_precision(softmax_precision),.softmax_frac(softmax_frac),.softmax_visible(softmax_visible),
         .softmax_src(softmax_src), .softmax_dst(softmax_dst),
         
         .layernorm_start(layernorm_start), .layernorm_format(layernorm_format),
@@ -494,6 +497,7 @@ module npu_top #(
     softmax_mem_engine #(.DATA_WIDTH(DATA_WIDTH)) softmax (
         .clk(clk),.rst_n(rst_n),.start(softmax_start),.busy(softmax_busy),.done(softmax_done),
         .rows(softmax_m),.cols(softmax_n),.causal(softmax_causal),
+        .precision_mode(softmax_precision),.precision_frac(softmax_frac),.visible_prefix(softmax_visible),
         .src_addr(softmax_src),.dst_addr(softmax_dst),
         .rd_addr(softmax_rd_addr),.rd_data(softmax_rd_data),.rd_en(softmax_rd_en),
         .wr_addr(softmax_wr_addr),.wr_data(softmax_wr_data),.wr_en(softmax_wr_en)

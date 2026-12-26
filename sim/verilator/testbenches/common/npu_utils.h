@@ -59,6 +59,7 @@ enum Opcode {
     OP_SILU16 = 0x10,
     OP_SWIGLU16 = 0x11,
     OP_COMBINE_SELECT = 0x12,
+    OP_SOFTMAX16 = 0x13,
     OP_BARRIER   = 0xFE,
     OP_END       = 0xFF
 };

@@ -115,11 +115,21 @@ class Execution:
         """Shared scale, partition output rows only. Full K on chip."""
         wc,pair = weight_quant(w,weight_bits)
         mult,shift = pair
-        shift += fx-fy
-        if not 0 <= shift <= 47:
-            raise ValueError(f"{name}: scale out of range: {shift}")
+        return self.projection_codes(name,x,wc,mult,shift+fx-fy)
+
+    def projection_codes(self,name,x,wc,mult,shift):
+        """Apply exact four-plane projection to pre-encoded signed operands.
+
+        Unlike model-weight projection this also accepts live integer K/V
+        values. Only packing and golden checks run on the host.
+        """
+        if not 1 <= mult <= 255 or not 0 <= shift <= 47:
+            raise ValueError(f"{name}: scale out of range: {mult}, {shift}")
         x = np.asarray(x,dtype=np.int64)
-        if min(x)<-32768 or max(x)>32639:
+        wc = np.asarray(wc,dtype=np.int64)
+        if wc.ndim != 2 or wc.shape[1] != len(x):
+            raise ValueError(f"{name}: projection dimensions mismatch")
+        if min(x)<-32768 or max(x)>32639 or wc.min()<-32768 or wc.max()>32639:
             raise ValueError(f"{name}: input outside balanced split range")
         xh=(x+128)//256; xl=x-xh*256
         k=len(x); n=len(wc)

@@ -1,0 +1,69 @@
+{
+  "model": "Qwen/Qwen2-0.5B",
+  "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "token_id": 32,
+  "scope": "Partial isolated vocabulary diagnostic",
+  "position": 1,
+  "layers": 1,
+  "weight_scale": [
+    201,
+    21
+  ],
+  "residual_sha256": "767712411eba2410a00c4f94f3d0151b84f41029c2efe089d2da28f7827c0509",
+  "final_norm_sha256": "cea4e73215d3021a9d73a6591ac7fa76936e9d093ec04da864f1269ee6ceee42",
+  "activation_frac": 8,
+  "start": 131060,
+  "count": 33,
+  "actual_token": 131062,
+  "actual_score": 13707535,
+  "fp64_token": 131062,
+  "fp64_rank": 1,
+  "logit_cosine": 0.9999798535767476,
+  "cycles": 126260,
+  "chunk_winners": [
+    {
+      "start": 131060,
+      "end": 131076,
+      "token": 131062,
+      "score": 13707535,
+      "name": "vocab_131060",
+      "cycles": 6107,
+      "read_bytes": 30464,
+      "write_bytes": 12,
+      "output_sha256": "06b1123ceb899c7507af7840473095321140cedf03e352bef3adcd33025b6176",
+      "log_sha256": "5edb3985502e2f4f594c377be323f56264a33dcd0ec84e4b09844ee21a78acf1",
+      "retained_checks": 5,
+      "output_nbytes": 12
+    },
+    {
+      "start": 131076,
+      "end": 131092,
+      "token": 131089,
+      "score": 6174499,
+      "name": "vocab_131076",
+      "cycles": 6107,
+      "read_bytes": 30464,
+      "write_bytes": 12,
+      "output_sha256": "5cb8e1c8fdd0016d15195881682e67387ce9ebace0c6b1fb9ef56b1bd8de97ef",
+      "log_sha256": "2506b1d10cba8abe13ab039e1e4b44a3e5c2b643dfdbc5e6fcfaf0a12ea89227",
+      "retained_checks": 5,
+      "output_nbytes": 12
+    },
+    {
+      "start": 131092,
+      "end": 131093,
+      "token": 131092,
+      "score": 1860432,
+      "name": "vocab_131092",
+      "cycles": 1023,
+      "read_bytes": 3584,
+      "write_bytes": 12,
+      "output_sha256": "431f6e971db402b1a5d4e0a56b76bdca3407b482ddaa405e7c651df376ca2664",
+      "log_sha256": "3a5f941f72d62552085431f9536e20abf6ad5c5cd16288a60f4bc2d15a04eaa6",
+      "retained_checks": 5,
+      "output_nbytes": 12
+    }
+  ],
+  "simulator_sha256": "f6a1c1204fe7999f2dc1b85d6454df6d4dfbe6377072785ca81eba4708dcbbca"
+}

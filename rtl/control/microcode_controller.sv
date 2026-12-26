@@ -52,6 +52,9 @@ module microcode_controller #(
     output logic [15:0]               softmax_m,
     output logic [15:0]               softmax_n,
     output logic                      softmax_causal,
+    output logic                      softmax_precision,
+    output logic [7:0]                softmax_frac,
+    output logic [15:0]               softmax_visible,
     output logic [15:0]               softmax_src, softmax_dst,
     
     // LayerNorm
@@ -139,6 +142,7 @@ module microcode_controller #(
     localparam OPCODE_SILU16 = 8'h10;
     localparam OPCODE_SWIGLU16 = 8'h11;
     localparam OPCODE_COMBINE_SELECT = 8'h12;
+    localparam OPCODE_SOFTMAX16 = 8'h13;
     
     localparam OPCODE_BARRIER   = 8'hFE;
     localparam OPCODE_END       = 8'hFF;
@@ -186,7 +190,7 @@ module microcode_controller #(
     always_comb begin
         case (current_instr.opcode)
             OPCODE_GEMM:      target_engine = ENGINE_GEMM;
-            OPCODE_SOFTMAX:   target_engine = ENGINE_SOFTMAX;
+            OPCODE_SOFTMAX, OPCODE_SOFTMAX16:   target_engine = ENGINE_SOFTMAX;
             OPCODE_LAYERNORM, OPCODE_RMS16: target_engine = ENGINE_LAYERNORM;
             OPCODE_GELU:      target_engine = ENGINE_GELU;
             OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY, OPCODE_VEC_COPY2D, OPCODE_VEC_COMBINE, OPCODE_ADD16, OPCODE_MUL16, OPCODE_SILU16, OPCODE_SWIGLU16, OPCODE_COMBINE_SELECT:
@@ -279,7 +283,7 @@ module microcode_controller #(
             gemm_dim_m <= '0; gemm_dim_k <= '0; gemm_dim_n <= '0;
             gemm_transpose_b <= '0; gemm_accumulate <= '0; gemm_requant <= '0; gemm_select <= '0; gemm_imm <= '0; gemm_token_base <= '0; gemm_score_export <= 1'b0;
             gemm_src_a <= '0; gemm_src_b <= '0; gemm_dst <= '0;
-            softmax_m <= '0; softmax_n <= '0; softmax_causal <= '0;
+            softmax_m <= '0; softmax_n <= '0; softmax_causal <= '0; softmax_precision<=0; softmax_frac<='0; softmax_visible<='0;
             softmax_src <= '0; softmax_dst <= '0;
             layernorm_dim <= '0; layernorm_rows <= '0; layernorm_format <= '0; layernorm_rms16 <= 1'b0; layernorm_frac16 <= '0;
             layernorm_src <= '0; layernorm_dst <= '0; layernorm_gamma <= '0; layernorm_beta <= '0;
@@ -376,12 +380,14 @@ module microcode_controller #(
                                 end
                             end
                             
-                            OPCODE_SOFTMAX: begin
+                            OPCODE_SOFTMAX, OPCODE_SOFTMAX16: begin
                                 if (dispatch_ready) begin
                                     softmax_start <= 1'b1;
                                     softmax_m <= current_instr.m;
                                     softmax_n <= current_instr.n;
-                                    softmax_causal <= current_instr.flags[0];
+                                    softmax_causal <= current_instr.opcode==OPCODE_SOFTMAX16 ? current_instr.imm[0] : current_instr.flags[0];
+                                    softmax_precision<=current_instr.opcode==OPCODE_SOFTMAX16;
+                                    softmax_frac<=current_instr.flags; softmax_visible<=current_instr.k;
                                     softmax_src <= current_instr.src0; softmax_dst <= current_instr.dst;
                                     scoreboard_set[ENGINE_SOFTMAX] <= 1'b1;
                                     pc <= pc + 1;

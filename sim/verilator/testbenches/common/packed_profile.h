@@ -82,7 +82,7 @@ struct PackedProfile {
     bool validate(const std::vector<uint8_t>& program, unsigned measured,
                   size_t expected_reads, size_t expected_writes) const {
         std::array<uint64_t,NUM_ENGINES> expected{};
-        uint64_t expected_fast=0, expected_fast_a=0, expected_fast_b=0, expected_fast_write=0;
+        uint64_t expected_fast=0, expected_fast_a=0, expected_fast_b=0, expected_fast_write=0, expected_score_write=0;
         for(size_t i=0;i<program.size();i+=16) {
             switch(program[i]) {
                 case 0x01: ++expected[DMA_LOAD]; break;
@@ -93,7 +93,10 @@ struct PackedProfile {
                     // streaming path, not just pass the token via fallback.
                     const auto u16=[&](unsigned o){ return unsigned(program[i+o]) | (unsigned(program[i+o+1])<<8); };
                     const unsigned flags=program[i+1], a=u16(4), b=u16(6),
-                                   m=u16(8), n=u16(10), k=u16(12), dst=u16(2);
+                                   n=u16(10), k=u16(12), dst=u16(2);
+                    const bool extended=(flags&0x8e)==0x88;
+                    const unsigned m=extended ? 1 : u16(8);
+                    if(extended && (flags&0x20) && n!=0) ++expected_score_write;
                     const bool safe_write=NPU_WORD_BYTES==8 || (flags&0xf)==0x9 ||
                         (dst+n+NPU_WORD_BYTES-1)/NPU_WORD_BYTES<=b/NPU_WORD_BYTES ||
                         (b+uint64_t(n)*k+NPU_WORD_BYTES-1)/NPU_WORD_BYTES<=dst/NPU_WORD_BYTES;
@@ -123,6 +126,7 @@ struct PackedProfile {
             // Six drain edges per selection, plus one for the final
             // quantized SRAM write to commit. Keep exact stream counts.
             gemm_states[19]==6*expected_fast+expected_fast_write && gemm_states[20]==expected_fast_write &&
+            gemm_states[25]==4*expected_score_write &&
             read_bytes==expected_reads && write_bytes==expected_writes &&
             expected_r==r && ar==rlast && aw==b && expected_w==w && aw==wlast;
     }

@@ -35,7 +35,8 @@ module gemm_engine #(
     input  logic                      select_token,
     input  logic                      select_first,
     input  logic                      select_last,
-    input  logic [15:0]               token_base,
+    input  logic [31:0]               token_base,
+    input  logic                      select_score,
 
     // SRAM interface (read)
     output logic [SRAM_ADDR_WIDTH-1:0] sram_rd_addr,
@@ -69,20 +70,20 @@ module gemm_engine #(
         A_REQ, A_CAPTURE, ARRAY_START, ARRAY_FEED, ARRAY_COLLECT,
         PREV_REQ, PREV_CAPTURE, STORE_RESULT, DONE_STATE, STORE_TOKEN,
         FAST_A_REQ, FAST_A_CAP, FAST_B_REQ, FAST_B_CAP, FAST_DRAIN, FAST_WRITE_DRAIN,
-        RESULT_ADDR, RESULT_CAPTURE, RESULT_SCALE, RESULT_FORMAT
+        RESULT_ADDR, RESULT_CAPTURE, RESULT_SCALE, RESULT_FORMAT, STORE_SCORE
     } state_t;
     state_t state;
 
     logic [15:0] m_dim, n_dim, k_dim, m_base, n_base, k_base;
     logic [SRAM_ADDR_WIDTH-1:0] a_base, b_base, c_base;
     logic transpose, add_previous, quantize;
-    logic selecting, last_selection;
+    logic selecting, last_selection, export_score;
     logic best_valid;
     logic signed [ACC_WIDTH-1:0] best_score;
     logic [31:0] best_token;
-    logic [15:0] token_offset;
+    logic [31:0] token_offset;
     logic [31:0] candidate_token;
-    assign candidate_token = {16'd0, token_offset} + 32'(global_n);
+    assign candidate_token = token_offset + 32'(global_n);
     logic [7:0] q_scale, q_shift;
     logic [IDX_W-1:0] row_idx, col_idx;
     logic [TIME_W-1:0] feed_cycle;
@@ -317,11 +318,11 @@ module gemm_engine #(
             default: begin end
         endcase
     end
-    assign sram_wr_en = fast_store_valid || (state == STORE_RESULT && !selecting) || state == STORE_TOKEN;
+    assign sram_wr_en = fast_store_valid || (state == STORE_RESULT && !selecting) || state == STORE_TOKEN || state == STORE_SCORE;
     assign sram_wr_addr = fast_store_valid ? fast_store_addr :
-        (state == STORE_TOKEN ? c_base : result_addr) + SRAM_ADDR_WIDTH'(byte_idx);
+        (state == STORE_SCORE ? c_base+SRAM_ADDR_WIDTH'(4) : state == STORE_TOKEN ? c_base : result_addr) + SRAM_ADDR_WIDTH'(byte_idx);
     assign sram_wr_data = fast_store_valid ? fast_store_data :
-        DATA_WIDTH'(state == STORE_TOKEN ? best_token[8*byte_idx +: 8] : store_bits[8*byte_idx +: 8]);
+        DATA_WIDTH'(state == STORE_SCORE ? best_score[8*byte_idx +: 8] : state == STORE_TOKEN ? best_token[8*byte_idx +: 8] : store_bits[8*byte_idx +: 8]);
     assign busy = (state != IDLE);
     assign done = (state == DONE_STATE);
 
@@ -405,7 +406,7 @@ module gemm_engine #(
             a_base <= '0; b_base <= '0; c_base <= '0;
             transpose <= 1'b0; add_previous <= 1'b0; quantize <= 1'b0;
             q_scale <= '0; q_shift <= '0;
-            selecting <= 1'b0; last_selection <= 1'b0; token_offset <= '0;
+            selecting <= 1'b0; last_selection <= 1'b0; export_score <= 1'b0; token_offset <= '0;
             best_valid <= 1'b0; best_score <= '0; best_token <= '0;
             row_idx <= '0; col_idx <= '0; feed_cycle <= '0;
             byte_idx <= '0; previous <= '0;
@@ -479,6 +480,7 @@ module gemm_engine #(
                     quantize <= requant_en; q_scale <= scale; q_shift <= shift;
                     selecting <= select_token && dim_m == 1 && !requant_en && !accumulate;
                     last_selection <= select_last;
+                    export_score <= select_score;
                     token_offset <= token_base;
                     if (select_token && select_first) best_valid <= 1'b0;
                     m_base <= '0; n_base <= '0; k_base <= '0;
@@ -507,7 +509,7 @@ module gemm_engine #(
                     fast_act_cap <= fast_activation[fast_word_idx];
                     fast_cap_valid <= 1'b1;
                     fast_cap_end <= fast_last_word;
-                    fast_cap_token <= selecting ? {16'd0,token_offset}+32'(fast_n) : 32'(fast_n);
+                    fast_cap_token <= selecting ? token_offset+32'(fast_n) : 32'(fast_n);
                     fast_ptr <= fast_ptr + fast_stride;
                     if (fast_last_word) begin
                         fast_word_idx <= '0;
@@ -674,6 +676,12 @@ module gemm_engine #(
                     end
                 end
                 STORE_TOKEN: begin
+                    if (byte_idx == 2'd3) begin
+                        byte_idx <= '0;
+                        state <= export_score ? STORE_SCORE : DONE_STATE;
+                    end else byte_idx <= byte_idx + 1'b1;
+                end
+                STORE_SCORE: begin
                     if (byte_idx == 2'd3) state <= DONE_STATE;
                     else byte_idx <= byte_idx + 1'b1;
                 end

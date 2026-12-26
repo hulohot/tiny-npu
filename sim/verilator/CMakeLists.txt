@@ -411,6 +411,8 @@ add_test(NAME NPU_Tiled_Projection_Wide COMMAND ${Python3_EXECUTABLE} -m python.
 set_tests_properties(NPU_Tiled_Projection_Wide PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. RUN_SERIAL TRUE)
 add_test(NAME NPU_Qwen_Block COMMAND ${Python3_EXECUTABLE} -m python.tests.test_qwen_block_rtl $<TARGET_FILE:test_npu_packed_wide>)
 set_tests_properties(NPU_Qwen_Block PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. RUN_SERIAL TRUE)
+add_test(NAME NPU_Vocabulary_Chunks COMMAND ${Python3_EXECUTABLE} -m python.tests.test_vocabulary_chunk_rtl $<TARGET_FILE:test_npu_packed_wide>)
+set_tests_properties(NPU_Vocabulary_Chunks PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. RUN_SERIAL TRUE)
 
 add_test(NAME Host_Greedy COMMAND ${Python3_EXECUTABLE} -m unittest python.tests.test_rtl_greedy)
 set_tests_properties(Host_Greedy PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../..")

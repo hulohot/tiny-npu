@@ -142,3 +142,51 @@ residual bytes matched the independent reference. A separate rerun with
 an intentionally incorrect output check failed and removed the previous
 generic output. These are full one-block simulated cycles, not complete
 Qwen2 token latency or measured silicon throughput.
+
+## Staged large-vocabulary output and exact global greedy reduction
+
+The Qwen2-0.5B vocabulary has 151,936 tokens; it cannot be represented by
+a 16-bit global token base. A complete 151,936×896 weight table also cannot
+fit one SRAM or microcode image. The new `compile_vocabulary_chunk`
+primitive therefore emits bounded launches, each streaming output-major
+weight tiles and covering the entire input dimension of each dot product.
+Optional final RMSNorm uses the numerical hardware. Each launch returns
+either all signed INT32 raw logits or one winner tuple.
+
+Extended raw selection uses GEMM flag bit7 together with raw SELECT
+(bit3, without requantization/accumulation). In this mode M encodes the
+global token-base high 16 bits, IMM the low 16 bits; the controller
+normalizes physical M to 1. Existing flags3/4/5 retain select/first/last
+semantics. On SELECT_LAST the hardware writes an eight-byte little-endian
+record: uint32 global token, then signed INT32 winning raw dot product.
+Legacy selection (flag7 clear) still writes exactly four token bytes.
+The comparator uses signed score, explicit valid state, and lowest global
+token index for equal scores. SRAM hazards account for the eight-byte
+result and simulation profiling decodes the logical M and score writes.
+
+```sh
+python -m python.tools.compile_vocabulary_chunk spec.json packed_chunk
+ctest --test-dir sim/verilator/build -R NPU_Vocabulary_Chunks --output-on-failure
+```
+
+For a real large LM head, quantize all vocabulary weights with a single
+shared weight scale, then slice output-row chunks without changing that
+scale. The Python API accepts pre-quantized signed INT8 bytes to avoid
+materializing a full vocabulary as Python integers. Each chunk's verified
+`actual_output.bin` is the only source for the global host reduction:
+`reduce_chunk_winners([(start,count,bytes), ...])` or
+`reduce_raw_chunks([(start,count,bytes), ...])`. The host performs only
+exact signed score comparisons (lowest token ID ties); it does not
+calculate any data-dependent dot product for the returned token.
+This is a staged host reduction, not an all-vocabulary on-chip reduction
+or a complete model inference claim.
+
+The Verilator 5.032 regression passed for all 151,936 synthetic vocabulary
+rows (hidden width 8), checking every actual raw signed logit and each
+actual extended greedy tuple. All scores were negative; tokens 70,000
+and 151,935 tied at score -8, and both independent raw/greedy reductions
+returned token 70,000. A separate 896-wide RMS-normalized chunk crossed
+token 131,072, exercised large-K tiled GEMM and a tie over internal tile
+boundaries, and matched raw/greedy results. Legacy GEMM regression also
+passed. No trained full-vocabulary or full-Qwen claim follows from this
+synthetic boundary test.

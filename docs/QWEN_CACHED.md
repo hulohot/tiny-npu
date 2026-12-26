@@ -77,8 +77,8 @@ contract exactly.
 
 See [actual block report](../benchmarks/results/qwen_cached_first_block.json)
 and [per-launch exact evidence](../benchmarks/results/qwen_cached_first_block_launches.json).
-This is a real first-layer result, not yet the complete 24-layer
-nonzero-position proof.
+This is the first-layer result that preceded the complete 24-layer
+nonzero-position proof below.
 
 An isolated partial vocabulary check from the actual nonzero-position
 layer-0 residual also passed numerical final normalization and all three
@@ -86,3 +86,48 @@ actual wide winner records for 33 tied rows [131060,131093). The
 selected token 131062 matches FP64 rank 1; integer-reference logit
 cosine is 0.99997985. The check took 126,260 simulated cycles including
 normalization. [Evidence](../benchmarks/results/qwen_cached_partial_vocab.json).
+
+
+## Full checkpoint cached validation
+
+The hosted numerical RTL run restored the archived **actual**
+position-zero residuals, rotated keys and values, and the actual
+selected next token 32, checking source, simulator, checkpoint and
+cache SHA256 provenance. It then executed position one across all
+24 layers with two visible keys. Every residual and K/V pair across
+both positions matched the independent integer contract exactly.
+Actual final normalization and all 149 vocabulary chunks again used
+the actual preceding RTL residual, not an FP64 activation.
+
+| Metric | Position zero | Cached position one |
+|---|---:|---:|
+| Generated global token | 32 | 13 |
+| FP64 top-token rank | 1 | 1 |
+| Decoder residuals / K/V pairs exact | 24/24 | 24/24 |
+| Decoder kernel launches | 941 | 2,269 |
+| Decoder simulated cycles | 146,128,211 | 149,822,951 |
+| Final norm + vocabulary simulated cycles | 53,042,022 | 53,042,022 |
+| Total simulated cycles | 199,170,233 | 202,864,973 |
+| Integer-reference logit cosine to FP64 | 0.99510068 | 0.99992377 |
+
+The second actual winning signed score is 80,155,927; the second
+final residual SHA256 is
+`2c426dd1b2d1e34582c5ac33a9df0f47b088a1d929b9532468e51e09c00f7745`.
+The cosine measures all independently computed integer-reference
+logits against the FP64 reference; the actual RTL verifies each raw
+chunk winner and retained intermediate, not a dump of every logit.
+
+Evidence: [machine-readable actual summary](../benchmarks/results/qwen_cached_full.json),
+[successful hosted run](https://github.com/hulohot/tiny-npu/actions/runs/52002440908)
+and [numerical outputs and logs](https://github.com/hulohot/tiny-npu/actions/runs/52002440908/artifacts/17935357203)
+(14-day Actions retention). Exact source head
+`175ec782bd90c03e394ff3b9dac91cf29bcff141`, archive SHA256
+`9af184cb0f908b75d68e1a68ecc0d2f2b891a0f9c5d9c5e9f4ecadeced52a37f`.
+
+This proves two consecutive tokens from one calibrated input and
+actual host-managed cache reuse. It does not establish arbitrary
+prompt prefill, longer context, production quantization, persistent
+hardware cache residency, physical Fmax or silicon performance. The
+100 tok/s TinyStories GPT-2 physical projection is a separate earlier
+benchmark; Qwen2 requires substantial memory-bandwidth and runtime
+optimization before a comparable physical claim.

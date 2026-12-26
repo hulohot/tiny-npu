@@ -2,7 +2,7 @@
 
 SystemVerilog accelerator for quantized transformer inference, from numerical RTL simulation to physical implementation. The design uses a programmable microcode engine, a tiled MAC array, vector processing and off-chip weight streaming.
 
-**Current baseline:** trained GPT-2 and a 4.62M Llama-style checkpoint with verified KV-cached RTL decode. Official Qwen2-0.5B has a verified [single decoder block](docs/QWEN_REAL_WEIGHTS.md) at position zero; full-model generation and mixed-precision fidelity remain development targets.
+**Current baseline:** trained GPT-2 and a 4.62M Llama-style checkpoint with verified KV-cached RTL decode. Official Qwen2-0.5B has verified [full position-zero inference](docs/QWEN_PRECISION_PROJECTION.md#full-checkpoint-position-zero-validation); multi-token decode remains a development target.
 
 ## Results
 
@@ -19,7 +19,7 @@ Benchmark: pinned TinyStories GPT-2 3M, 15-position cached decode, 256-bit memor
 
 [Benchmark methodology and history](docs/THROUGHPUT.md) · [Physical design and GDS artifacts](docs/ASIC.md)
 
-The trained [Llama-style experiment](docs/LLAMA.md) generated six verified tokens from "Once upon"; its cached context-8 replay used 304,039 continuous-read RTL cycles. No Llama physical clock or silicon rate is established. Qwen2 wide-K GEMV reduced the real first-block simulation from 9.27M to 2.07M cycles; higher-precision first-block RTL reduces FP64 residual MAE by 45×. Full-model fidelity and throughput remain separate gates.
+The trained [Llama-style experiment](docs/LLAMA.md) generated six verified tokens from "Once upon"; its cached context-8 replay used 304,039 continuous-read RTL cycles. No Llama physical clock or silicon rate is established. Qwen2-0.5B: all 24 decoder residuals match the independent integer contract, and the full 151,936-entry vocabulary selects the FP64 top token (0.9951 reference logit cosine). Position-zero replay uses 199.17M simulated cycles; no physical throughput or multi-token claim. [Numerical evidence](benchmarks/results/qwen_precision_pos0_full.json).
 
 ## Architecture
 
@@ -48,7 +48,8 @@ The end-to-end GPT-2/Llama compiler supports hidden dimensions up to 64; tiled Q
 | GPT-2 baseline | Trained cached decode, bit-exact golden comparisons, routed physical baseline | Complete |
 | Llama-style datapath | RMSNorm, RoPE, SwiGLU and grouped-query attention; numerical RTL block regression | Complete |
 | Trained Llama-style model | Pinned 4.62M checkpoint, prefill and six cached tokens; numerical fidelity reported | Complete |
-| Qwen2 support | Real checkpoint, dimension/weight tiling, cache scaling and verified generation | In progress |
+| Qwen2 position zero | Real 0.5B checkpoint, all 24 layers and full vocabulary | Complete |
+| Qwen2 cached decode | Higher-precision RoPE, causal attention, cache and multi-token generation | In progress |
 | Hardware signoff | Antenna/DRC/LVS, multicorner STA, power integrity and DDR integration | Planned |
 
 Each milestone requires reproducible tests and measured cycles before any performance claim. See the [engineering plan](docs/ROADMAP.md) for dependencies and acceptance gates.

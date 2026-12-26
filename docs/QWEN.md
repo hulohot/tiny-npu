@@ -229,8 +229,8 @@ Independent projection and selection tests run on 64-, 128-, and
 256-bit memory paths. They exercise 896/4864-wide contractions, a short
 last K chunk (904), unaligned K fallback (897), N=33 fallback, signed
 saturation/cancellation, and negative tied winners across global
-token ID 131072. Raw signed logits remain independently checked on the
-tiled path, against which the chunked greedy result is compared.
+token ID 131072. At this milestone raw signed logits were independently checked on the
+tiled path, against which the chunked greedy result was compared.
 
 ```sh
 ctest --test-dir sim/verilator/build -R NPU_Chunked_GEMV --output-on-failure
@@ -276,9 +276,9 @@ and short output tiles:
 | K896, N9, tile4 | 52,199 | 51,815 |
 | K4864, N7, tile3 | 270,231 | 269,671 |
 
-The partial GEMMs currently use the original tiled raw-output engine;
-the wider-K requantized/greedy optimization does not accelerate raw
-INT32 output. No area or Fmax measurement is available for the new
+These baseline partial GEMMs used the original tiled raw-output engine;
+the later raw-output streaming milestone below accelerates these exact
+fixtures without changing the precision contract. No area or Fmax measurement is available for the new
 combine logic.
 
 ```sh
@@ -396,3 +396,47 @@ Qwen2 layer or complete high-precision generation result. The balanced
 projection decomposition still restricts positive input codes above
 32639; a future integrated compiler must choose representable scales
 explicitly.
+
+## 94.0% fewer cycles for 4864-wide higher-precision projection
+
+Raw INT32 GEMV now uses the bounded eight-word/32-row chunked engine
+for aligned transposed, non-accumulating, one-input-row commands with
+64<K<=CHUNKED_GEMV_MAX_K, N<=32 and K divisible by eight. This raw
+path holds the exact full-K signed sum in the same row bank on the final
+chunk, then registers one complete row and drains four little-endian
+bytes only after all K chunks and reads have completed. No intermediate
+requantization. Full 4*N output byte spans are checked for address range
+and word-level disjointness from both operands. Overlapping or unaligned
+commands retain the existing tiled path. Original K<=64, quantized and
+greedy commands are unchanged.
+
+Same stage8 four-plane precision projection fixtures, exact independently
+verified HH/HL/LH/LL partial tensors and final results, Verilator 5.032
+stalled AXI:
+
+| Workload | 64-bit baseline | 64-bit streamed | 256-bit baseline | 256-bit streamed |
+|---|---:|---:|---:|---:|
+| K896→N9 raw64 | 59,694 | 14,598 | 52,199 | 4,847 |
+| K896→N9 INT16 | 59,546 | 14,466 | 51,815 | 4,447 |
+| K4864→N7 raw64 | 303,866 | 61,830 | 270,231 | 16,647 |
+| K4864→N7 INT16 | 303,782 | 61,786 | 269,671 | 16,079 |
+
+The 256-bit 4864→N7 INT16 fixture reduced GEMM cycles from 261,632
+to 8,056 (96.9%). The total cycle reduction is 94.0%; this is not a
+routed timing or measured chip throughput result. DDR bytes are unchanged
+and the remaining DMA dominates this fixture. The register bank does not
+grow with K. This milestone adds only a registered row and four-byte
+write state to the bounded chunked storage.
+
+Independent raw INT32 regressions passed at 64- and 256-bit widths,
+covering 896/4864, a short 904 K tail, output tile tails, signed
+positive/negative/zero dots, K897 and N33 tiled fallbacks, physical word
+alias fallback, and deliberate four-byte output-span overlap with the
+first activation bytes in a single tiled output tile. The latter two
+fixtures verify the new eligibility guards, not a general promise of
+overlapping GEMM semantics. Profiling checks exact raw row captures and
+four write cycles per row.
+
+```sh
+ctest --test-dir sim/verilator/build -R NPU_Raw_GEMV --output-on-failure
+```

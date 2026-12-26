@@ -433,6 +433,10 @@ add_test(NAME NPU_Precision_Vector COMMAND ${Python3_EXECUTABLE} -m python.tests
 set_tests_properties(NPU_Precision_Vector PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 add_test(NAME NPU_Precision_Vector_Wide COMMAND ${Python3_EXECUTABLE} -m python.tests.test_precision_vector_rtl $<TARGET_FILE:test_npu_packed_wide> --memory-word-bytes ${NPU_WIDE_BYTES})
 set_tests_properties(NPU_Precision_Vector_Wide PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. RUN_SERIAL TRUE)
+add_test(NAME NPU_Raw_GEMV COMMAND ${Python3_EXECUTABLE} -m python.tests.test_raw_gemv_rtl $<TARGET_FILE:test_npu_packed> --memory-word-bytes 8)
+set_tests_properties(NPU_Raw_GEMV PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+add_test(NAME NPU_Raw_GEMV_Wide COMMAND ${Python3_EXECUTABLE} -m python.tests.test_raw_gemv_rtl $<TARGET_FILE:test_npu_packed_wide> --memory-word-bytes ${NPU_WIDE_BYTES})
+set_tests_properties(NPU_Raw_GEMV_Wide PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. RUN_SERIAL TRUE)
 
 add_test(NAME Host_Greedy COMMAND ${Python3_EXECUTABLE} -m unittest python.tests.test_rtl_greedy)
 set_tests_properties(Host_Greedy PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../..")

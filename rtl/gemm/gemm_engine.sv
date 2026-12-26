@@ -71,7 +71,7 @@ module gemm_engine #(
         A_REQ, A_CAPTURE, ARRAY_START, ARRAY_FEED, ARRAY_COLLECT,
         PREV_REQ, PREV_CAPTURE, STORE_RESULT, DONE_STATE, STORE_TOKEN,
         FAST_A_REQ, FAST_A_CAP, FAST_B_REQ, FAST_B_CAP, FAST_DRAIN, FAST_WRITE_DRAIN,
-        RESULT_ADDR, RESULT_CAPTURE, RESULT_SCALE, RESULT_FORMAT, STORE_SCORE
+        RESULT_ADDR, RESULT_CAPTURE, RESULT_SCALE, RESULT_FORMAT, STORE_SCORE, FAST_RAW_ROW, FAST_RAW_WRITE
     } state_t;
     state_t state;
 
@@ -115,7 +115,8 @@ module gemm_engine #(
     // can stream one SRAM word per cycle through a parameterized dot tree.
     // Also support non-accumulating requantized one-row projections with
     // physically transposed weights. Other commands retain the tiled
-    // path, including unaligned rows, arbitrary K and full raw-logit stores.
+    // path, including unaligned rows and arbitrary K. Wide raw INT32 uses
+    // the same bounded bank and a serial post-reduction drain.
     logic [WORD_BYTES*8-1:0] fast_activation [0:7];
     logic [2:0] fast_word_idx;
     logic [3:0] fast_words;
@@ -123,7 +124,10 @@ module gemm_engine #(
     // an output tile of up to 32 rows. Keep only per-row 32-bit partial
     // accumulators across K chunks; no K-sized register array or read mux.
     localparam int CHUNK_ROWS=32;
-    logic fast_chunked;
+    logic fast_chunked,fast_raw;
+    logic signed [ACC_WIDTH-1:0] fast_raw_result;
+    logic fast_raw_eligible;
+    logic [31:0] fast_output_bytes;
     logic [15:0] fast_k_base, fast_chunk_bytes, fast_launch_words;
     logic [16:0] fast_next_chunk, fast_remaining_words;
     logic fast_chunk_eligible, fast_last_chunk;
@@ -178,22 +182,24 @@ module gemm_engine #(
     // collide in the same SRAM macro word. Retain the serial tiled path
     // for such commands. Raw token selection writes only after drain.
     logic fast_output_disjoint;
+    assign fast_output_bytes=requant_en ? 32'(dim_n) : (32'(dim_n)<<2);
     assign fast_output_disjoint = WORD_BYTES==8 || select_token ||
-        ((32'(dst_addr)+32'(dim_n)+32'(WORD_BYTES-1))>>LANE_BITS) <= (32'(src_b_addr)>>LANE_BITS) ||
+        ((32'(dst_addr)+fast_output_bytes+32'(WORD_BYTES-1))>>LANE_BITS) <= (32'(src_b_addr)>>LANE_BITS) ||
         ((32'(src_b_addr)+32'(dim_n)*32'(dim_k)+32'(WORD_BYTES-1))>>LANE_BITS) <= (32'(dst_addr)>>LANE_BITS);
     logic chunk_dst_disjoint, chunk_ranges_valid;
     // The activation must survive until the last K chunk. For quantized
     // output require word-disjoint A/C and B/C, even on the 64-bit path.
     assign chunk_dst_disjoint = select_token ||
-        ((((32'(dst_addr)+32'(dim_n)+32'(WORD_BYTES-1))>>LANE_BITS) <= (32'(src_a_addr)>>LANE_BITS) ||
+        ((((32'(dst_addr)+fast_output_bytes+32'(WORD_BYTES-1))>>LANE_BITS) <= (32'(src_a_addr)>>LANE_BITS) ||
           ((32'(src_a_addr)+32'(dim_k)+32'(WORD_BYTES-1))>>LANE_BITS) <= (32'(dst_addr)>>LANE_BITS)) &&
-         (((32'(dst_addr)+32'(dim_n)+32'(WORD_BYTES-1))>>LANE_BITS) <= (32'(src_b_addr)>>LANE_BITS) ||
+         (((32'(dst_addr)+fast_output_bytes+32'(WORD_BYTES-1))>>LANE_BITS) <= (32'(src_b_addr)>>LANE_BITS) ||
           ((32'(src_b_addr)+32'(dim_n)*32'(dim_k)+32'(WORD_BYTES-1))>>LANE_BITS) <= (32'(dst_addr)>>LANE_BITS)));
     assign chunk_ranges_valid = 32'(src_a_addr)+32'(dim_k)<=32'd65536 &&
         32'(src_b_addr)+32'(dim_n)*32'(dim_k)<=32'd65536 &&
-        32'(dst_addr)+(select_token ? (select_score ? 32'd8 : 32'd4) : 32'(dim_n))<=32'd65536;
+        32'(dst_addr)+(select_token ? (select_score ? 32'd8 : 32'd4) : fast_output_bytes)<=32'd65536;
     assign fast_chunk_eligible = dim_k>64 && int'(dim_k)<=CHUNKED_GEMV_MAX_K &&
         dim_n<=16'(CHUNK_ROWS) && chunk_dst_disjoint && chunk_ranges_valid;
+    assign fast_raw_eligible=!requant_en && !select_token && fast_chunk_eligible;
     assign fast_launch_words=fast_wide_eligible ? (dim_k>>LANE_BITS) : (dim_k>>3);
     assign fast_chunk_bytes=fast_wide ? (16'(fast_words)<<LANE_BITS) : (16'(fast_words)<<3);
     assign fast_next_chunk={1'b0,fast_k_base}+{1'b0,fast_chunk_bytes};
@@ -211,7 +217,7 @@ module gemm_engine #(
     assign fast_final_token=fast_chunked ? fast_full_token : fast_result_token;
     assign fast_eligible = DATA_WIDTH==8 && ACC_WIDTH==32 && fast_output_disjoint &&
         dim_m==1 && transpose_b && !accumulate &&
-        ((select_token && !requant_en) || (!select_token && requant_en)) &&
+        ((select_token && !requant_en) || (!select_token && (requant_en || fast_raw_eligible))) &&
         dim_n!=0 && dim_k>=8 && (dim_k<=64 || fast_chunk_eligible) && dim_k[2:0]==0 &&
         src_a_addr[2:0]==0 && src_b_addr[2:0]==0;
     assign fast_last_word = {1'b0,fast_word_idx}+4'd1==fast_words;
@@ -364,11 +370,11 @@ module gemm_engine #(
             default: begin end
         endcase
     end
-    assign sram_wr_en = fast_store_valid || (state == STORE_RESULT && !selecting) || state == STORE_TOKEN || state == STORE_SCORE;
+    assign sram_wr_en = fast_store_valid || (state == STORE_RESULT && !selecting) || state == STORE_TOKEN || state == STORE_SCORE || state == FAST_RAW_WRITE;
     assign sram_wr_addr = fast_store_valid ? fast_store_addr :
-        (state == STORE_SCORE ? c_base+SRAM_ADDR_WIDTH'(4) : state == STORE_TOKEN ? c_base : result_addr) + SRAM_ADDR_WIDTH'(byte_idx);
+        (state == FAST_RAW_WRITE ? c_base+(SRAM_ADDR_WIDTH'(fast_n)<<2) : state == STORE_SCORE ? c_base+SRAM_ADDR_WIDTH'(4) : state == STORE_TOKEN ? c_base : result_addr) + SRAM_ADDR_WIDTH'(byte_idx);
     assign sram_wr_data = fast_store_valid ? fast_store_data :
-        DATA_WIDTH'(state == STORE_SCORE ? best_score[8*byte_idx +: 8] : state == STORE_TOKEN ? best_token[8*byte_idx +: 8] : store_bits[8*byte_idx +: 8]);
+        DATA_WIDTH'(state == FAST_RAW_WRITE ? fast_raw_result[8*byte_idx +: 8] : state == STORE_SCORE ? best_score[8*byte_idx +: 8] : state == STORE_TOKEN ? best_token[8*byte_idx +: 8] : store_bits[8*byte_idx +: 8]);
     assign busy = (state != IDLE);
     assign done = (state == DONE_STATE);
 
@@ -459,7 +465,7 @@ module gemm_engine #(
             result_addr <= '0; result_sum <= '0; result_bits <= '0; result_scaled <= '0;
             fast_word_idx <= '0; fast_words <= '0; fast_n <= '0; fast_wide <= 1'b0;
             fast_ptr <= '0; fast_partial <= '0;
-            fast_chunked<=1'b0; fast_k_base<='0; fast_full_valid<=1'b0; fast_full_result<='0; fast_full_token<='0;
+            fast_chunked<=1'b0; fast_raw<=1'b0; fast_raw_result<='0; fast_k_base<='0; fast_full_valid<=1'b0; fast_full_result<='0; fast_full_token<='0;
             fast_weight_cap <= '0; fast_act_cap <= '0;
             fast_cap_valid <= 1'b0; fast_cap_end <= 1'b0; fast_cap_token <= '0;
             fast_product_valid <= 1'b0; fast_product_end <= 1'b0; fast_product_token <= '0;
@@ -510,7 +516,9 @@ module gemm_engine #(
             // and comparison. Legacy K<=64 still uses its old stage.
             fast_full_valid<=1'b0;
             if(fast_chunked && fast_result_valid) begin
-                if(fast_last_chunk) begin
+                if(fast_raw) begin
+                    chunk_partial[chunk_result_row]<=chunk_combined;
+                end else if(fast_last_chunk) begin
                     fast_full_result<=chunk_combined;
                     fast_full_token<=fast_result_token;
                     fast_full_valid<=1'b1;
@@ -546,7 +554,7 @@ module gemm_engine #(
                     if (fast_eligible) begin
                         fast_word_idx <= '0;
                         fast_wide <= fast_wide_eligible;
-                        fast_chunked<=fast_chunk_eligible; fast_k_base<='0;
+                        fast_chunked<=fast_chunk_eligible; fast_raw<=fast_raw_eligible; fast_k_base<='0;
                         fast_words <= fast_chunk_eligible && fast_launch_words>8 ? 4'd8 : 4'(fast_launch_words);
                         fast_n <= '0;
                         fast_ptr <= src_b_addr;
@@ -596,11 +604,26 @@ module gemm_engine #(
                             fast_word_idx<='0; fast_n<='0;
                             fast_ptr<=b_base+SRAM_ADDR_WIDTH'(fast_next_chunk);
                             state<=FAST_A_REQ;
+                        end else if(fast_raw) begin
+                            fast_n<='0;state<=FAST_RAW_ROW;
                         end else state <= !selecting ? FAST_WRITE_DRAIN : (last_selection ? STORE_TOKEN : DONE_STATE);
                     end
                 end
                 // Keep the original explicit completion fence for writes.
                 FAST_WRITE_DRAIN: state <= DONE_STATE;
+                // The final chunk overwrites every bank entry with its
+                // complete signed INT32 dot. Read one row into a register,
+                // then write all four little-endian bytes after all reads.
+                FAST_RAW_ROW: begin
+                    fast_raw_result<=chunk_partial[fast_n[4:0]];
+                    byte_idx<='0;state<=FAST_RAW_WRITE;
+                end
+                FAST_RAW_WRITE: begin
+                    if(byte_idx==2'd3) begin
+                        if(fast_last_row) state<=DONE_STATE;
+                        else begin fast_n<=fast_n+1'b1;state<=FAST_RAW_ROW;end
+                    end else byte_idx<=byte_idx+1'b1;
+                end
                 TILE_INIT: begin
                     row_idx <= '0; col_idx <= '0; byte_idx <= '0;
                     previous <= '0; k_base <= '0;

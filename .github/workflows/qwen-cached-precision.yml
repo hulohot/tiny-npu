@@ -1,0 +1,128 @@
+name: Qwen2 signed-16 cached two-position verification
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen-cached-precision.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qwen-cached-precision-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  actual-cached-checkpoint:
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'qwen-cached-runtime-validation' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install numerical RTL tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake verilator python3-pip
+          pip3 install numpy tokenizers==0.21.4
+      - name: Build wide simulator
+        run: |
+          cmake -S sim/verilator -B sim/verilator/build
+          cmake --build sim/verilator/build -j4 --target test_npu_packed_wide
+          git rev-parse HEAD HEAD^{tree} > actual-source.txt
+          sha256sum sim/verilator/build/test_npu_packed_wide >> actual-source.txt
+      - name: Fetch and verify pinned public model
+        run: |
+          set -euo pipefail
+          mkdir qwen2-local
+          base=https://huggingface.co/Qwen/Qwen2-0.5B/resolve/91d2aff3f957f99e4c74c962f2f408dcc88a18d8
+          for file in config.json tokenizer.json model.safetensors; do
+            curl -fL --retry 3 "$base/$file" -o "qwen2-local/$file"
+          done
+          echo '9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad  qwen2-local/model.safetensors' | sha256sum -c -
+          echo 'b2388df676bbbe4f6aae6b617bdfa6e7c471c7a5b23862baae3dfbf85a5fe9ef  qwen2-local/config.json' | sha256sum -c -
+          echo 'f7c9b2dba4a296b1aa76c16a34b8225c0c118978400d4bb66bff0902d702f5b8  qwen2-local/tokenizer.json' | sha256sum -c -
+      - name: Restore real prior RTL outputs and actual selected token
+        uses: actions/download-artifact@v4
+        with:
+          name: qwen-precision-verified-outputs
+          run-id: 51990464503
+          github-token: ${{ github.token }}
+          path: prior-position-zero
+      - name: Verify actual two-position cached decoder
+        run: |
+          set -euo pipefail
+          python -m python.tools.rtl_qwen_precision_cached qwen2-local sim/verilator/build/test_npu_packed_wide qwen-cached --layers 24 --reuse-position-zero prior-position-zero 2>&1 | tee qwen-cached.log
+      - name: Check residuals and actual cache bytes against integer contract
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          a=json.loads(Path("qwen-cached/report.json").read_text())
+          b=json.loads(Path("benchmarks/results/qwen_cached_precision_contract.json").read_text())
+          assert a["model_sha256"] == b["model_sha256"]
+          assert len(a["completed_layers"]) == len(b["completed_layers"]) == 48
+          for x,y in zip(a["completed_layers"],b["completed_layers"]):
+              assert (x["position"],x["layer"]) == (y["position"],y["layer"])
+              assert x["exact_integer"] and x["output_sha256"] == y["output_sha256"], (x["position"],x["layer"])
+              for k in ("key_sha256","value_sha256","key_frac","value_frac","visible_keys"):
+                  assert x["cache"][k]==y["cache"][k], (x["position"],x["layer"],k)
+          print("Both positions: every actual residual and cache hash matches the independent integer contract.")
+          PY
+      - name: Preserve decoder and cache outputs before vocabulary
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen-cached-decoder-verified
+          path: |
+            actual-source.txt
+            qwen-cached.log
+            qwen-cached/report.json
+            qwen-cached/progress.json
+            qwen-cached/pos*/K.bin
+            qwen-cached/pos*/V.bin
+            qwen-cached/pos*/actual_output.bin
+            qwen-cached/pos*/cache.json
+            qwen-cached/pos*/rtl.log
+          retention-days: 14
+      - name: Actual full vocabulary on position one
+        run: |
+          set -euo pipefail
+          python -m python.tools.verify_qwen_precision_vocabulary qwen2-local sim/verilator/build/test_npu_packed_wide qwen-cached qwen-cached-vocab --position 1 2>&1 | tee qwen-cached-vocab.log
+      - name: Check actual selected token against independent contract
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          a=json.loads(Path("qwen-cached-vocab/report.json").read_text())
+          b=json.loads(Path("benchmarks/results/qwen_cached_precision_contract.json").read_text())["vocabulary"][1]
+          assert a["position"]==1 and a["layers"]==24 and a["count"]==151936 and a["start"]==0
+          assert a["actual_token"]==b["int_argmax"] and a["fp64_token"]==b["fp_argmax"]
+          print("Verified actual second-position full-vocabulary greedy token.")
+          PY
+      - name: Preserve only actual outputs and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen-cached-verified-outputs
+          path: |
+            actual-source.txt
+            qwen-cached.log
+            qwen-cached/report.json
+            qwen-cached/progress.json
+            qwen-cached/pos*/K.bin
+            qwen-cached/pos*/V.bin
+            qwen-cached/pos*/cache.json
+            qwen-cached/pos*/actual_output.bin
+            qwen-cached/pos*/rtl.log
+            qwen-cached-vocab.log
+            qwen-cached-vocab/report.json
+            qwen-cached-vocab/progress.json
+            qwen-cached-vocab/winner_progress.json
+            qwen-cached-vocab/*/actual_output.bin
+            qwen-cached-vocab/*/rtl.log
+          retention-days: 14
+          if-no-files-found: warn

@@ -22,27 +22,50 @@ from python.tools.verify_qwen_block import actual_layer,fp_reference
 from python.tools.verify_qwen_projection import Checkpoint,MODEL_ID,MODEL_SHA,REVISION,TOKEN,D,V,L
 
 
-def verify(directory,simulator,layerdir,outdir,start=0,count=V,partial=False,chunk_rows=1024):
+def verify(directory,simulator,layerdir,outdir,start=0,count=V,partial=False,chunk_rows=1024,position=None):
     from python.tools.compile_precision_vocabulary_chunk import compile_precision_vocabulary_chunk
     from python.tools.compile_block import GUARD
     layerdir=Path(layerdir)
     result=json.loads((layerdir/"report.json").read_text())
-    layers=result["completed_layers"]
-    if (result["model_sha256"]!=MODEL_SHA or result["token_id"]!=TOKEN or not layers or
-            not 0<=start<start+count<=V):
-        raise ValueError("Invalid checkpoint/layer/vocabulary evidence")
+    if result["model_sha256"]!=MODEL_SHA or not 0<=start<start+count<=V:
+        raise ValueError("Invalid checkpoint/vocabulary evidence")
+    if position is None:
+        if result.get("token_id")!=TOKEN:raise ValueError("Invalid position-zero input")
+        layers=result["completed_layers"];token_id=TOKEN;prefix=""
+    else:
+        tokens=result.get("tokens",[])
+        if not 0<=position<len(tokens) or tokens[0]!=TOKEN:
+            raise ValueError("Invalid cached fixture tokens")
+        layers=[r for r in result["completed_layers"] if r["position"]==position]
+        token_id=tokens[position];prefix=f"pos{position:02d}_"
+        if any(r["token_id"]!=token_id for r in layers):
+            raise ValueError("Invalid cached token evidence")
+        for i in range(position+1):
+            p=[r for r in result["completed_layers"] if r["position"]==i]
+            if len(p)!=len(layers) or any(r["layer"]!=j for j,r in enumerate(p)):
+                raise ValueError("Cached fixture must contain complete adjacent layer sequences")
+    if not layers or any(r["layer"]!=i for i,r in enumerate(layers)):
+        raise ValueError("Invalid layer evidence")
     if not partial and (len(layers)!=L or start!=0 or count!=V):
         raise ValueError("Full model needs all layers and all vocabulary entries")
     last=layers[-1]
-    final=(layerdir/f"layer{last['layer']:02d}_residual2"/"actual_output.bin").read_bytes()
+    final=(layerdir/f"{prefix}layer{last['layer']:02d}_residual2"/"actual_output.bin").read_bytes()
     if len(final)!=2*D or digest(final)!=last["output_sha256"]:
         raise ValueError("Final actual residual mismatch")
     x=np.frombuffer(final,dtype="<i2").astype(np.int64)
     ckpt=Checkpoint(directory);run=Execution(simulator,outdir)
     try:
-        fp=ckpt.tensor("model.embed_tokens.weight",(V,D),row=TOKEN)
-        for i in range(len(layers)):
-            fp=fp_reference(fp,actual_layer(ckpt,i))["output"]
+        if position is None:
+            fp=ckpt.tensor("model.embed_tokens.weight",(V,D),row=TOKEN)
+            for i in range(len(layers)):
+                fp=fp_reference(fp,actual_layer(ckpt,i))["output"]
+        else:
+            from python.tools.rtl_qwen_precision_cached import fp_block
+            fpc=[[] for _ in layers]
+            for pos in range(position+1):
+                fp=ckpt.tensor("model.embed_tokens.weight",(V,D),row=tokens[pos])
+                for i in range(len(layers)):
+                    fp=fp_block(fp,actual_layer(ckpt,i),pos,fpc[i])["output"]
         gamma=ckpt.tensor("model.norm.weight",(D,))
         fp_norm=fp/np.sqrt(np.mean(fp*fp)+1e-6)*gamma
         frac=frac_for(fp_norm)
@@ -83,8 +106,9 @@ def verify(directory,simulator,layerdir,outdir,start=0,count=V,partial=False,chu
         best=max(ch,key=lambda r:(r["score"],-r["token"]))
         p=np.concatenate(fp_chunks);q=np.concatenate(int_chunks)
         selected=best["token"];ref=int(np.argmax(p))+start
-        report=dict(model=MODEL_ID,revision=REVISION,model_sha256=MODEL_SHA,token_id=TOKEN,
-                    scope="Full position-zero high-precision token" if not partial else "Partial isolated vocabulary diagnostic",
+        report=dict(model=MODEL_ID,revision=REVISION,model_sha256=MODEL_SHA,token_id=token_id,
+                    scope=("Full position-zero high-precision token" if position is None else "Full cached fixture token") if not partial else "Partial isolated vocabulary diagnostic",
+                    position=0 if position is None else position,
                     layers=len(layers),weight_scale=[mult,shift],residual_sha256=digest(final),
                     final_norm_sha256=run.records[0]["output_sha256"],activation_frac=frac,
                     start=start,count=count,actual_token=selected,actual_score=best["score"],fp64_token=ref,
@@ -102,5 +126,6 @@ if __name__=="__main__":
     for key in ("checkpoint_dir","simulator","layerdir","outdir"):ap.add_argument(key,type=Path)
     ap.add_argument("--start",type=int,default=0);ap.add_argument("--count",type=int,default=V)
     ap.add_argument("--partial",action="store_true");ap.add_argument("--chunk-rows",type=int,default=1024)
+    ap.add_argument("--position",type=int,default=None,help="Use cached-fixture report at this position")
     a=ap.parse_args()
-    verify(a.checkpoint_dir,a.simulator,a.layerdir,a.outdir,a.start,a.count,a.partial,a.chunk_rows)
+    verify(a.checkpoint_dir,a.simulator,a.layerdir,a.outdir,a.start,a.count,a.partial,a.chunk_rows,a.position)

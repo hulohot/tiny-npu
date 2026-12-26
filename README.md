@@ -37,7 +37,7 @@ AXI4 ── DMA ── 64 KiB SRAM ── 16 × 16 INT8 MAC array / GEMV
 - 256 MACs; up to 32 signed GEMV lanes. 32 physical SRAM macros in the SKY130 implementation.
 - Fixed-point causal attention, quantized projections, residual updates and on-chip greedy selection.
 - Host-managed incremental K/V cache; prefill up to 8 tokens, total context up to 16.
-- 42 regression tests cover numerical arithmetic, packed programs, DMA, cache and wide-memory behavior.
+- 44 regression tests cover numerical arithmetic, packed programs, DMA, cache and wide-memory behavior.
 
 The end-to-end GPT-2/Llama compiler supports hidden dimensions up to 64; tiled Qwen2 primitives support hidden width 896 and FFN width 4864. The trained model uses external weights; the full parameter set does not fit in on-chip SRAM. See [architecture specification](docs/ARCHITECTURE.md).
 

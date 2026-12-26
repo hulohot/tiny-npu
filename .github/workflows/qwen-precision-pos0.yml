@@ -1,0 +1,162 @@
+name: Qwen2 signed-16 full position-zero verification
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen-precision-pos0.yml'
+permissions:
+  contents: read
+concurrency:
+  group: qwen-precision-pos0-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  actual-checkpoint:
+    # The expensive pinned checkpoint replay is opt-in, never routine CI.
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'qwen-precision-runtime-validation' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install numerical RTL tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake verilator python3-pip
+          pip3 install numpy tokenizers==0.21.4
+      - name: Build wide numerical RTL simulator
+        run: |
+          cmake -S sim/verilator -B sim/verilator/build
+          cmake --build sim/verilator/build -j4 --target test_npu_packed_wide
+          git rev-parse HEAD HEAD^{tree} > actual-source.txt
+          sha256sum sim/verilator/build/test_npu_packed_wide >> actual-source.txt
+      - name: Fetch and verify pinned public model
+        run: |
+          set -euo pipefail
+          mkdir qwen2-local
+          base=https://huggingface.co/Qwen/Qwen2-0.5B/resolve/91d2aff3f957f99e4c74c962f2f408dcc88a18d8
+          for file in config.json tokenizer.json model.safetensors; do
+            curl -fL --retry 3 "$base/$file" -o "qwen2-local/$file"
+          done
+          echo '9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad  qwen2-local/model.safetensors' | sha256sum -c -
+          echo 'b2388df676bbbe4f6aae6b617bdfa6e7c471c7a5b23862baae3dfbf85a5fe9ef  qwen2-local/config.json' | sha256sum -c -
+          echo 'f7c9b2dba4a296b1aa76c16a34b8225c0c118978400d4bb66bff0902d702f5b8  qwen2-local/tokenizer.json' | sha256sum -c -
+      - name: Replay layers 0-5
+        run: |
+          set -euo pipefail
+          python -m python.tools.rtl_qwen_precision_pos0 qwen2-local sim/verilator/build/test_npu_packed_wide qwen-precision --layers 6 2>&1 | tee qwen-precision.log
+      - name: Preserve first six verified layers
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen-precision-layers-06
+          path: |
+            actual-source.txt
+            qwen-precision.log
+            qwen-precision/report.json
+            qwen-precision/progress.json
+            qwen-precision/layer*/actual_output.bin
+            qwen-precision/layer*/rtl.log
+          retention-days: 14
+      - name: Replay layers 6-11 from actual preceding residual
+        run: |
+          set -euo pipefail
+          python -m python.tools.rtl_qwen_precision_pos0 qwen2-local sim/verilator/build/test_npu_packed_wide qwen-precision --layers 12 --resume 2>&1 | tee -a qwen-precision.log
+      - name: Preserve first twelve verified layers
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen-precision-layers-12
+          path: |
+            actual-source.txt
+            qwen-precision.log
+            qwen-precision/report.json
+            qwen-precision/progress.json
+            qwen-precision/layer*/actual_output.bin
+            qwen-precision/layer*/rtl.log
+          retention-days: 14
+      - name: Replay layers 12-17 from actual preceding residual
+        run: |
+          set -euo pipefail
+          python -m python.tools.rtl_qwen_precision_pos0 qwen2-local sim/verilator/build/test_npu_packed_wide qwen-precision --layers 18 --resume 2>&1 | tee -a qwen-precision.log
+      - name: Preserve first eighteen verified layers
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen-precision-layers-18
+          path: |
+            actual-source.txt
+            qwen-precision.log
+            qwen-precision/report.json
+            qwen-precision/progress.json
+            qwen-precision/layer*/actual_output.bin
+            qwen-precision/layer*/rtl.log
+          retention-days: 14
+      - name: Replay layers 18-23 from actual preceding residual
+        run: |
+          set -euo pipefail
+          python -m python.tools.rtl_qwen_precision_pos0 qwen2-local sim/verilator/build/test_npu_packed_wide qwen-precision --layers 24 --resume 2>&1 | tee -a qwen-precision.log
+      - name: Check every actual layer against independent integer contract
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          actual = json.loads(Path("qwen-precision/report.json").read_text())
+          oracle = json.loads(Path("benchmarks/results/qwen_precision_contract.json").read_text())
+          assert actual["model_sha256"] == oracle["model_sha256"]
+          assert len(actual["completed_layers"]) == len(oracle["layers"]) == 24
+          for i, (a, b) in enumerate(zip(actual["completed_layers"], oracle["layers"])):
+              assert a["layer"] == i
+              assert a["exact_integer"] and a["output_sha256"] == b["output_sha256"], i
+          print("All 24 actual residual SHA256 values match the independent contract.")
+          PY
+      - name: Preserve complete verified decoder before vocabulary run
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen-precision-layers-24
+          path: |
+            actual-source.txt
+            qwen-precision.log
+            qwen-precision/report.json
+            qwen-precision/progress.json
+            qwen-precision/layer*/actual_output.bin
+            qwen-precision/layer*/rtl.log
+          retention-days: 14
+      - name: Actual full 151936-entry vocabulary from verified final residual
+        run: |
+          set -euo pipefail
+          python -m python.tools.verify_qwen_precision_vocabulary qwen2-local sim/verilator/build/test_npu_packed_wide qwen-precision qwen-vocabulary 2>&1 | tee qwen-vocabulary.log
+      - name: Check complete vocabulary result
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          result = json.loads(Path("qwen-vocabulary/report.json").read_text())
+          oracle = json.loads(Path("benchmarks/results/qwen_precision_contract.json").read_text())
+          assert result["layers"] == 24 and result["start"] == 0 and result["count"] == 151936
+          assert result["actual_token"] == oracle["vocabulary"]["int_argmax"]
+          assert result["fp64_token"] == oracle["vocabulary"]["fp_argmax"]
+          print("Verified actual on-chip greedy next-token selection across full vocabulary.")
+          PY
+      - name: Preserve actual results and logs (no weights or packed images)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen-precision-verified-outputs
+          path: |
+            actual-source.txt
+            qwen-precision.log
+            qwen-precision/report.json
+            qwen-precision/progress.json
+            qwen-precision/layer*/actual_output.bin
+            qwen-precision/layer*/rtl.log
+            qwen-vocabulary.log
+            qwen-vocabulary/report.json
+            qwen-vocabulary/progress.json
+            qwen-vocabulary/winner_progress.json
+            qwen-vocabulary/*/actual_output.bin
+            qwen-vocabulary/*/rtl.log
+          retention-days: 14
+          if-no-files-found: warn

@@ -1,0 +1,115 @@
+{
+  "model": "Qwen/Qwen2-0.5B",
+  "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "config_sha256": "b2388df676bbbe4f6aae6b617bdfa6e7c471c7a5b23862baae3dfbf85a5fe9ef",
+  "input_token": 151643,
+  "layer": 0,
+  "memory_word_bytes": 32,
+  "scope": "Isolated first-layer RMS + full Q/K/V projections; not a full block or Qwen2 generation.",
+  "notes": "Output scales -1 Q/K and +8 V avoid Q4 bias clipping. These are explicit comparison scales, not a complete mixed-precision model policy. Fixed-point independent golden is exact; FP64 error is separate.",
+  "projections": {
+    "q": {
+      "input_width": 896,
+      "outputs": 896,
+      "input_power_of_two_scale": 64,
+      "output_frac": -1,
+      "weight_scale": [
+        31,
+        12
+      ],
+      "requant": [
+        31,
+        17
+      ],
+      "input_nonzero": 874,
+      "input_clipped": 0,
+      "gamma_clipped": 0,
+      "bias_clipped": 0,
+      "prebias_saturated": 0,
+      "output_saturated": 0,
+      "output_nonzero": 522,
+      "fp64_mae": 0.5541127300979821,
+      "fp64_max_error": 1.928155099829987,
+      "fp64_cosine": 0.9960474814515254,
+      "fp64_min": -67.75391760229509,
+      "fp64_max": 131.29313028791896,
+      "fixed_output_sha256": "c29dfc605a9a2a9f14a769cfa9688c57a764078590973b7703bd8e583987fe38",
+      "workspace_peak_end": 32704,
+      "instruction_count": 65,
+      "cycles": 418951,
+      "read_bytes": 805504,
+      "write_bytes": 896,
+      "rtl_log_sha256": "e0f3c4ae78a35930cb8170d33498008541e168397f394ecc28abe0cd24b193f2",
+      "verified": true
+    },
+    "k": {
+      "input_width": 896,
+      "outputs": 128,
+      "input_power_of_two_scale": 64,
+      "output_frac": -1,
+      "weight_scale": [
+        25,
+        12
+      ],
+      "requant": [
+        25,
+        17
+      ],
+      "input_nonzero": 874,
+      "input_clipped": 0,
+      "gamma_clipped": 0,
+      "bias_clipped": 0,
+      "prebias_saturated": 0,
+      "output_saturated": 0,
+      "output_nonzero": 94,
+      "fp64_mae": 0.592932276312962,
+      "fp64_max_error": 1.9181482572312278,
+      "fp64_cosine": 0.999635035929018,
+      "fp64_min": -150.2761762241824,
+      "fp64_max": 99.5126677607849,
+      "fixed_output_sha256": "12bb8ec4e40a687fe7a1a9313bb91e6811d2d07a02b0e860dd473af4be2ec347",
+      "workspace_peak_end": 31168,
+      "instruction_count": 17,
+      "cycles": 76947,
+      "read_bytes": 116608,
+      "write_bytes": 128,
+      "rtl_log_sha256": "51fbd8344a10852c9d3355127a707fa9b1ac9608adf14ab950a8cd6e162622aa",
+      "verified": true
+    },
+    "v": {
+      "input_width": 896,
+      "outputs": 128,
+      "input_power_of_two_scale": 64,
+      "output_frac": 8,
+      "weight_scale": [
+        143,
+        18
+      ],
+      "requant": [
+        143,
+        14
+      ],
+      "input_nonzero": 874,
+      "input_clipped": 0,
+      "gamma_clipped": 0,
+      "bias_clipped": 0,
+      "prebias_saturated": 0,
+      "output_saturated": 0,
+      "output_nonzero": 121,
+      "fp64_mae": 0.0052796179656013405,
+      "fp64_max_error": 0.02338055497312201,
+      "fp64_cosine": 0.9734547940827556,
+      "fp64_min": -0.0838245592940543,
+      "fp64_max": 0.12450581385688128,
+      "fixed_output_sha256": "9357e087644dc7b3149f79b364cd40bfac27bdafe8439ca2f995191e4d5a131b",
+      "workspace_peak_end": 31168,
+      "instruction_count": 17,
+      "cycles": 76947,
+      "read_bytes": 116608,
+      "write_bytes": 128,
+      "rtl_log_sha256": "7d27f2698719d8766da707ab41052261073bdbfa116a947b2717fba3575fca3d",
+      "verified": true
+    }
+  }
+}

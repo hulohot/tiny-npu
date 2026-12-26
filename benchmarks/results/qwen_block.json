@@ -1,0 +1,187 @@
+{
+  "model": "Qwen/Qwen2-0.5B",
+  "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "config_sha256": "b2388df676bbbe4f6aae6b617bdfa6e7c471c7a5b23862baae3dfbf85a5fe9ef",
+  "token_id": 151643,
+  "layer": 0,
+  "position": 0,
+  "memory_word_bytes": 32,
+  "scope": "Single full decoder block at position zero; no Qwen2 generation.",
+  "residual_frac": 7,
+  "parameter_clipped_codes": {
+    "input": 0,
+    "g1": 0,
+    "g2": 0,
+    "bq": 0,
+    "bk": 0,
+    "bv": 0
+  },
+  "weight_edge_fracs": {
+    "wq": [
+      4,
+      -1
+    ],
+    "wk": [
+      4,
+      -1
+    ],
+    "wv": [
+      4,
+      8
+    ],
+    "wo": [
+      8,
+      7
+    ],
+    "w1": [
+      4,
+      4
+    ],
+    "w_up": [
+      4,
+      4
+    ],
+    "w2": [
+      4,
+      7
+    ]
+  },
+  "stage_metrics": {
+    "rms1": {
+      "frac": 4,
+      "mae": 0.02249591588879683,
+      "max_error": 0.14245572212673874,
+      "cosine": 0.9846043989031936,
+      "saturated_codes": 0,
+      "nonzero_codes": 560,
+      "count": 896
+    },
+    "Q": {
+      "frac": -1,
+      "mae": 0.5508377685605271,
+      "max_error": 1.928155099829987,
+      "cosine": 0.9960941074487732,
+      "saturated_codes": 0,
+      "nonzero_codes": 519,
+      "count": 896
+    },
+    "K": {
+      "frac": -1,
+      "mae": 0.578586209793724,
+      "max_error": 1.86497468764723,
+      "cosine": 0.9996538882613484,
+      "saturated_codes": 0,
+      "nonzero_codes": 94,
+      "count": 128
+    },
+    "V": {
+      "frac": 8,
+      "mae": 0.00612852631586058,
+      "max_error": 0.021506421764425653,
+      "cosine": 0.9649871581642655,
+      "saturated_codes": 0,
+      "nonzero_codes": 119,
+      "count": 128
+    },
+    "context": {
+      "frac": 8,
+      "mae": 0.006128526315860581,
+      "max_error": 0.021506421764425653,
+      "cosine": 0.9649871581642656,
+      "saturated_codes": 0,
+      "nonzero_codes": 833,
+      "count": 896
+    },
+    "attention_output": {
+      "frac": 7,
+      "mae": 0.002538256351886602,
+      "max_error": 0.022787043687304963,
+      "cosine": 0.9656479527807776,
+      "saturated_codes": 0,
+      "nonzero_codes": 577,
+      "count": 896
+    },
+    "residual1": {
+      "frac": 7,
+      "mae": 0.003074818537488495,
+      "max_error": 0.026693293687304963,
+      "cosine": 0.9830441816500248,
+      "saturated_codes": 0,
+      "nonzero_codes": 773,
+      "count": 896
+    },
+    "rms2": {
+      "frac": 4,
+      "mae": 0.10636663328210741,
+      "max_error": 0.7848522769808091,
+      "cosine": 0.9815938258082756,
+      "saturated_codes": 0,
+      "nonzero_codes": 773,
+      "count": 896
+    },
+    "gate": {
+      "frac": 4,
+      "mae": 0.08800634261222783,
+      "max_error": 0.5671828998297557,
+      "cosine": 0.971212926594375,
+      "saturated_codes": 0,
+      "nonzero_codes": 4585,
+      "count": 4864
+    },
+    "up": {
+      "frac": 4,
+      "mae": 0.05475636265133612,
+      "max_error": 0.28174280631217796,
+      "cosine": 0.9709840815252018,
+      "saturated_codes": 0,
+      "nonzero_codes": 4382,
+      "count": 4864
+    },
+    "silu": {
+      "frac": 4,
+      "mae": 0.03965804199303492,
+      "max_error": 0.33988576115739944,
+      "cosine": 0.9634430631927859,
+      "saturated_codes": 0,
+      "nonzero_codes": 4268,
+      "count": 4864
+    },
+    "gated": {
+      "frac": 4,
+      "mae": 0.018548706966489286,
+      "max_error": 0.35626462408882675,
+      "cosine": 0.9774215018482515,
+      "saturated_codes": 0,
+      "nonzero_codes": 1671,
+      "count": 4864
+    },
+    "down": {
+      "frac": 7,
+      "mae": 0.02607664869524135,
+      "max_error": 0.21252040134994665,
+      "cosine": 0.9800151586509428,
+      "saturated_codes": 2,
+      "nonzero_codes": 886,
+      "count": 896
+    },
+    "output": {
+      "frac": 7,
+      "mae": 0.02629965864427647,
+      "max_error": 0.21254180804325595,
+      "cosine": 0.9801413519437994,
+      "saturated_codes": 1,
+      "nonzero_codes": 875,
+      "count": 896
+    }
+  },
+  "cycles": 9268995,
+  "read_bytes": 14913280,
+  "write_bytes": 28060,
+  "instruction_count": 1113,
+  "workspace_peak_end": 44288,
+  "audits": 18,
+  "actual_output_sha256": "6b3d3b71eb24c589fab698b9a8cb8564b6c75d2c7793e8474de24194691fd405",
+  "rtl_log_sha256": "2612b7776cd0dbe5d58cc1bed4413c234198862278eaabba94bebec7a7e4d7bc",
+  "note": "Single-fixture calibration; FP64 error is distinct from exact fixed-point hardware golden. Q/K score magnitude not comparable because position0 softmax has one element; all 14 probabilities are verified independently."
+}

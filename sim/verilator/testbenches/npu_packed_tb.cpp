@@ -31,6 +31,15 @@ static Bytes unhex(const std::string&s){
 }
 struct Tensor{std::string name;unsigned addr;Bytes bytes;bool guarded=true;bool cache=false;};
 static int run(const fs::path&path){
+    // Clear a previous generic output before interpreting a new fixture.
+    // Failed runs must never leave a stale, apparently verified handoff.
+    const auto output_file=path/"actual_output.bin";
+    const auto temporary_output=path/"actual_output.tmp";
+    std::error_code output_error;
+    fs::remove(output_file,output_error);
+    if(output_error)return 1;
+    fs::remove(temporary_output,output_error);
+    if(output_error)return 1;
     auto raw=read_bytes(path/"program.bin"),sram=read_bytes(path/"sram.bin"),ddr=read_bytes(path/"ddr.bin");
     std::ifstream check(path/"checks.txt");
     std::string header;std::getline(check,header);std::istringstream fields(header);
@@ -154,6 +163,16 @@ static int run(const fs::path&path){
         dump.close();
         if(!dump)return 1;
         std::cout<<"PASS: "<<cache_count<<" independent DDR K/V cache tensors and guards\n";
+    }
+    // Export generic result only after numerical, audit, guard, DMA and
+    // profile checks have all passed. Atomic rename prevents partial handoff.
+    {
+        std::ofstream dump(temporary_output,std::ios::binary);
+        for(unsigned i=0;i<count;i++)dump.put(char(bus.mem.at(output+i)));
+        dump.close();
+        if(!dump){fs::remove(temporary_output,output_error);return 1;}
+        fs::rename(temporary_output,output_file,output_error);
+        if(output_error){fs::remove(temporary_output,output_error);return 1;}
     }
     return 0;
 }

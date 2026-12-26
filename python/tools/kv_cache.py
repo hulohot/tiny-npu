@@ -36,7 +36,8 @@ def prepare_cached_fixture(path, full_spec, cache, require_overlap=False):
     total,d = full_spec["tokens"],full_spec["hidden"]
     if len(cache) != len(full_spec["blocks"]):
         raise ValueError("Cache layer count disagrees with model")
-    past = len(cache[0]["K"]) // d
+    cache_width = (full_spec.get("kv_heads") or full_spec.get("heads",1))*(d//full_spec.get("heads",1))
+    past = len(cache[0]["K"]) // cache_width
     if past and past != total-1:
         raise ValueError("Cache length must match preceding prefix")
     spec = full_spec | {"kv_cache":cache,
@@ -49,6 +50,8 @@ def prepare_cached_fixture(path, full_spec, cache, require_overlap=False):
 
     def full_cache(name):
         key = name.replace("cache_", "")
+        if full_spec.get("architecture")=="llama" and key.endswith(".K"):
+            return golden[key.replace(".K",".rotated_K")]
         return golden.get(key+"_bias", golden[key])
 
     for name,t in layout["tensors"].items():
@@ -91,4 +94,4 @@ def prepare_cached_fixture(path, full_spec, cache, require_overlap=False):
 
 def read_verified_cache(path, layout):
     raw=(Path(path)/"actual_cache.bin").read_bytes()
-    return parse_cache(raw, layout["blocks"], layout["cache_tokens"], layout["hidden"])
+    return parse_cache(raw, layout["blocks"], layout["cache_tokens"], layout.get("cache_width",layout["hidden"]))

@@ -6,7 +6,7 @@ module layernorm_mem_engine #(
     parameter MAX_HIDDEN_DIM=64
 )(
     input logic clk, rst_n, start,
-    input logic [1:0] input_format,
+    input logic [2:0] input_format,
     output logic busy, done,
     input logic [15:0] rows, dim, src_addr, dst_addr, gamma_addr, beta_addr,
     output logic [15:0] rd_addr, rd_addr_b,
@@ -22,7 +22,7 @@ module layernorm_mem_engine #(
     logic [15:0] remaining, src_base, dst_base, g_base, b_base, idx, out_idx, width;
     logic [DATA_WIDTH-1:0] x_hold, gamma_hold;
     logic core_busy, core_done, core_valid;
-    logic [1:0] format_hold;
+    logic [2:0] format_hold;
     assign busy=state!=IDLE;
     assign done=state==COMPLETE;
     assign rd_addr=state==READ_BETA ? b_base+idx : src_base+idx;

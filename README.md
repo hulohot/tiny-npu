@@ -2,7 +2,7 @@
 
 SystemVerilog accelerator for quantized transformer inference, from numerical RTL simulation to physical implementation. The design uses a programmable microcode engine, a tiled MAC array, vector processing and off-chip weight streaming.
 
-**Current baseline:** trained GPT-2 inference with KV-cached decode. Llama and Qwen2 are development targets, not supported checkpoints yet.
+**Current baseline:** trained GPT-2 and a 4.62M Llama-style checkpoint with verified KV-cached RTL decode. Full Qwen2 checkpoint support remains a development target.
 
 ## Results
 
@@ -19,6 +19,8 @@ Benchmark: pinned TinyStories GPT-2 3M, 15-position cached decode, 256-bit memor
 
 [Benchmark methodology and history](docs/THROUGHPUT.md) · [Physical design and GDS artifacts](docs/ASIC.md)
 
+The trained [Llama-style experiment](docs/LLAMA.md) generated six verified tokens from "Once upon"; its cached context-8 replay used 304,039 continuous-read RTL cycles. No Llama physical clock or silicon rate is established.
+
 ## Architecture
 
 ```text
@@ -26,7 +28,7 @@ Host / microcode compiler
           │
 AXI4 ── DMA ── 64 KiB SRAM ── 16 × 16 INT8 MAC array / GEMV
                  │
-                 └─────────── Vector, LayerNorm, GELU, softmax
+                 └─────────── Vector, LN/RMSNorm, GELU/SiLU, softmax
                                      │
                               Greedy token selection
 ```
@@ -35,7 +37,7 @@ AXI4 ── DMA ── 64 KiB SRAM ── 16 × 16 INT8 MAC array / GEMV
 - 256 MACs; up to 32 signed GEMV lanes. 32 physical SRAM macros in the SKY130 implementation.
 - Fixed-point causal attention, quantized projections, residual updates and on-chip greedy selection.
 - Host-managed incremental K/V cache; prefill up to 8 tokens, total context up to 16.
-- 25 regression tests cover numerical arithmetic, packed programs, DMA, cache and wide-memory behavior.
+- 26 regression tests cover numerical arithmetic, packed programs, DMA, cache and wide-memory behavior.
 
 The compiler currently supports hidden dimensions up to 64. The trained model uses external weights; the full parameter set does not fit in on-chip SRAM. See [architecture specification](docs/ARCHITECTURE.md).
 
@@ -44,9 +46,9 @@ The compiler currently supports hidden dimensions up to 64. The trained model us
 | Milestone | Exit criteria | Status |
 |---|---|---|
 | GPT-2 baseline | Trained cached decode, bit-exact golden comparisons, routed physical baseline | Complete |
-| Llama-style datapath | RMSNorm, RoPE, SwiGLU and grouped-query attention; numerical RTL block regression | In progress |
-| Trained Llama-style model | End-to-end checkpoint packing, prefill and cached token generation; numerical fidelity reported | Planned |
-| Qwen2 support | Real checkpoint, dimension/weight tiling, cache scaling and verified generation | Planned |
+| Llama-style datapath | RMSNorm, RoPE, SwiGLU and grouped-query attention; numerical RTL block regression | Complete |
+| Trained Llama-style model | Pinned 4.62M checkpoint, prefill and six cached tokens; numerical fidelity reported | Complete |
+| Qwen2 support | Real checkpoint, dimension/weight tiling, cache scaling and verified generation | In progress |
 | Hardware signoff | Antenna/DRC/LVS, multicorner STA, power integrity and DDR integration | Planned |
 
 Each milestone requires reproducible tests and measured cycles before any performance claim. See the [engineering plan](docs/ROADMAP.md) for dependencies and acceptance gates.

@@ -8,7 +8,7 @@ module layernorm_engine #(
     parameter MAX_HIDDEN_DIM = 64
 )(
     input logic clk, rst_n, start,
-    input logic [1:0] input_format, // 0=Q4, 1=Q10, 2=Q11
+    input logic [2:0] input_format, // low bits: 0=Q4, 1=Q10, 2=Q11; bit 2 selects RMSNorm
     output logic busy, done,
     input logic [$clog2(MAX_HIDDEN_DIM+1)-1:0] hidden_dim,
     input logic [DATA_WIDTH-1:0] data_in,
@@ -24,6 +24,7 @@ module layernorm_engine #(
     state_t state;
     logic [CW-1:0] count, dim;
     logic [5:0] epsilon_shift;
+    logic rms_hold;
     // For N <= MAX_HIDDEN_DIM and signed DATA_WIDTH-bit raw codes,
     // the sum needs DATA_WIDTH+ceil(log2(N)) signed bits, and the
     // nonnegative square sum needs 2*DATA_WIDTH-1+ceil(log2(N)) bits.
@@ -59,7 +60,7 @@ module layernorm_engine #(
     assign dim_wide=64'($signed({1'b0,dim}));
     assign sum_wide=64'(sum);
     // D = N*sum(x^2) - sum(x)^2, exact in raw-code units.
-    assign variance_num=dim_wide*64'($signed({1'b0,sum_sq}))-sum_wide*sum_wide;
+    assign variance_num=dim_wide*64'($signed({1'b0,sum_sq}))-(rms_hold ? 64'sd0 : sum_wide*sum_wide);
     assign rem_next=(remainder<<2)|{62'd0,radicand[63:62]};
     assign trial=({32'd0,root}<<2)|64'd1;
     // The row statistics remain stable until its final tagged output retires.
@@ -76,10 +77,10 @@ module layernorm_engine #(
             if(state==OUTPUT_ROW) begin
                 dim_x<=CENTER_W'(dim_wide)*CENTER_W'(x_buf[count[IW-1:0]]);
                 gamma0<=gamma_buf[count[IW-1:0]];
-                beta0<=beta_buf[count[IW-1:0]];
+                beta0<=rms_hold ? '0 : beta_buf[count[IW-1:0]];
             end
             if(prep_valid[0]) begin
-                centered<=dim_x-CENTER_W'(sum);
+                centered<=dim_x-(rms_hold ? CENTER_W'(0) : CENTER_W'(sum));
                 gamma1<=gamma0; beta1<=beta0;
             end
             if(prep_valid[1]) begin
@@ -103,7 +104,7 @@ module layernorm_engine #(
 
     always_ff @(posedge clk or negedge rst_n) begin
         if(!rst_n) begin
-            state<=IDLE; count<='0; dim<='0; sum<='0; sum_sq<='0; epsilon_shift<=6'd24;
+            state<=IDLE; count<='0; dim<='0; sum<='0; sum_sq<='0; epsilon_shift<=6'd24; rms_hold<=1'b0;
             root<='0; radicand<='0; remainder<='0; sqrt_step<='0;
             done<=1'b0; out_valid<=1'b0; data_out<='0;
         end else begin
@@ -112,7 +113,8 @@ module layernorm_engine #(
             case(state)
                 IDLE: if(start) begin
                     count<='0; sum<='0; sum_sq<='0; dim<=hidden_dim;
-                    epsilon_shift<=input_format==2'd2 ? 6'd38 : input_format==2'd1 ? 6'd36 : 6'd24;
+                    rms_hold<=input_format[2];
+                    epsilon_shift<=input_format[1:0]==2'd2 ? 6'd38 : input_format[1:0]==2'd1 ? 6'd36 : 6'd24;
                     if(hidden_dim==0 || hidden_dim>CW'(MAX_HIDDEN_DIM)) done<=1'b1;
                     else state<=COLLECT;
                 end

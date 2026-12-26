@@ -11,6 +11,7 @@ module vec_mem_engine #(
     output logic busy,
     output logic done,
     input  logic [2:0] operation,
+    input logic mul_q4,
     input  logic [15:0] num_elements,
     input  logic [15:0] num_rows, src_stride, dst_stride,
     input  logic [DATA_WIDTH-1:0] immediate,
@@ -33,6 +34,7 @@ module vec_mem_engine #(
     state_t state;
     logic [15:0] a_base, b_base, dst_base, count, index;
     logic [2:0] op;
+    logic q4_hold;
     logic [15:0] rows_left, a_stride, d_stride;
     logic copy2d, copy_direct;
     assign copy2d = op == 3'b111;
@@ -57,7 +59,7 @@ module vec_mem_engine #(
     vec_engine #(.DATA_WIDTH(DATA_WIDTH), .MAX_ELEMENTS(65536)) alu (
         .clk(clk), .rst_n(rst_n),
         .start(state == START_ALU), .busy(alu_busy), .done(alu_done),
-        .operation(op), .num_elements(count), .immediate(imm),
+        .operation(op), .mul_q4(q4_hold), .num_elements(count), .immediate(imm),
         .data_a_in(operand_a), .data_a_valid(state == FEED_ALU),
         .data_b_in(operand_b), .data_b_valid(state == FEED_ALU && binary_op),
         .data_out(alu_out), .out_valid(alu_out_valid)
@@ -72,7 +74,7 @@ module vec_mem_engine #(
             count <= '0;
             rows_left <= '0; a_stride <= '0; d_stride <= '0;
             index <= '0;
-            op <= '0;
+            op <= '0; q4_hold <= 1'b0;
             imm <= '0;
             copy_byte <= '0;
             operand_a <= '0; operand_b <= '0;
@@ -83,7 +85,7 @@ module vec_mem_engine #(
                     b_base <= src_b_addr;
                     dst_base <= dst_addr;
                     count <= num_elements;
-                    op <= operation;
+                    op <= operation; q4_hold <= mul_q4;
                     imm <= immediate;
                     index <= '0;
                     rows_left <= num_rows;

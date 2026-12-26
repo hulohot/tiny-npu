@@ -13,3 +13,9 @@ inline uint8_t gelu_reference(uint8_t code, unsigned frac=4) {
                                (x + 0.044715 * x*x*x)));
     return uint8_t(std::clamp(std::nearbyint(y), -128.0, 127.0));
 }
+
+// Independent host SiLU calculation with the selected fixed-point format.
+inline uint8_t silu_reference(uint8_t code, unsigned frac=4) {
+    const double x=(code<128?int(code):int(code)-256)/std::ldexp(1.0,frac);
+    return uint8_t(std::clamp(std::nearbyint(std::ldexp(x/(1+std::exp(-x)),frac)),-128.0,127.0));
+}

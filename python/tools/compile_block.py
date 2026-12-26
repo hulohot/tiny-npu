@@ -14,7 +14,7 @@ import struct
 UCODE_BASE = 0xF600
 DDR_BASE = 0x12340003
 GUARD = 0xA5
-OP_LOAD, OP_STORE, OP_GEMM, OP_SOFTMAX, OP_LN, OP_GELU, OP_ADD, OP_COPY, OP_COPY2D, OP_END = 1, 2, 3, 5, 6, 7, 8, 10, 11, 255
+OP_LOAD, OP_STORE, OP_GEMM, OP_SOFTMAX, OP_LN, OP_GELU, OP_ADD, OP_MUL, OP_COPY, OP_COPY2D, OP_END = 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 255
 
 
 @dataclass(frozen=True)
@@ -63,7 +63,9 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
                    reuse_workspace: bool = False, audit_layers: bool = False,
                    compact_workspace: bool = False, strided_heads: bool = False,
                    kv_cache: list[dict] | None = None, align_ddr: bool = False,
-                   stream_projections: bool = False, memory_word_bytes: int = 8) -> PackedProgram:
+                   stream_projections: bool = False, memory_word_bytes: int = 8,
+                   architecture: str = 'gpt2', kv_heads: int | None = None,
+                   rope_theta: float = 10000.0) -> PackedProgram:
     """Compile one or more sequential pre-norm causal transformer blocks.
 
     Q4 matrix weights are row-major [input, output]; gamma/beta and optional
@@ -76,6 +78,9 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
     RTL launches. Empty entries perform prefill; nonempty entries accept a
     single new token and attend over at most 16 total positions.
     """
+    if architecture not in ('gpt2','llama'):
+        raise ValueError('architecture must be gpt2 or llama')
+    llama = architecture == 'llama'
     if type(reuse_workspace) is not bool or type(audit_layers) is not bool or (audit_layers and not reuse_workspace):
         raise ValueError("audit_layers requires reuse_workspace; both must be booleans")
     if type(memory_word_bytes) is not int or memory_word_bytes not in (8,16,32):
@@ -95,6 +100,13 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         raise ValueError("unsupported shape: tokens 1..16, hidden 1..64, FFN positive")
     if not 1 <= heads <= hidden or hidden % heads or hidden // heads not in (1, 4, 16, 64):
         raise ValueError("heads must divide hidden, with head width 1/4/16/64")
+    if kv_heads is None: kv_heads = heads
+    if type(kv_heads) is not int or kv_heads < 1 or heads % kv_heads or (not llama and kv_heads != heads):
+        raise ValueError('K/V heads must divide query heads; GQA is Llama-only')
+    head_width = hidden // heads
+    kv_width = kv_heads * head_width
+    if llama and (residual_frac != 4 or head_width < 2 or not isinstance(rope_theta,(int,float)) or not math.isfinite(rope_theta) or rope_theta <= 0):
+        raise ValueError('Llama requires Q4, even supported head width, positive finite rope_theta')
     past = 0
     if kv_cache is not None:
         if not reuse_workspace or not isinstance(kv_cache, list) or len(kv_cache) != len(blocks):
@@ -102,15 +114,15 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         for i, entry in enumerate(kv_cache):
             if not isinstance(entry, dict) or set(entry) != {"K", "V"}:
                 raise ValueError("cache entries require K and V")
-            if not isinstance(entry["K"], list) or len(entry["K"]) % hidden:
-                raise ValueError("cache must consist of complete hidden-width rows")
-            n = len(entry["K"]) // hidden
+            if not isinstance(entry["K"], list) or len(entry["K"]) % kv_width:
+                raise ValueError("cache must consist of complete K/V-width rows")
+            n = len(entry["K"]) // kv_width
             if i == 0:
                 past = n
             if n != past:
                 raise ValueError("all layers must have the same cache length")
             for key in ("K", "V"):
-                _qbytes(entry[key], past*hidden, "cache "+key)
+                _qbytes(entry[key], past*kv_width, "cache "+key)
         if past and tokens != 1:
             raise ValueError("cached decode accepts exactly one new token")
         if past + tokens > 16:
@@ -120,7 +132,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
     if type(residual_frac) is not int or residual_frac not in (4,10,11):
         raise ValueError("residual_frac must be 4, 10 or 11")
     proj_frac = 4 if residual_frac == 4 else 10
-    ln_format = {4:0,10:1,11:2}[residual_frac]
+    ln_format = {4:0,10:1,11:2}[residual_frac] | (4 if llama else 0)
     if type(ucode_base) is not int or not 0x1000 <= ucode_base <= 0xFFF0 or ucode_base % 16:
         raise ValueError("ucode_base must be aligned within SRAM0 (0x1000..0xFFF0)")
     if not blocks:
@@ -224,7 +236,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         # matrix LOAD. Affine and bias vectors keep independent storage.
         matrix_slot=reserve(matrix_capacity,pre+"matrix_slot") if compact_workspace else None
         scales = block.get("weight_scales", {})
-        if not isinstance(scales, dict) or set(scales) - {"wq","wk","wv","wo","w1","w2"}:
+        if not isinstance(scales, dict) or set(scales) - ({"wq","wk","wv","wo","w1","w2"} | ({"w_up"} if llama else set())):
             raise ValueError(f"{pre}weight_scales: unknown matrix")
         for name, pair in scales.items():
             if not isinstance(pair,(list,tuple)) or len(pair)!=2 or any(type(x) is not int for x in pair) or not 1<=pair[0]<=255 or not 0<=pair[1]<=62:
@@ -238,7 +250,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
 
         def norm(name, a, gamma, beta):
             g = weight(gamma, (hidden,))
-            b = weight(beta, (hidden,))
+            b = allocate(pre+beta,(hidden,),[0]*hidden) if llama else weight(beta,(hidden,))
             out = allocate(pre+name, (tokens, hidden))
             instructions.append(Instruction(OP_LN, ln_format, dst=out, src0=a, src1=g,
                                             m=tokens, n=hidden, imm=b))
@@ -279,8 +291,38 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
 
         n = norm("ln1", x, "g1", "b1")
         q = project("Q", n, "wq", "bq", hidden, hidden,out_frac=proj_frac)
-        k = project("K", n, "wk", "bk", hidden, hidden,out_frac=proj_frac)
-        v = project("V", n, "wv", "bv", hidden, hidden,out_frac=proj_frac)
+        k = project("K", n, "wk", "bk", hidden, kv_width,out_frac=proj_frac)
+        v = project("V", n, "wv", "bv", hidden, kv_width,out_frac=proj_frac)
+        if llama:
+            # Positions and rotary coefficients are host-generated constants,
+            # never activations. Rotate each Q/K head on RTL before cache append.
+            half=head_width//2
+            rotated_q=allocate(pre+"rotated_Q",(tokens,hidden),frac=proj_frac)
+            rotated_k=allocate(pre+"rotated_K",(tokens,kv_width),frac=proj_frac)
+            def coefficients(pos,width):
+                coeff=[0]*(width*width)
+                for start in range(0,width,head_width):
+                    for i in range(half):
+                        phi=pos*rope_theta**(-2*i/head_width)
+                        c=round(64*math.cos(phi)); t=round(64*math.sin(phi))
+                        lo=start+i; hi=lo+half
+                        coeff[lo*width+lo]=c
+                        coeff[lo*width+hi]=t
+                        coeff[hi*width+lo]=-t
+                        coeff[hi*width+hi]=c
+                return coeff
+            for row in range(tokens):
+                pos=past+row
+                # One block-diagonal constant matrix per token row. Reuse
+                # the existing matrix workspace, reducing program size;
+                # equal head counts share the same Q/K coefficient load.
+                coef=allocate(pre+f"rope_coefQ{pos}",(hidden,hidden),coefficients(pos,hidden),frac=6,matrix_slot=matrix_slot)
+                instructions.append(Instruction(OP_GEMM,2,dst=rotated_q+row*hidden,src0=q+row*hidden,src1=coef,m=1,n=hidden,k=hidden,imm=0x0106))
+                if kv_width!=hidden:
+                    coef=allocate(pre+f"rope_coefK{pos}",(kv_width,kv_width),coefficients(pos,kv_width),frac=6,matrix_slot=matrix_slot)
+                instructions.append(Instruction(OP_GEMM,2,dst=rotated_k+row*kv_width,src0=k+row*kv_width,src1=coef,m=1,n=kv_width,k=kv_width,imm=0x0106))
+            q=rotated_q
+            k=rotated_k
         if kv_cache is not None:
             def cache_projection(key, current):
                 # Old projection bytes come exclusively from DDR. Append the
@@ -288,15 +330,15 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
                 # guarded cache so the next launch can reuse actual RTL bytes.
                 combined = current
                 if past:
-                    combined = allocate(pre+"cache_"+key, (context_tokens,hidden),frac=proj_frac)
-                    payload = _qbytes(kv_cache[index][key],past*hidden,pre+"cache_"+key)
+                    combined = allocate(pre+"cache_"+key, (context_tokens,kv_width),frac=proj_frac)
+                    payload = _qbytes(kv_cache[index][key],past*kv_width,pre+"cache_"+key)
                     ext = append_load_payload(payload,combined)
                     tensors[pre+"cache_"+key]["past_ddr"]=ext
                     tensors[pre+"cache_"+key]["past_nbytes"]=len(payload)
                     instructions.append(Instruction(OP_LOAD,dst=combined,src0=ext&65535,m=len(payload),imm=ext>>16))
                     loads.append([ext,len(payload)])
-                    instructions.append(Instruction(OP_COPY,dst=combined+len(payload),src0=current,n=tokens*hidden))
-                count = context_tokens*hidden
+                    instructions.append(Instruction(OP_COPY,dst=combined+len(payload),src0=current,n=tokens*kv_width))
+                count = context_tokens*kv_width
                 ddr.append(GUARD)
                 ext = DDR_BASE+len(ddr)
                 ddr.extend(bytes([GUARD])*(count+1))
@@ -329,17 +371,20 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
                     head_active=True
                 hp = f"{pre}head{head}."
                 offset = head * head_width
-                def gather(name, src, rows):
+                def gather(name, src, rows, width, start):
                     out = allocate(hp+name, (rows, head_width),frac=proj_frac)
                     if strided_heads:
-                        instructions.append(Instruction(OP_COPY2D,dst=out,src0=src+offset,
-                                                        m=rows,n=head_width,k=hidden,imm=head_width))
+                        instructions.append(Instruction(OP_COPY2D,dst=out,src0=src+start,
+                                                        m=rows,n=head_width,k=width,imm=head_width))
                     else:
                         for row in range(rows):
                             instructions.append(Instruction(OP_COPY, dst=out+row*head_width,
-                                                            src0=src+row*hidden+offset, n=head_width))
+                                                            src0=src+row*width+start, n=head_width))
                     return out
-                qh, kh, vh = gather("Q", q, tokens), gather("K", k, context_tokens), gather("V", v, context_tokens)
+                kv_offset=(head//(heads//kv_heads))*head_width
+                qh = gather("Q",q,tokens,hidden,offset)
+                kh = gather("K",k,context_tokens,kv_width,kv_offset)
+                vh = gather("V",v,context_tokens,kv_width,kv_offset)
                 ch = attention(hp, qh, kh, vh)
                 # Scatter back into the contiguous M×D concatenation buffer.
                 if strided_heads:
@@ -355,7 +400,12 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         n2 = norm("ln2", residual, "g2", "b2")
         expand = project("expand", n2, "w1", "bf1", hidden, ffn,out_frac=proj_frac)
         gelu = allocate(pre+"gelu", (tokens, ffn),frac=proj_frac)
-        instructions.append(Instruction(OP_GELU, int(proj_frac==10), dst=gelu, src0=expand, n=tokens*ffn))
+        instructions.append(Instruction(OP_GELU, int(proj_frac==10) | (2 if llama else 0), dst=gelu, src0=expand, n=tokens*ffn))
+        if llama:
+            up = project("up", n2, "w_up", "b_up", hidden, ffn,out_frac=proj_frac)
+            gated=allocate(pre+"gated",(tokens,ffn),frac=proj_frac)
+            instructions.append(Instruction(OP_MUL,1,dst=gated,src0=gelu,src1=up,n=tokens*ffn))
+            gelu=gated
         contract = project("contract", gelu, "w2", "bf2", ffn, hidden,proj_frac,residual_frac)
         x = add(pre+"output", residual, contract, hidden,residual_frac,
                 dst=state_addr if reuse_workspace else None)
@@ -400,8 +450,8 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         if tile*hidden>65535:
             raise ValueError("LM head tile weight DMA count exceeds 16 bits")
         g=allocate("final.gamma",(hidden,),lm_head.get("gamma"))
-        b=allocate("final.beta",(hidden,),lm_head.get("beta"))
-        if lm_head.get("gamma") is None or lm_head.get("beta") is None:
+        b=allocate("final.beta",(hidden,),[0]*hidden if llama else lm_head.get("beta"))
+        if lm_head.get("gamma") is None or (not llama and lm_head.get("beta") is None):
             raise ValueError("final LayerNorm affine parameters required")
         normed=allocate("final.norm",(1,hidden))
         instructions.append(Instruction(OP_LN,ln_format,dst=normed,src0=x+(tokens-1)*hidden,src1=g,m=1,n=hidden,imm=b))
@@ -496,6 +546,7 @@ def compile_blocks(tokens: int, hidden: int, ffn: int, input_codes: list[int],
         **({"stream_projections":True} if stream_projections else {}),
         **({"align_ddr":True,"alignment_padding_bytes":alignment_padding} if align_ddr else {}),
         **({"memory_word_bytes":memory_word_bytes} if memory_word_bytes!=8 else {}),
+        **({"architecture":"llama","kv_heads":kv_heads,"cache_width":kv_width,"rope_theta":rope_theta} if llama else {}),
         **({"cache_tokens":context_tokens,"past_tokens":past,"cache_outputs":cache_outputs,
             "external_checks":external_checks} if kv_cache is not None else {}),
     })

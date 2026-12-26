@@ -107,3 +107,43 @@ numerical RTL/compiler source is `6ba45b93e798a836b9d0d8bf96532807d5b33376`.
 The next steps are verified per-layer residual handoff for all 24
 layers, tiled 151,936-entry vocabulary and actual token selection, then
 nonzero-position RoPE and GQA cache decoding.
+
+## Scalable vocabulary and staged residual handoff
+
+Two consecutive actual blocks (layers 0 and 1) have been executed
+using the verified residual from layer 0 as layer 1's input, reformatted
+with explicit integer ties-to-even storage conversion. Both layers
+passed their 18 independent DDR audits, at 9,268,995 simulated cycles
+each on the original path; global FP64 residual cosines 0.9801 and
+0.9306, respectively. This is not yet a 24-layer token.
+
+The extended vocabulary chunk mode returns a 32-bit global token ID
+and signed 32-bit winning score in actual RTL. A real-weight isolated
+33-row interval [131060, 131093) using the layer-0 residual and final RMS
+gamma returned global token 131072, signed score 21904, exactly
+matching the independent fixed-point argmax across the 17-bit boundary.
+The same output bytes pass the original and optimized paths (34,303
+versus 20,359 cycles). It is a diagnostic subset, not a complete token
+selection; the reference FP64 winner for this subset differs.
+
+The same complete actual first-block fixture was rerun on the bounded
+wide-K chunked GEMV RTL: **9,268,995 → 2,071,595 cycles (77.7% fewer)**,
+all 18 intermediate audits, 12 retained SRAM tensors and final residual
+byte-identical. GEMM cycles fell from 7,740,172 to 543,400 (93.0% fewer).
+Both runs read exactly 14,913,280 bytes; the optimized path is now
+dominated by DDR service rather than the old repeated operand loads.
+No new physical Fmax is asserted.
+
+[Machine-readable progress evidence](../benchmarks/results/qwen_wide_progress.json)
+includes the exact real residual and winner hashes, cycles, traffic,
+and calibrated two-layer handoff. Full position-zero driver:
+
+```sh
+python -m python.tools.rtl_qwen_pos0 qwen2-local sim/verilator/build/test_npu_packed_wide qwen-pos0 --layers 24 --calibration p99 --vocab
+```
+
+The full run is a functional fixed-point experiment; the current INT8
+calibration is not sufficient for reliable Qwen2 fidelity. See
+[precision feasibility](QWEN_PRECISION.md). The separate driver can
+resume from completed audited layer and vocabulary reports; it never
+uses the FP64 activation as the actual next layer input.

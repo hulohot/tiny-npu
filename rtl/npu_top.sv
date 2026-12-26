@@ -9,7 +9,8 @@ module npu_top #(
     parameter ARRAY_SIZE = 16,
     parameter SRAM0_SIZE = 65536,  // 64KB
     parameter SRAM1_SIZE = 8192,    // 8KB
-    parameter WORD_BYTES = 8       // 8, 16 or 32
+    parameter WORD_BYTES = 8,      // 8, 16 or 32
+    parameter CHUNKED_GEMV_MAX_K = 4864 // set <=64 to disable chunked streaming
 )(
     input  logic        clk,
     input  logic        rst_n,
@@ -94,6 +95,8 @@ module npu_top #(
     logic [15:0] gemm_dim_m, gemm_dim_k, gemm_dim_n;
     logic gemm_transpose_b, gemm_accumulate, gemm_requant;
     logic [15:0] gemm_imm;
+    logic [31:0] gemm_token_base;
+    logic gemm_score_export;
     logic [2:0] gemm_select;
     logic [15:0] gemm_src_a, gemm_src_b, gemm_dst;
     
@@ -268,7 +271,7 @@ module npu_top #(
         .gemm_accumulate(gemm_accumulate),
         .gemm_select(gemm_select),
         .gemm_requant(gemm_requant),
-        .gemm_imm(gemm_imm),
+        .gemm_imm(gemm_imm), .gemm_token_base(gemm_token_base), .gemm_score_export(gemm_score_export),
         .gemm_src_a(gemm_src_a), .gemm_src_b(gemm_src_b), .gemm_dst(gemm_dst),
         
         .softmax_start(softmax_start),
@@ -370,7 +373,7 @@ module npu_top #(
     // Engines
     // ========================================================================
     
-    gemm_engine #(.DATA_WIDTH(DATA_WIDTH), .WORD_BYTES(WORD_BYTES)) gemm (
+    gemm_engine #(.DATA_WIDTH(DATA_WIDTH), .WORD_BYTES(WORD_BYTES), .CHUNKED_GEMV_MAX_K(CHUNKED_GEMV_MAX_K)) gemm (
         .clk(clk),
         .rst_n(rst_n),
         .start(gemm_start),
@@ -387,7 +390,7 @@ module npu_top #(
         .select_token(gemm_select[0]),
         .select_first(gemm_select[1]),
         .select_last(gemm_select[2]),
-        .token_base(gemm_imm),
+        .token_base(gemm_token_base), .select_score(gemm_score_export),
         .scale(gemm_imm[15:8]),
         .shift(gemm_imm[7:0]),
         .requant_en(gemm_requant),

@@ -1,0 +1,81 @@
+name: Qwen2 full position-zero numerical experiment
+on:
+  workflow_dispatch:
+    inputs:
+      calibration:
+        description: Single-fixture residual calibration policy
+        type: choice
+        options: [p99, max, p999]
+        default: p99
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen-pos0.yml'
+permissions:
+  contents: read
+concurrency:
+  group: qwen-pos0-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  actual-checkpoint:
+    # Ordinary architecture PRs do not trigger the 24-layer model download/run.
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'qwen-pos0-runtime-validation' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install numerical RTL tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake verilator python3-pip
+          pip3 install numpy tokenizers==0.21.4
+      - name: Build actual wide simulator
+        run: |
+          cmake -S sim/verilator -B sim/verilator/build
+          cmake --build sim/verilator/build -j4 --target test_npu_packed_wide
+      - name: Fetch pinned public model files
+        run: |
+          set -euo pipefail
+          mkdir qwen2-local
+          base=https://huggingface.co/Qwen/Qwen2-0.5B/resolve/91d2aff3f957f99e4c74c962f2f408dcc88a18d8
+          for file in config.json tokenizer.json model.safetensors; do
+            curl -fL --retry 3 "$base/$file" -o "qwen2-local/$file"
+          done
+          echo '9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad  qwen2-local/model.safetensors' | sha256sum -c -
+          echo 'b2388df676bbbe4f6aae6b617bdfa6e7c471c7a5b23862baae3dfbf85a5fe9ef  qwen2-local/config.json' | sha256sum -c -
+          echo 'f7c9b2dba4a296b1aa76c16a34b8225c0c118978400d4bb66bff0902d702f5b8  qwen2-local/tokenizer.json' | sha256sum -c -
+      - name: Actual 24-layer position-zero and full vocabulary
+        env:
+          CALIBRATION: ${{ inputs.calibration || 'p99' }}
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD HEAD^{tree} > actual-source.txt
+          python -m python.tools.rtl_qwen_pos0 qwen2-local sim/verilator/build/test_npu_packed_wide qwen-pos0 --layers 24 --calibration "$CALIBRATION" --vocab 2>&1 | tee qwen-pos0.log
+      - name: Preserve verified artifacts and logs (no checkpoints or weight images)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen-pos0-verified-outputs
+          path: |
+            actual-source.txt
+            qwen-pos0.log
+            qwen-pos0/calibration.json
+            qwen-pos0/progress.json
+            qwen-pos0/layer_summary.json
+            qwen-pos0/layer_*/actual_output.bin
+            qwen-pos0/layer_*/report.json
+            qwen-pos0/layer_*/rtl.log
+            qwen-pos0/vocabulary/vocab_calibration.json
+            qwen-pos0/vocabulary/vocab_progress.json
+            qwen-pos0/vocabulary/vocabulary_summary.json
+            qwen-pos0/vocabulary/vocab_*/actual_output.bin
+            qwen-pos0/vocabulary/vocab_*/report.json
+            qwen-pos0/vocabulary/vocab_*/rtl.log
+          retention-days: 14
+          if-no-files-found: warn

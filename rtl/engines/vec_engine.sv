@@ -17,6 +17,7 @@ module vec_engine #(
     output logic                      done,
     
     // Configuration
+    input logic mul_q4,
     input  logic [2:0]                operation,     // Operation code
     input  logic [$clog2(MAX_ELEMENTS)-1:0] num_elements,
     input  logic [DATA_WIDTH-1:0]     immediate,     // Immediate value for scalar ops
@@ -70,15 +71,18 @@ module vec_engine #(
     // Q7.8 multiplication (multiply then shift right by 7)
     function automatic [DATA_WIDTH-1:0] qmul(
         input signed [DATA_WIDTH-1:0] a,
-        input signed [DATA_WIDTH-1:0] b
+        input signed [DATA_WIDTH-1:0] b,
+        input logic q4
     );
         logic signed [2*DATA_WIDTH-1:0] full_product;
         logic signed [2*DATA_WIDTH-1:0] rounded_full;
         
         full_product = a * b;
         // Round: add 0.5 (1 << 6) before shifting
-        rounded_full = (full_product + (1 << 6)) >>> 7;
-        return saturate(rounded_full[DATA_WIDTH:0]);
+        rounded_full = q4 ? ((full_product + 16'sd8) >>> 4) : ((full_product + 16'sd64) >>> 7);
+        if (rounded_full > 127) return 8'd127;
+        if (rounded_full < -128) return 8'h80;
+        return rounded_full[DATA_WIDTH-1:0];
     endfunction
     
     // Binary operations consume a pair, never an unqualified B sample.
@@ -126,11 +130,11 @@ module vec_engine #(
                             end
 
                             VEC_MUL: begin
-                                data_out <= qmul($signed(data_a_in), $signed(data_b_in));
+                                data_out <= qmul($signed(data_a_in), $signed(data_b_in), mul_q4);
                             end
 
                             VEC_SCALE: begin
-                                data_out <= qmul($signed(data_a_in), $signed(immediate));
+                                data_out <= qmul($signed(data_a_in), $signed(immediate), 1'b0);
                             end
 
                             VEC_CLAMP: begin

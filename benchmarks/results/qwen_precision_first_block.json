@@ -1,0 +1,25 @@
+{
+  "model": "Qwen/Qwen2-0.5B",
+  "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "token_id": 151643,
+  "scope": "Real checkpoint, position-zero, separate numerical RTL kernel launches; fixture-only FP64 scale calibration; no nonzero-position attention or full vocabulary.",
+  "weight_bits": 12,
+  "completed_layers": [
+    {
+      "layer": 0,
+      "predecessor_sha256": "a0720c0346044729bb7d1d8a9e7a4b5b875a5b241194503ab6bb07fb05d8483b",
+      "output_sha256": "835fcdffe38305f1294887e5a963369e8965b185b89c26be138906a73bc8d35a",
+      "residual_frac": 14,
+      "exact_integer": true,
+      "fp64_cosine": 0.9999907168263907,
+      "fp64_mae": 0.00057955241705663,
+      "launches": 40,
+      "cycles": 6096528
+    }
+  ],
+  "total_cycles": 6096528,
+  "simulator_sha256": "deaec7334722967b6e29d21454537e1b03bffdd21746fc746d89458c90227713",
+  "rtl_revision": "127c408c4db2a79e7538f994515a7200e147c964",
+  "independent_full_block_reference_sha256": "835fcdffe38305f1294887e5a963369e8965b185b89c26be138906a73bc8d35a"
+}

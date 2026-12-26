@@ -1,0 +1,402 @@
+[
+  {
+    "name": "layer00_residual_input_format",
+    "cycles": 9919,
+    "read_bytes": 3584,
+    "write_bytes": 1792,
+    "output_sha256": "214cabfe749cd4fb520704039d622cc6eada00ea3597ef74f3e4ecce4e289e13",
+    "log_sha256": "afa7206bfa0eaa40970566fb9d5ccefa7be5e37d7123cc5038dbc58ef8cf97c9",
+    "retained_checks": 3,
+    "output_nbytes": 1792
+  },
+  {
+    "name": "layer00_rms1",
+    "cycles": 113023,
+    "read_bytes": 3584,
+    "write_bytes": 1792,
+    "output_sha256": "79be010bc7aa9f04c5e5e407808fb7927f78f522ec3f629a78b2544170dc6f31",
+    "log_sha256": "a8e818901d8c6b1cdecbb241b336ca1d22afc4ac8cca9a52a6bd41faf6b73f80",
+    "retained_checks": 3,
+    "output_nbytes": 1792
+  },
+  {
+    "name": "layer00_Q_proj_000000",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "e077a1bda9009d6cba4f3cfc471c96dd910818854f98fba75a9c4f80fd5360c8",
+    "log_sha256": "acedfa6a661aecc561a626d9eb48bc5034733d9b2abf99ab526666ca766d38a5",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_Q_proj_000512",
+    "cycles": 135779,
+    "read_bytes": 689920,
+    "write_bytes": 768,
+    "output_sha256": "38a2ba41aa40d6f22070c1c4177c876792760f1a9a0b0b5960e934b971af6ac4",
+    "log_sha256": "7fba2dfcfbe6c58ab2f3cf7f428ec6cd8c6d422ba497e503b74181344052b6cb",
+    "retained_checks": 5,
+    "output_nbytes": 768
+  },
+  {
+    "name": "layer00_Q_bias",
+    "cycles": 9919,
+    "read_bytes": 3584,
+    "write_bytes": 1792,
+    "output_sha256": "ad98726bab53aaa7bbc771d0b977952ad014314058f8ccd907a4ad9ff2680eaf",
+    "log_sha256": "7c44fbbc2f4cd38d4fd282096f9a73febbbe2f9bfb1570c7efd14a5933d48191",
+    "retained_checks": 3,
+    "output_nbytes": 1792
+  },
+  {
+    "name": "layer00_K_proj_000000",
+    "cycles": 45655,
+    "read_bytes": 231168,
+    "write_bytes": 256,
+    "output_sha256": "6baa107c1f917da4263b86118fcf9ac80698d03f4a98a385eae55b1ea9711bfe",
+    "log_sha256": "304057d0ea7d10b1bbc1450ccd4fab7d6ef5ad7ecd06df79b2c0c376a06ddab4",
+    "retained_checks": 5,
+    "output_nbytes": 256
+  },
+  {
+    "name": "layer00_K_bias",
+    "cycles": 1787,
+    "read_bytes": 512,
+    "write_bytes": 256,
+    "output_sha256": "9d13c078a93a10f0c013f6bc2bef6db8f9896c5b11196f4fa7062b065b86f651",
+    "log_sha256": "2bdec7ce455a3798fad3b276f5ca6a8baf6c196a951d44500b006ed8d41ffc45",
+    "retained_checks": 3,
+    "output_nbytes": 256
+  },
+  {
+    "name": "layer00_V_proj_000000",
+    "cycles": 45655,
+    "read_bytes": 231168,
+    "write_bytes": 256,
+    "output_sha256": "00ede2844ea1856b03459b360cc166cc5f848791c1e6e00e45dcf6378dc5f0cd",
+    "log_sha256": "2e376d6550788055dbfb7a76d16fca3a099153e1f8b29827af7e643e8c6ca402",
+    "retained_checks": 5,
+    "output_nbytes": 256
+  },
+  {
+    "name": "layer00_V_bias",
+    "cycles": 1787,
+    "read_bytes": 512,
+    "write_bytes": 256,
+    "output_sha256": "cd541ca14e5788f81b503b276196f969327b1bbef2a23944c0fd9529b6456947",
+    "log_sha256": "90b34a62a4baa4b3ecfd5746d05007ed5e42b54941686bca2966ec58e7fc1b51",
+    "retained_checks": 3,
+    "output_nbytes": 256
+  },
+  {
+    "name": "layer00_attn_out_000000",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "839e9485ace422ba9b49200d1650aad3da8b9555382b48499b4fe8ae32afd694",
+    "log_sha256": "9212bf896dc64141c2abfd46782482ed3414fe630ee3c9be0cf6cdee3f6db01b",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_attn_out_000512",
+    "cycles": 135779,
+    "read_bytes": 689920,
+    "write_bytes": 768,
+    "output_sha256": "7809e5148898e13f6a8b9f0c084a9f49c57f5b60ed7867c9f7c6606f1cbdb8ee",
+    "log_sha256": "8f82b372c6a162bd2ab0f42cd571d0cf795cbda370b550dae5d33d7bb2e2f9dc",
+    "retained_checks": 5,
+    "output_nbytes": 768
+  },
+  {
+    "name": "layer00_residual1",
+    "cycles": 9919,
+    "read_bytes": 3584,
+    "write_bytes": 1792,
+    "output_sha256": "b13661476593cd44e12e0de06e2bcc2a72004267ff06055548c656ba92055030",
+    "log_sha256": "ae5a066407c002cee44bf3e8c48f6b6c5732f0d43ac78eb45511b79f3040ad01",
+    "retained_checks": 3,
+    "output_nbytes": 1792
+  },
+  {
+    "name": "layer00_rms2",
+    "cycles": 113023,
+    "read_bytes": 3584,
+    "write_bytes": 1792,
+    "output_sha256": "d5c7e48b8507429e0c73d4b50077d726867ef7adb9f6b9abcde6e9995a3282e7",
+    "log_sha256": "0fa438d210665825b02c9ea689206c002d35dd566cf6501ede335c641f04ab72",
+    "retained_checks": 3,
+    "output_nbytes": 1792
+  },
+  {
+    "name": "layer00_gate_000000",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "96f0d3714fbb632e788ee48970b389fda495a5a9cfd1e950b201e73c0bb031dd",
+    "log_sha256": "714fc98d7377fca6f7c0a9c7cd09686e4e3ba3ab83c18eedee833dad3ad50ca7",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_gate_000512",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "70c11b95e57fe7fd4e06aa4c8eff5b98d16984b8c369f13ed91983f5f0d33286",
+    "log_sha256": "cc010d115cfbd3576566ce9f58717223a57d921403ee8fd4071059f5ac6ab86a",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_gate_001024",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "6ab1516a11572619ddcf8242317a87eca6b84ac8d801aeada406ed4b02be9e4f",
+    "log_sha256": "97cdd941f3c7b91c95bf5887ad4b7cbcb0cd96012c6f188a52581abcf11a90a7",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_gate_001536",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "f87c88d9bdd54e12d9d1435e4dfc17a2490352d48424eeacf8e3f62ff8b7ba80",
+    "log_sha256": "1f8172a2dec3bed262df60017a4a997b99842e07f4b0475c708f9beda1f855d8",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_gate_002048",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "bcd44d2563a26360791d7764e03f5ca08c98e107cfd564a6010232d74fccb2fc",
+    "log_sha256": "7b583d6b165182b9f84b957bd0004d091ff19a52c89422a389e94b95c29d8cb3",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_gate_002560",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "05309876f747ccdc2dfe89b35faf9b35289f2f9fec7daad194eab88ba357ea35",
+    "log_sha256": "a59be963605ac1bf479d8331a21472762cb7db9a2d8f4ba1e9bb6cef22178eb9",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_gate_003072",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "0faa2817ee160a5154b14c9035014ed720fd752e54fab4ecc202e512b678b974",
+    "log_sha256": "fe5c1a1baa026a5bc48c25c6102b3a3dbf3f1d96ce8bea190976fa464b1946fa",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_gate_003584",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "7499d803ee6a257c6bc02a9f4cd3d913cd385d88b16f33cc989fcfab73cabd1f",
+    "log_sha256": "9e3def0991744c02faccf95e2bc16aaa6aa5ab5f742ff6e84f6de368ce3dae1f",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_gate_004096",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "b77e599ebac35774e4ba678b20839fd186938765929ec5033b08088b85e9da2f",
+    "log_sha256": "bfefad3784d67f8e3edc6695202d5479dae584eb84e4c37ec0abbe1e02d78e66",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_gate_004608",
+    "cycles": 90707,
+    "read_bytes": 460544,
+    "write_bytes": 512,
+    "output_sha256": "5806d4d988991cfb1737b0328f8f2f61e97003fa7d106456ec9cddd11e276439",
+    "log_sha256": "34decc6c84bf5412f93a93e85e810a72294eb80a74ad3854c02bb7f64a689d14",
+    "retained_checks": 5,
+    "output_nbytes": 512
+  },
+  {
+    "name": "layer00_up_000000",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "dd3b9bbe31c376c246224b32a8eb92c08d7a1263c16849a848a25424765b6d84",
+    "log_sha256": "bf1da41fedcab17f5690ac479ad143462fb43453f4fc2e54684724133cc2baa3",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_up_000512",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "4e65497b0b3b4205a2bb3b31a4a1f9c89534358d7b9f4f79603387d1e50f4f67",
+    "log_sha256": "ae1ff553ff3eefdf492f65ae261be5d562c39c91eac27a88fb273f94f3660de1",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_up_001024",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "ea1d83ab9ee5693e63bf090a18ad7d676d9deee5244bf7d59078216ee45a6985",
+    "log_sha256": "7f6088f1ed764bc7dad6a3035bc613125a920a625871e531274dca3593817cf0",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_up_001536",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "6522e6f379bc6e0f86106b8a9ccecc84f8b2565146688266857f229b35f32b61",
+    "log_sha256": "cb16f170bd09f19885120349d1779be9def2b92427f5a20ff4ecd485f7e5a670",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_up_002048",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "097490bae06a754f37c9883aa562cff6531f9215743741ab929411ce2fb6889b",
+    "log_sha256": "f81b0a5f845e158dde22c43438b5ca85bd661c6322a40d40a27ca1b93c3a1b0d",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_up_002560",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "c22061aa736340b37a96e0bf533f0ab3d17d688190b5df911e7e5a662768d51f",
+    "log_sha256": "df772147b1a5c8e8ab8929e5ee01ffb795f165a922782d65d2631c5e788459d9",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_up_003072",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "1f2bc9b671756c1b02b3d05dd85b97c1f3fe2c6188078740ac1314c3a614d783",
+    "log_sha256": "2b4d43c7340a12177e129c38ec3ea536ff287ace3e721df848769f00e1782c4e",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_up_003584",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "d0a8f7aef497371c1db704335a9e028606f61cc5cc57dcca3542477cfae4f09e",
+    "log_sha256": "9a5c1c3eb10ff1b65e5c05fc59e9324957ea7c02b5590f0baa5d8df0348ec3a3",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_up_004096",
+    "cycles": 180847,
+    "read_bytes": 919296,
+    "write_bytes": 1024,
+    "output_sha256": "2f7aee22ee9844ab391aa3de8acb55407f0867f7c69c2d773a693c36721c2b05",
+    "log_sha256": "2e18fe7fa3d92a6dc1aab766aa1a43029f253d7753485363fc8a8b6bcf501612",
+    "retained_checks": 5,
+    "output_nbytes": 1024
+  },
+  {
+    "name": "layer00_up_004608",
+    "cycles": 90707,
+    "read_bytes": 460544,
+    "write_bytes": 512,
+    "output_sha256": "b8a2952d73d57e0e80705109d566b9ac10a8cac0c7bbf0ff37022ad8a48fc59d",
+    "log_sha256": "380f8196c1c8c7b1de1c434939f84d0d8ac57e62687cff475d4748c57b5cfdf1",
+    "retained_checks": 5,
+    "output_nbytes": 512
+  },
+  {
+    "name": "layer00_swiglu",
+    "cycles": 71415,
+    "read_bytes": 19456,
+    "write_bytes": 9728,
+    "output_sha256": "7625353cd5eef27a460bf31ac16653a044a5715734302216b4ef8fafcd8551ed",
+    "log_sha256": "f25a5d2724c115d5c4b389bef6a92d8665470c3cdd4e681681cbea90664aac50",
+    "retained_checks": 3,
+    "output_nbytes": 9728
+  },
+  {
+    "name": "layer00_down_000000",
+    "cycles": 341511,
+    "read_bytes": 1877504,
+    "write_bytes": 384,
+    "output_sha256": "7bc24cc63156dcd29b09b97425cb997bceadbaf9a070615a7ed49be2f48a79aa",
+    "log_sha256": "fde028884f0585f76ed2e9d7cd7257a0eaf72360f89063a1eef3ed411f1d24a7",
+    "retained_checks": 5,
+    "output_nbytes": 384
+  },
+  {
+    "name": "layer00_down_000192",
+    "cycles": 341511,
+    "read_bytes": 1877504,
+    "write_bytes": 384,
+    "output_sha256": "dcb3275ede57b5679e174baf2d63db070264dd1a7cbbbf259e2f2b706c011571",
+    "log_sha256": "5d661bfb9bf305a2a480d0ed043834cfadd8cd35dfee850868951d9338661939",
+    "retained_checks": 5,
+    "output_nbytes": 384
+  },
+  {
+    "name": "layer00_down_000384",
+    "cycles": 341511,
+    "read_bytes": 1877504,
+    "write_bytes": 384,
+    "output_sha256": "3e94c41795a80c7e5520cb24d64bc19c00d5685d3bc237715c06c3744fc4f95b",
+    "log_sha256": "ece87e0fbc0cc46c397bff2186c51cbdbb6e04c9c2d0f6b400d0f8d525ca8bb1",
+    "retained_checks": 5,
+    "output_nbytes": 384
+  },
+  {
+    "name": "layer00_down_000576",
+    "cycles": 341511,
+    "read_bytes": 1877504,
+    "write_bytes": 384,
+    "output_sha256": "6a29332459dbf5f6f5e98a9e0dd8c6e6a67d2b21d7e23ae614119dcbfe397995",
+    "log_sha256": "d62a1bad5b50848283251c31ddad4ac1926f412616b04e6b7febea643c601e74",
+    "retained_checks": 5,
+    "output_nbytes": 384
+  },
+  {
+    "name": "layer00_down_000768",
+    "cycles": 228551,
+    "read_bytes": 1254912,
+    "write_bytes": 256,
+    "output_sha256": "60fb5471368ac018a1e6b7083cd9ea460a271fb57c7f9502cb98714ff5fe8ec1",
+    "log_sha256": "3def29006a4fca7a246c8bc483404f23f7764697932ebe42826e27c42b94002b",
+    "retained_checks": 5,
+    "output_nbytes": 256
+  },
+  {
+    "name": "layer00_residual2",
+    "cycles": 9919,
+    "read_bytes": 3584,
+    "write_bytes": 1792,
+    "output_sha256": "835fcdffe38305f1294887e5a963369e8965b185b89c26be138906a73bc8d35a",
+    "log_sha256": "460e0e244e7304997e475487e1f9183cd978c9aef19261a2c67a4d9ce7f7fabc",
+    "retained_checks": 3,
+    "output_nbytes": 1792
+  }
+]

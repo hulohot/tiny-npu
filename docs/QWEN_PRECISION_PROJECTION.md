@@ -66,3 +66,79 @@ No clock or physical area is established for these new engines.
 ```sh
 python -m python.tools.verify_qwen_precision_rmsnorm qwen2-local sim/verilator/build/test_npu_packed_wide qwen-rms-real
 ```
+
+## Composed high-precision decoder and raw GEMV acceleration
+
+The signed-16 vector engine adds residual, multiplication and fused SwiGLU
+with an integer piecewise-linear sigmoid approximation. An isolated real
+layer-22 gate/up vector (4,864 values; product magnitude up to 1,933.85)
+matched the exact hardware contract, with FP64 cosine 0.99999938 in 71,415
+cycles. [Evidence](../benchmarks/results/qwen_precision_swiglu.json).
+
+The raw INT32 GEMV path now reuses the bounded activation cache and row
+partial sums before draining four little-endian bytes per output. On the
+same synthetic four-plane precision projection fixture, K896/N9 raw
+INT64 output fell from 52,199 to 4,847 cycles (90.7% fewer) and
+K4864/N7 INT16 output fell from 269,671 to 16,079 (94.0% fewer).
+The results and all four partial planes remain bit-identical. These
+are simulated cycles, not physical Fmax or a chip measurement.
+
+### Real first decoder block
+
+All 40 kernel launches of official Qwen2-0.5B layer 0 at position zero
+passed numerical RTL checks with shared matrix INT12 weights, INT16
+activations/residuals, and explicit per-edge binary points. Each actual
+kernel output feeds the next; the host packs/concatenates output tiles
+and replicates the one visible GQA value. No FP64 activations feed the
+runtime. At position zero the sole attention probability is exactly
+one, so this is not nonzero-position or cached attention verification.
+
+| Metric | Q4/INT8 prior experiment | Signed-16/INT12 |
+|---|---:|---:|
+| Residual FP64 cosine | 0.98014 | 0.99999072 |
+| Residual FP64 MAE | 0.02630 | 0.00057955 |
+| Stalled simulated cycles | 2,071,595 | 6,096,528 |
+
+Higher precision currently costs about 2.94× more cycles but reduces
+the residual MAE by about 45×, with a different calibrated format and
+separate launch overhead. Each raw output, retained intermediate,
+transfer and guard passed independently. The entire residual also
+matches the separate exact-integer software contract byte-for-byte.
+[Block evidence](../benchmarks/results/qwen_precision_first_block.json)
+and [per-launch evidence](../benchmarks/results/qwen_precision_first_block_launches.json).
+
+The same exact integer contract was evaluated in software for all 24
+layers and the 151,936-entry tied vocabulary. It selects token 32, the
+same as FP64, with 0.99510 raw-logit cosine. This is a software
+feasibility result for one calibrated position-zero token, not yet
+full-RTL inference or a model-wide benchmark.
+[Software evidence](../benchmarks/results/qwen_precision_contract.json).
+
+```sh
+python -m python.tools.rtl_qwen_precision_pos0 qwen2-local sim/verilator/build/test_npu_packed_wide qwen-precision-pos0 --layers 1
+python -m python.tools.analyze_qwen_precision_contract qwen2-local qwen-contract.json
+python -m python.tools.rtl_qwen_precision_pos0 qwen2-local sim/verilator/build/test_npu_packed_wide qwen-swiglu-real --isolated-swiglu
+```
+
+The full precision RTL replay can resume at verified layer boundaries
+with the identical simulator executable using `--layers 24 --resume`.
+
+### Signed-wide on-chip token selection
+
+The final greedy instruction compares complete signed 48-bit dot sums
+before any requantization. One chunk emits only a 12-byte record
+(global uint32 token and sign-extended INT64 score), choosing the
+lowest token ID on equal scores. Host reduction compares actual
+hardware winners at identical global weight scale.
+
+A real isolated partial-vocabulary fixture used the **actual**
+precision layer-0 residual, numerical RTL final RMSNorm, and 33 official
+tied-embedding rows [131060, 131093). All three chunk winner records
+were exact. Token 131070 matched FP64 rank 1 with 0.99998087 logit
+cosine (126,260 cycles including normalization), compared with rank 6
+for the previous narrow partial-vocabulary diagnostic. This is not
+full-model generation. [Evidence](../benchmarks/results/qwen_precision_partial_vocab.json).
+
+```sh
+python -m python.tools.verify_qwen_precision_vocabulary qwen2-local sim/verilator/build/test_npu_packed_wide qwen-precision-pos0 qwen-vocab-real --partial --start 131060 --count 33 --chunk-rows 16
+```

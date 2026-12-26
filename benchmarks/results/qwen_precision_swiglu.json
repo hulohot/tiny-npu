@@ -1,0 +1,26 @@
+{
+  "model": "Qwen/Qwen2-0.5B",
+  "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "token_id": 151643,
+  "layer": 22,
+  "scope": "Isolated real FP64-prepared gate/up, exact RTL fused SwiGLU; not complete layer",
+  "fracs": [
+    9,
+    9,
+    3
+  ],
+  "max_magnitude": 1933.8504623090057,
+  "fp64_cosine": 0.9999993847266222,
+  "fp64_mae": 0.025405858826948874,
+  "fp64_max_error": 0.06351027254037267,
+  "rtl_revision": "cd1b4225d0522ffb47e35e2074d6f0915f7dcc36",
+  "name": "swiglu22",
+  "cycles": 71415,
+  "read_bytes": 19456,
+  "write_bytes": 9728,
+  "output_sha256": "ad7eb3e8ca7f8e3f6bb4637f68be56d5d711fd5a1a909a161a96ff584aeeb637",
+  "log_sha256": "3d4cb3eb61170cfc6ccab427346cdf839f928a5142225fb164d2676089109c8c",
+  "retained_checks": 3,
+  "output_nbytes": 9728
+}

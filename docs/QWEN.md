@@ -229,8 +229,8 @@ Independent projection and selection tests run on 64-, 128-, and
 256-bit memory paths. They exercise 896/4864-wide contractions, a short
 last K chunk (904), unaligned K fallback (897), N=33 fallback, signed
 saturation/cancellation, and negative tied winners across global
-token ID 131072. Raw signed logits remain independently checked on the
-tiled path, against which the chunked greedy result is compared.
+token ID 131072. At this milestone raw signed logits were independently checked on the
+tiled path, against which the chunked greedy result was compared.
 
 ```sh
 ctest --test-dir sim/verilator/build -R NPU_Chunked_GEMV --output-on-failure
@@ -276,9 +276,9 @@ and short output tiles:
 | K896, N9, tile4 | 52,199 | 51,815 |
 | K4864, N7, tile3 | 270,231 | 269,671 |
 
-The partial GEMMs currently use the original tiled raw-output engine;
-the wider-K requantized/greedy optimization does not accelerate raw
-INT32 output. No area or Fmax measurement is available for the new
+These baseline partial GEMMs used the original tiled raw-output engine;
+the later raw-output streaming milestone below accelerates these exact
+fixtures without changing the precision contract. No area or Fmax measurement is available for the new
 combine logic.
 
 ```sh
@@ -337,3 +337,152 @@ ctest --test-dir sim/verilator/build -R NPU_Precision_RMSNorm --output-on-failur
 This establishes an isolated higher-precision normalization primitive.
 It is not yet integrated with projection, residual additions, attention
 or SwiGLU in a complete high-precision model.
+
+## Higher-precision residual and fused SwiGLU vector primitives
+
+The separate signed INT16 vector path exposes four opcodes:
+ADD16 (0x0E), MUL16 (0x0F), SILU16 (0x10), fused SWIGLU16 (0x11).
+N counts INT16 elements, flags encodes the signed input A binary point,
+K.low encodes the signed input B binary point, and IMM.low encodes the
+signed output binary point. All fractions are in [-16,16]. Input A
+and B are little-endian signed INT16, and B is ignored for unary SiLU.
+All final output codes round nearest-even and saturate to signed INT16.
+An exact destination alias with either input is valid; shifted
+overlaps are rejected. Odd byte addresses are supported.
+
+ADD16 first aligns the two mantissas exactly to a common binary point
+16 and sums in a bounded signed 64-bit register; MUL16 uses the exact
+signed full product. Both scale only once at output. SILU16 and SWIGLU16
+use a deterministic integer sigmoid approximation:
+
+1. Round absolute real gate magnitude to unsigned Q8, nearest-even.
+2. For |x|<16, linearly interpolate 257 Q16 sigmoid samples at steps
+   of 1/16, rounding the interpolated result nearest-even. For |x|>=16
+   use sigmoid magnitude 1.0. Negative gate uses 1−sigmoid(|x|).
+3. Multiply gate code and (for SWIGLU16) up code by this unsigned
+   Q16 sigmoid value. Requantize only the final result, with no
+   intermediate SiLU saturation in the fused case.
+
+The ROM samples are generated offline from a high-precision sigmoid
+and have integer values in [0,65536]. No floating-point operation is
+performed at runtime. The PWL path is bit-exact against its own
+independent rational/integer reference, not exact floating-point SiLU.
+Exhaustive software checks over signed INT16 inputs at frac8, frac12
+and frac16 found maximum absolute sigmoid errors of 5.79e-5, 5.02e-4
+and 5.02e-4, respectively, against floating-point sigmoid. No
+technology-mapped area, Fmax or power measurement is available.
+
+Verilator 5.032, 256-bit stalled AXI, independently exact full-tensor
+and guard/DMA fixtures:
+
+| Numerical workload | Total cycles |
+|---|---:|
+| 896 residual add, odd-address in place | 10,167 |
+| 4864 multiply, odd-address in place | 52,207 |
+| 896 SiLU, odd-address in place | 13,443 |
+| 4864 fused SwiGLU, odd-address in place | 71,667 |
+
+The independent reference also covers cancellation at maximum
+scale alignment, positive/negative half-rounding ties, saturation
+with extreme binary points and SiLU tails. The packed compiler is
+`python.tools.compile_precision_vector.compile_precision_vector`.
+
+```sh
+ctest --test-dir sim/verilator/build -R NPU_Precision_Vector --output-on-failure
+```
+
+These are individual high-precision primitives, not yet an integrated
+Qwen2 layer or complete high-precision generation result. The balanced
+projection decomposition still restricts positive input codes above
+32639; a future integrated compiler must choose representable scales
+explicitly.
+
+## 94.0% fewer cycles for 4864-wide higher-precision projection
+
+Raw INT32 GEMV now uses the bounded eight-word/32-row chunked engine
+for aligned transposed, non-accumulating, one-input-row commands with
+64<K<=CHUNKED_GEMV_MAX_K, N<=32 and K divisible by eight. This raw
+path holds the exact full-K signed sum in the same row bank on the final
+chunk, then registers one complete row and drains four little-endian
+bytes only after all K chunks and reads have completed. No intermediate
+requantization. Full 4*N output byte spans are checked for address range
+and word-level disjointness from both operands. Overlapping or unaligned
+commands retain the existing tiled path. Original K<=64, quantized and
+greedy commands are unchanged.
+
+Same stage8 four-plane precision projection fixtures, exact independently
+verified HH/HL/LH/LL partial tensors and final results, Verilator 5.032
+stalled AXI:
+
+| Workload | 64-bit baseline | 64-bit streamed | 256-bit baseline | 256-bit streamed |
+|---|---:|---:|---:|---:|
+| K896→N9 raw64 | 59,694 | 14,598 | 52,199 | 4,847 |
+| K896→N9 INT16 | 59,546 | 14,466 | 51,815 | 4,447 |
+| K4864→N7 raw64 | 303,866 | 61,830 | 270,231 | 16,647 |
+| K4864→N7 INT16 | 303,782 | 61,786 | 269,671 | 16,079 |
+
+The 256-bit 4864→N7 INT16 fixture reduced GEMM cycles from 261,632
+to 8,056 (96.9%). The total cycle reduction is 94.0%; this is not a
+routed timing or measured chip throughput result. DDR bytes are unchanged
+and the remaining DMA dominates this fixture. The register bank does not
+grow with K. This milestone adds only a registered row and four-byte
+write state to the bounded chunked storage.
+
+Independent raw INT32 regressions passed at 64- and 256-bit widths,
+covering 896/4864, a short 904 K tail, output tile tails, signed
+positive/negative/zero dots, K897 and N33 tiled fallbacks, physical word
+alias fallback, and deliberate four-byte output-span overlap with the
+first activation bytes in a single tiled output tile. The latter two
+fixtures verify the new eligibility guards, not a general promise of
+overlapping GEMM semantics. Profiling checks exact raw row captures and
+four write cycles per row.
+
+```sh
+ctest --test-dir sim/verilator/build -R NPU_Raw_GEMV --output-on-failure
+```
+
+## Full-precision global greedy vocabulary chunks
+
+Opcode 0x12 consumes the same four signed INT32 partial planes as
+COMBINE. It compares the exact complete signed48 sum, sign-extended
+to INT64, rather than any requantized activation. The global uint32
+token is M.high16 (all bits of M) concatenated with IMM.low16
+(all bits of IMM), plus the local output row index. Flag4 starts
+a new selection by invalidating the previous best; flag5 exports
+the winner after the last row. The best score and token persist
+across intermediate tiles in the same launch. Explicit validity and
+signed comparison ensure all-negative scores are valid; ties select
+the lowest global token. The final output is exactly 12 little-endian
+bytes: uint32 token followed by signed INT64 score (`<Iq`).
+
+`python.tools.compile_precision_vocabulary_chunk.compile_precision_vocabulary_chunk`
+takes input_codes, flat output-major weight_codes (globally scaled
+balanced signed integers), outputs, token_base, tile_rows, memory_word_bytes
+and ucode_base. The manifest contains the same retained input high/low,
+partial, weight scratch and output tensors as precision projection,
+plus token_base and the uint32_token_int64_score_le encoding.
+Chunk size must fit SRAM and microcode; the entire vocabulary need
+not fit in one launch. All chunks must use the same quantization
+scale. `reduce_precision_chunk_winners` compares only verified actual
+12-byte records, validates contiguous token ranges and valid signed48
+scores, and uses identical lowest-ID tie behavior. No host dot
+products or intermediate requantization are required.
+
+Independent signed INT64 reference tests passed on 64- and 256-bit memory paths using K896 and K4864, a negative
+score magnitude exceeding INT32 with equal winners across tiles and
+chunks above token 131072, and a positive score exceeding INT32 near
+the uint32 maximum. All retained partial and output bytes matched,
+including the independently checked raw INT64 projection. The negative tie
+returned token 131072 with score -479142608896; the uint32 boundary
+tie returned token 4294967294 with score 5222680231936. The new
+selection neither truncates scores to INT32 nor compares saturated
+INT16 codes. Existing raw64 and INT16 paths remain unchanged.
+The simulator also checks precisely 12 winner-write edges per final
+combine-select instruction, and none on intermediate tiles.
+
+```sh
+ctest --test-dir sim/verilator/build -R NPU_Precision_Vocabulary --output-on-failure
+```
+
+This is a bounded output-selection primitive, not a full trained
+checkpoint generation result or a physical timing measurement.

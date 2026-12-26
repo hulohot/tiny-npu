@@ -134,6 +134,7 @@ The following table describes the target ISA. The current engine implementations
 | 0x0F | MUL16 | Vector | Scaled signed multiply | same as ADD16 |
 | 0x10 | SILU16 | Vector | Scaled signed SiLU, integer sigmoid | same as ADD16, src1 and fracB ignored |
 | 0x11 | SWIGLU16 | Vector | Fused signed SiLU(A)*B | same as ADD16 |
+| 0x12 | COMBINE_SELECT | Vector | Signed full-precision global argmax | dst, src0=HH plane, M=token high16, N=rows, K=plane stride bytes, imm=token low16, flags4/5=first/last |
 | 0xFE | BARRIER | - | Wait all engines | - |
 | 0xFF | END | - | End of program | - |
 

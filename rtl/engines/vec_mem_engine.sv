@@ -13,6 +13,7 @@ module vec_mem_engine #(
     input  logic [2:0] operation,
     input logic [2:0] precision_op,
     input logic [7:0] precision_frac_a,
+    input logic [2:0] combine_select,
     input logic mul_q4,
     input  logic [15:0] num_elements,
     input  logic [15:0] num_rows, src_stride, dst_stride,
@@ -31,7 +32,7 @@ module vec_mem_engine #(
     output logic wr_en
 );
     typedef enum logic [4:0] {
-        IDLE, START_ALU, READ_SRAM, FEED_ALU, WRITE_SRAM, WAIT_ALU, COMPLETE, COPY2D_CAPTURE, COPY2D_WRITE, CAPTURE_ALU, COMB_READ, COMB_CAPTURE, COMB_ACCUM, COMB_SCALE, COMB_FORMAT, COMB_WRITE, PRECISION
+        IDLE, START_ALU, READ_SRAM, FEED_ALU, WRITE_SRAM, WAIT_ALU, COMPLETE, COPY2D_CAPTURE, COPY2D_WRITE, CAPTURE_ALU, COMB_READ, COMB_CAPTURE, COMB_ACCUM, COMB_SCALE, COMB_FORMAT, COMB_WRITE, PRECISION, COMB_WINNER_WRITE
     } state_t;
     state_t state;
     logic [15:0] a_base, b_base, dst_base, count, index;
@@ -42,7 +43,13 @@ module vec_mem_engine #(
     // Balanced signed byte decomposition: HH*65536+(HL+LH)*256+LL.
     // Four signed INT32 partial planes share one SRAM byte read port.
     logic [1:0] comb_plane, comb_byte;
-    logic [2:0] comb_outbyte;
+    logic [3:0] comb_outbyte;
+    logic comb_select_hold,comb_last_hold,comb_best_valid;
+    logic [31:0] comb_token_base,comb_current_token,comb_best_token;
+    logic signed [63:0] comb_best_score;
+    logic [95:0] comb_winner;
+    assign comb_current_token=comb_token_base+32'(index);
+    assign comb_winner={comb_best_score,comb_best_token};
     logic [31:0] comb_part;
     logic signed [47:0] comb_sum, comb_term;
     logic signed [63:0] comb_product, comb_result;
@@ -85,11 +92,11 @@ module vec_mem_engine #(
                         op == 3'b011 || op == 3'b101);
     assign rd_addr = state==PRECISION ? precision_rd : combine ? a_base + (16'(comb_plane) * a_stride) + (index << 2) + 16'(comb_byte) : a_base + index;
     assign rd_addr_b = state==PRECISION ? precision_rd_b : b_base + index;
-    assign wr_addr = state==PRECISION ? precision_wr : combine ? dst_base + (index << (q4_hold ? 1 : 3)) + 16'(comb_outbyte) : dst_base + index;
+    assign wr_addr = state==PRECISION ? precision_wr : state==COMB_WINNER_WRITE ? dst_base+16'(comb_outbyte) : combine ? dst_base + (index << (q4_hold ? 1 : 3)) + 16'(comb_outbyte) : dst_base + index;
     assign rd_en = state==PRECISION ? precision_rd_en : (state == READ_SRAM || state == COMB_READ);
     assign rd_en_b = state==PRECISION ? precision_rd_en_b : rd_en && binary_op;
-    assign wr_data = state==PRECISION ? precision_data : combine ? comb_result[8*comb_outbyte +: 8] : (copy_direct ? copy_byte : alu_out);
-    assign wr_en = state==PRECISION ? precision_wr_en : ((state == WRITE_SRAM) && alu_out_valid) || state == COPY2D_WRITE || state == COMB_WRITE;
+    assign wr_data = state==PRECISION ? precision_data : state==COMB_WINNER_WRITE ? comb_winner[8*comb_outbyte +: 8] : combine ? comb_result[8*comb_outbyte[2:0] +: 8] : (copy_direct ? copy_byte : alu_out);
+    assign wr_en = state==PRECISION ? precision_wr_en : ((state == WRITE_SRAM) && alu_out_valid) || state == COPY2D_WRITE || state == COMB_WRITE || state == COMB_WINNER_WRITE;
 
     // Use the entire 16-bit instruction count; 4096 must not truncate to zero.
     vec_engine #(.DATA_WIDTH(DATA_WIDTH), .MAX_ELEMENTS(65536)) alu (
@@ -116,6 +123,8 @@ module vec_mem_engine #(
             operand_a <= '0; operand_b <= '0;
             comb_plane <= '0; comb_byte <= '0; comb_outbyte <= '0;
             comb_part <= '0; comb_sum <= '0; comb_product <= '0; comb_result <= '0; comb_scale_shift <= '0;
+            comb_select_hold<=1'b0;comb_last_hold<=1'b0;comb_best_valid<=1'b0;
+            comb_token_base<='0;comb_best_token<='0;comb_best_score<='0;
         end else begin
             case (state)
                 IDLE: if (start) begin
@@ -130,6 +139,9 @@ module vec_mem_engine #(
                     a_stride <= src_stride;
                     d_stride <= dst_stride;
                     comb_scale_shift <= dst_stride;
+                    comb_select_hold<=combine_select[2];comb_last_hold<=combine_select[1];
+                    comb_token_base<={num_rows,dst_stride};
+                    if(combine_select[2] && combine_select[0]) comb_best_valid<=1'b0;
                     comb_plane <= '0; comb_byte <= '0; comb_outbyte <= '0; comb_sum <= '0;
                     if (precision_start) state <= PRECISION;
                     else if (num_elements == 0 || (operation == 3'b111 && num_rows == 0))
@@ -205,21 +217,37 @@ module vec_mem_engine #(
                     state <= COMB_FORMAT;
                 end
                 COMB_FORMAT: begin
+                    if(comb_select_hold) begin
+                        if(!comb_best_valid || comb_product>comb_best_score ||
+                            (comb_product==comb_best_score && comb_current_token<comb_best_token)) begin
+                            comb_best_valid<=1'b1;comb_best_score<=comb_product;comb_best_token<=comb_current_token;
+                        end
+                        if(index==count-16'd1) state<=comb_last_hold ? COMB_WINNER_WRITE : COMPLETE;
+                        else begin
+                            index<=index+16'd1;comb_plane<='0;comb_byte<='0;comb_sum<='0;
+                            state<=COMB_READ;
+                        end
+                    end else begin
                     if (!q4_hold) comb_result <= comb_product;
                     else if (comb_rounded > 64'sd32767) comb_result <= 64'sd32767;
                     else if (comb_rounded < -64'sd32768) comb_result <= -64'sd32768;
                     else comb_result <= comb_rounded;
                     state <= COMB_WRITE;
+                    end
                 end
                 COMB_WRITE: begin
-                    if (comb_outbyte == (q4_hold ? 3'd1 : 3'd7)) begin
+                    if (comb_outbyte == (q4_hold ? 4'd1 : 4'd7)) begin
                         if (index == count-16'd1) state <= COMPLETE;
                         else begin
                             index <= index + 16'd1;
                             comb_plane <= '0; comb_byte <= '0; comb_outbyte <= '0; comb_sum <= '0;
                             state <= COMB_READ;
                         end
-                    end else comb_outbyte <= comb_outbyte + 3'd1;
+                    end else comb_outbyte <= comb_outbyte + 4'd1;
+                end
+                COMB_WINNER_WRITE: begin
+                    if(comb_outbyte==4'd11) state<=COMPLETE;
+                    else comb_outbyte<=comb_outbyte+4'd1;
                 end
                 PRECISION: if(precision_busy && precision_done) state<=COMPLETE;
                 COMPLETE: state <= IDLE;

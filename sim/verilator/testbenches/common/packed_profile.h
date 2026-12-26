@@ -23,6 +23,7 @@ struct PackedProfile {
     std::array<uint64_t, NUM_ENGINES> busy{}, starts{};
     uint64_t total=0, fetch=0, fetch_requests=0, control=0, overlap=0;
     uint64_t gemm_dma_overlap=0,gemm_fetch_overlap=0,unexpected_overlap=0;
+    uint64_t precision_winner_writes=0;
     uint64_t read_bytes=0, write_bytes=0, ar=0, aw=0, r=0, w=0, b=0, expected_r=0, rlast=0, expected_w=0, wlast=0;
     // Cycles blocked at each channel (includes memory response latency).
     std::array<uint64_t, 5> waits{};
@@ -47,6 +48,7 @@ struct PackedProfile {
         starts[LAYERNORM]+=root.npu_top__DOT__layernorm_start;
         starts[GELU]+=root.npu_top__DOT__gelu_start;
         starts[VECTOR]+=root.npu_top__DOT__vec_start;
+        precision_winner_writes+=(root.npu_top__DOT__vec__DOT__state==17);
         starts[dma]+=root.npu_top__DOT__dma_start;
         unsigned n=0;
         for(unsigned i=0;i<NUM_ENGINES;++i) {
@@ -87,7 +89,7 @@ struct PackedProfile {
     bool validate(const std::vector<uint8_t>& program, unsigned measured,
                   size_t expected_reads, size_t expected_writes) const {
         std::array<uint64_t,NUM_ENGINES> expected{};
-        uint64_t expected_fast=0, expected_fast_a=0, expected_fast_b=0, expected_fast_write=0, expected_score_write=0, expected_chunked=0, expected_raw_rows=0;
+        uint64_t expected_fast=0, expected_fast_a=0, expected_fast_b=0, expected_fast_write=0, expected_score_write=0, expected_chunked=0, expected_raw_rows=0,expected_precision_writes=0;
         for(size_t i=0;i<program.size();i+=16) {
             switch(program[i]) {
                 case 0x01: ++expected[DMA_LOAD]; break;
@@ -129,6 +131,7 @@ struct PackedProfile {
                     break;
                 }
                 case 0x04: case 0x08: case 0x09: case 0x0a: case 0x0b: case 0x0c: case 0x0e: case 0x0f: case 0x10: case 0x11: ++expected[VECTOR]; break;
+                case 0x12: ++expected[VECTOR]; if(program[i+1]&0x20) expected_precision_writes+=12; break;
                 case 0x05: ++expected[SOFTMAX]; break;
                 case 0x06: case 0x0d: ++expected[LAYERNORM]; break;
                 case 0x07: ++expected[GELU]; break;
@@ -145,6 +148,7 @@ struct PackedProfile {
             // quantized SRAM write to commit. Keep exact stream counts.
             gemm_states[19]==6*expected_fast+expected_fast_write+expected_chunked && gemm_states[20]==expected_fast_write &&
             gemm_states[25]==4*expected_score_write && gemm_states[26]==expected_raw_rows && gemm_states[27]==4*expected_raw_rows &&
+            precision_winner_writes==expected_precision_writes &&
             read_bytes==expected_reads && write_bytes==expected_writes &&
             expected_r==r && ar==rlast && aw==b && expected_w==w && aw==wlast;
     }

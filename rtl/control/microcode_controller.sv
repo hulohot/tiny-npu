@@ -77,6 +77,7 @@ module microcode_controller #(
     output logic [2:0]                vec_op,
     output logic [2:0]                vec_precision_op,
     output logic [7:0]                vec_precision_frac_a,
+    output logic [2:0]                vec_combine_select,
     output logic                      vec_mul_q4,
     output logic [15:0]               vec_count,
     output logic [15:0]               vec_rows, vec_src_stride,
@@ -137,6 +138,7 @@ module microcode_controller #(
     localparam OPCODE_MUL16 = 8'h0F;
     localparam OPCODE_SILU16 = 8'h10;
     localparam OPCODE_SWIGLU16 = 8'h11;
+    localparam OPCODE_COMBINE_SELECT = 8'h12;
     
     localparam OPCODE_BARRIER   = 8'hFE;
     localparam OPCODE_END       = 8'hFF;
@@ -187,7 +189,7 @@ module microcode_controller #(
             OPCODE_SOFTMAX:   target_engine = ENGINE_SOFTMAX;
             OPCODE_LAYERNORM, OPCODE_RMS16: target_engine = ENGINE_LAYERNORM;
             OPCODE_GELU:      target_engine = ENGINE_GELU;
-            OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY, OPCODE_VEC_COPY2D, OPCODE_VEC_COMBINE, OPCODE_ADD16, OPCODE_MUL16, OPCODE_SILU16, OPCODE_SWIGLU16:
+            OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY, OPCODE_VEC_COPY2D, OPCODE_VEC_COMBINE, OPCODE_ADD16, OPCODE_MUL16, OPCODE_SILU16, OPCODE_SWIGLU16, OPCODE_COMBINE_SELECT:
                               target_engine = ENGINE_VEC;
             OPCODE_DMA_LOAD,
             OPCODE_DMA_STORE: target_engine = ENGINE_DMA;
@@ -283,7 +285,7 @@ module microcode_controller #(
             layernorm_src <= '0; layernorm_dst <= '0; layernorm_gamma <= '0; layernorm_beta <= '0;
             gelu_count <= '0; gelu_high_precision <= 1'b0; silu_mode <= 1'b0;
             gelu_src <= '0; gelu_dst <= '0;
-            vec_op <= '0; vec_precision_op <= '0; vec_precision_frac_a <= '0; vec_mul_q4 <= 1'b0; vec_count <= '0; vec_imm <= '0;
+            vec_op <= '0; vec_precision_op <= '0; vec_precision_frac_a <= '0; vec_combine_select <= '0; vec_mul_q4 <= 1'b0; vec_count <= '0; vec_imm <= '0;
             vec_rows <= '0; vec_src_stride <= '0;
             vec_src_a <= '0; vec_src_b <= '0; vec_dst <= '0;
             dma_direction <= '0; dma_byte_count <= '0;
@@ -417,7 +419,7 @@ module microcode_controller #(
                                 end
                             end
                             
-                            OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY, OPCODE_VEC_COPY2D, OPCODE_VEC_COMBINE, OPCODE_ADD16, OPCODE_MUL16, OPCODE_SILU16, OPCODE_SWIGLU16: begin
+                            OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY, OPCODE_VEC_COPY2D, OPCODE_VEC_COMBINE, OPCODE_ADD16, OPCODE_MUL16, OPCODE_SILU16, OPCODE_SWIGLU16, OPCODE_COMBINE_SELECT: begin
                                 if (dispatch_ready) begin
                                     vec_start <= 1'b1;
                                     vec_count <= current_instr.n;
@@ -429,6 +431,7 @@ module microcode_controller #(
                                     vec_dst <= current_instr.dst;
                                     // Precision modes are separate from the original byte opcodes.
                                     vec_precision_frac_a <= current_instr.flags;
+                                    vec_combine_select <= current_instr.opcode == OPCODE_COMBINE_SELECT ? {1'b1,current_instr.flags[5:4]} : 3'b000;
                                     case (current_instr.opcode)
                                         OPCODE_ADD16: vec_precision_op <= 3'd1;
                                         OPCODE_MUL16: vec_precision_op <= 3'd2;
@@ -442,7 +445,7 @@ module microcode_controller #(
                                         OPCODE_VEC_ADD: vec_op <= 3'b001; // ADD
                                         OPCODE_VEC_MUL: vec_op <= 3'b010; // MUL
                                         OPCODE_VEC_COPY: vec_op <= 3'b110; // COPY
-                                        OPCODE_VEC_COMBINE: vec_op <= 3'b100; // balanced-byte partial combine
+                                        OPCODE_VEC_COMBINE, OPCODE_COMBINE_SELECT: vec_op <= 3'b100; // balanced-byte partial combine
                                         OPCODE_VEC_COPY2D: vec_op <= 3'b111; // COPY2D
                                         default: vec_op <= 3'b000;
                                     endcase

@@ -440,3 +440,49 @@ four write cycles per row.
 ```sh
 ctest --test-dir sim/verilator/build -R NPU_Raw_GEMV --output-on-failure
 ```
+
+## Full-precision global greedy vocabulary chunks
+
+Opcode 0x12 consumes the same four signed INT32 partial planes as
+COMBINE. It compares the exact complete signed48 sum, sign-extended
+to INT64, rather than any requantized activation. The global uint32
+token is M.high16 (all bits of M) concatenated with IMM.low16
+(all bits of IMM), plus the local output row index. Flag4 starts
+a new selection by invalidating the previous best; flag5 exports
+the winner after the last row. The best score and token persist
+across intermediate tiles in the same launch. Explicit validity and
+signed comparison ensure all-negative scores are valid; ties select
+the lowest global token. The final output is exactly 12 little-endian
+bytes: uint32 token followed by signed INT64 score (`<Iq`).
+
+`python.tools.compile_precision_vocabulary_chunk.compile_precision_vocabulary_chunk`
+takes input_codes, flat output-major weight_codes (globally scaled
+balanced signed integers), outputs, token_base, tile_rows, memory_word_bytes
+and ucode_base. The manifest contains the same retained input high/low,
+partial, weight scratch and output tensors as precision projection,
+plus token_base and the uint32_token_int64_score_le encoding.
+Chunk size must fit SRAM and microcode; the entire vocabulary need
+not fit in one launch. All chunks must use the same quantization
+scale. `reduce_precision_chunk_winners` compares only verified actual
+12-byte records, validates contiguous token ranges and valid signed48
+scores, and uses identical lowest-ID tie behavior. No host dot
+products or intermediate requantization are required.
+
+Independent signed INT64 reference tests passed on 64- and 256-bit memory paths using K896 and K4864, a negative
+score magnitude exceeding INT32 with equal winners across tiles and
+chunks above token 131072, and a positive score exceeding INT32 near
+the uint32 maximum. All retained partial and output bytes matched,
+including the independently checked raw INT64 projection. The negative tie
+returned token 131072 with score -479142608896; the uint32 boundary
+tie returned token 4294967294 with score 5222680231936. The new
+selection neither truncates scores to INT32 nor compares saturated
+INT16 codes. Existing raw64 and INT16 paths remain unchanged.
+The simulator also checks precisely 12 winner-write edges per final
+combine-select instruction, and none on intermediate tiles.
+
+```sh
+ctest --test-dir sim/verilator/build -R NPU_Precision_Vocabulary --output-on-failure
+```
+
+This is a bounded output-selection primitive, not a full trained
+checkpoint generation result or a physical timing measurement.

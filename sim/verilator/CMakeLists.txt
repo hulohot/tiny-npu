@@ -152,6 +152,7 @@ set(RTL_SOURCES
     ${ENGINES_DIR}/vec_mem_engine.sv
     ${ENGINES_DIR}/gelu_mem_engine.sv
     ${ENGINES_DIR}/layernorm_mem_engine.sv
+    ${ENGINES_DIR}/rmsnorm_wide_mem_engine.sv
     ${ENGINES_DIR}/softmax_mem_engine.sv
     ${MEM_DIR}/sram_top.sv
     ${MEM_DIR}/dma_engine.sv

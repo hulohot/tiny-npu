@@ -33,7 +33,8 @@ unsupported large-model throughput or physical timing claim is made.
 
 ## Remaining substrate work
 
-- Integrate standalone streamed projections into the full model compiler.
+- Integrate the position-zero one-block primitive into the full model
+  compiler, including nonzero RoPE and resident GQA cache.
 - Extend compiler allocation, positional rotation, grouped cache and
   microcode paging to accommodate larger layer shapes, and validate with
   synthetic and real checkpoint references.
@@ -84,3 +85,60 @@ stalled-AXI model, same numerical inputs for both memory interfaces):
 All output values, guards and DMA byte sequences are exact against the
 independent reference. These are isolated synthetic projection cycles,
 not a complete Qwen2 token latency or hardware frequency.
+
+
+## Position-zero one-block numerical program
+
+`python.tools.compile_qwen_block` compiles one full one-token decoder
+block at exactly the Qwen2-0.5B hidden/FFN/head dimensions. It retains
+a persistent residual, one 29,184-byte weight tile slot, reusable norm
+and projection buffers, two FFN vectors and compact K/V. All projection
+GEMMs cover complete K dimensions before requantization. The 14 query
+heads share two KV heads. Position-zero RoPE is the mathematical identity;
+each QK dot, single-token causal softmax and probability-times-V context
+GEMM nevertheless executes in RTL. Context overwrites each corresponding
+dead query slice, not a host copy. Actual hardware does RMSNorm, optional
+Q/K/V saturating bias, attention output projection, first residual, second
+RMSNorm, gate and up projections, in-place SiLU and Q4 gating, down
+projection and final residual.
+
+The compiler uses fixed Q4 activations with optional per-matrix scales,
+RMS epsilon 2^-16 and signed saturating bias. It requires
+`input_codes` and `block` containing `g1,g2,wq,wk,wv,wo,w1,w_up,w2`
+(gate is w1; down is w2), optional `weight_scales` and `bq,bk,bv`.
+Matrix weights are flattened output-major [output,input], matching
+HuggingFace linear weights. Default microcode base 0xB200, weight tile32
+(output projections) or tile6 (FFN contraction). The synthetic program
+fits in 44,288 SRAM workspace bytes and 1,113 raw instructions (17,808
+microcode bytes), with 18 independently checked DDR intermediate audits.
+The test checks all 12 retained SRAM regions and guards; the reference
+uses independent integer population normalization, matrix products,
+explicit grouped head mapping, mathematical softmax for a single visible
+token, Q4 SiLU/multiply and residuals. No data-dependent intermediate is
+loaded onto the chip.
+
+```sh
+python -m python.tools.compile_qwen_block spec.json packed_block
+ctest --test-dir sim/verilator/build -R NPU_Qwen_Block --output-on-failure
+```
+
+The packed runner exports `actual_output.bin` atomically only after all
+numerical, DMA, audit, guard and profiling checks pass, and removes a
+previous output before a new run. This permits a future staged launch
+to consume actual residual bytes, not an independently computed host
+activation. A failed run leaves no generic output.
+
+This establishes one synthetic decoder block at absolute position zero.
+It does not support nonzero positions, multiple layers of a real
+checkpoint, full vocabulary/token generation, or make any physical
+performance claim.
+
+The synthetic full block passed Verilator 5.032 on the configurable
+256-bit memory path with the deterministic stalled-AXI model: **9,268,995
+cycles**, 546 GEMM launches, 14 softmax launches, two wide RMSNorm launches,
+14,913,280 DDR read bytes and 28,060 write bytes (including all audits).
+All 18 intermediate snapshots, 12 retained tensors, guards and actual
+residual bytes matched the independent reference. A separate rerun with
+an intentionally incorrect output check failed and removed the previous
+generic output. These are full one-block simulated cycles, not complete
+Qwen2 token latency or measured silicon throughput.

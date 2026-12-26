@@ -29,14 +29,36 @@ module vec_mem_engine #(
     output logic wr_en
 );
     typedef enum logic [3:0] {
-        IDLE, START_ALU, READ_SRAM, FEED_ALU, WRITE_SRAM, WAIT_ALU, COMPLETE, COPY2D_CAPTURE, COPY2D_WRITE, CAPTURE_ALU
+        IDLE, START_ALU, READ_SRAM, FEED_ALU, WRITE_SRAM, WAIT_ALU, COMPLETE, COPY2D_CAPTURE, COPY2D_WRITE, CAPTURE_ALU, COMB_READ, COMB_CAPTURE, COMB_ACCUM, COMB_SCALE, COMB_FORMAT, COMB_WRITE
     } state_t;
     state_t state;
     logic [15:0] a_base, b_base, dst_base, count, index;
     logic [2:0] op;
     logic q4_hold;
     logic [15:0] rows_left, a_stride, d_stride;
-    logic copy2d, copy_direct;
+    logic copy2d, copy_direct, combine;
+    // Balanced signed byte decomposition: HH*65536+(HL+LH)*256+LL.
+    // Four signed INT32 partial planes share one SRAM byte read port.
+    logic [1:0] comb_plane, comb_byte;
+    logic [2:0] comb_outbyte;
+    logic [31:0] comb_part;
+    logic signed [47:0] comb_sum, comb_term;
+    logic signed [63:0] comb_product, comb_result;
+    logic [15:0] comb_scale_shift;
+    logic signed [63:0] comb_rounded;
+    assign combine = op == 3'b100;
+    always_comb begin
+        comb_term = {{16{comb_part[31]}},comb_part};
+        case (comb_plane)
+            2'd0: comb_term = comb_term <<< 16;
+            2'd1, 2'd2: comb_term = comb_term <<< 8;
+            default: ;
+        endcase
+        comb_rounded = comb_product;
+        if (comb_scale_shift[7:0] >= 8'd63) comb_rounded = '0;
+        else if (comb_scale_shift[7:0] != 0)
+            comb_rounded = (comb_product + (64'sd1 <<< (comb_scale_shift[7:0]-8'd1))) >>> comb_scale_shift[7:0];
+    end
     assign copy2d = op == 3'b111;
     assign copy_direct = copy2d || op == 3'b110;
     logic [DATA_WIDTH-1:0] imm, alu_out, copy_byte, operand_a, operand_b;
@@ -47,13 +69,13 @@ module vec_mem_engine #(
     assign done = (state == COMPLETE);
     assign binary_op = (op == 3'b001 || op == 3'b010 ||
                         op == 3'b011 || op == 3'b101);
-    assign rd_addr = a_base + index;
+    assign rd_addr = combine ? a_base + (16'(comb_plane) * a_stride) + (index << 2) + 16'(comb_byte) : a_base + index;
     assign rd_addr_b = b_base + index;
-    assign wr_addr = dst_base + index;
-    assign rd_en = (state == READ_SRAM);
+    assign wr_addr = combine ? dst_base + (index << (q4_hold ? 1 : 3)) + 16'(comb_outbyte) : dst_base + index;
+    assign rd_en = (state == READ_SRAM || state == COMB_READ);
     assign rd_en_b = rd_en && binary_op;
-    assign wr_data = copy_direct ? copy_byte : alu_out;
-    assign wr_en = ((state == WRITE_SRAM) && alu_out_valid) || state == COPY2D_WRITE;
+    assign wr_data = combine ? comb_result[8*comb_outbyte +: 8] : (copy_direct ? copy_byte : alu_out);
+    assign wr_en = ((state == WRITE_SRAM) && alu_out_valid) || state == COPY2D_WRITE || state == COMB_WRITE;
 
     // Use the entire 16-bit instruction count; 4096 must not truncate to zero.
     vec_engine #(.DATA_WIDTH(DATA_WIDTH), .MAX_ELEMENTS(65536)) alu (
@@ -78,6 +100,8 @@ module vec_mem_engine #(
             imm <= '0;
             copy_byte <= '0;
             operand_a <= '0; operand_b <= '0;
+            comb_plane <= '0; comb_byte <= '0; comb_outbyte <= '0;
+            comb_part <= '0; comb_sum <= '0; comb_product <= '0; comb_result <= '0; comb_scale_shift <= '0;
         end else begin
             case (state)
                 IDLE: if (start) begin
@@ -91,8 +115,11 @@ module vec_mem_engine #(
                     rows_left <= num_rows;
                     a_stride <= src_stride;
                     d_stride <= dst_stride;
+                    comb_scale_shift <= dst_stride;
+                    comb_plane <= '0; comb_byte <= '0; comb_outbyte <= '0; comb_sum <= '0;
                     if (num_elements == 0 || (operation == 3'b111 && num_rows == 0))
                         state <= COMPLETE;
+                    else if (operation == 3'b100) state <= COMB_READ;
                     else state <= (operation == 3'b111 || operation == 3'b110) ? READ_SRAM : START_ALU;
                 end
                 START_ALU: state <= READ_SRAM;
@@ -140,6 +167,45 @@ module vec_mem_engine #(
                 end
                 // The final write is committed before completion is visible.
                 WAIT_ALU: if (alu_done || !alu_busy) state <= COMPLETE;
+                COMB_READ: state <= COMB_CAPTURE;
+                COMB_CAPTURE: begin
+                    comb_part[8*comb_byte +: 8] <= rd_data;
+                    if (comb_byte == 2'd3) begin
+                        comb_byte <= '0; state <= COMB_ACCUM;
+                    end else begin
+                        comb_byte <= comb_byte + 2'd1; state <= COMB_READ;
+                    end
+                end
+                COMB_ACCUM: begin
+                    comb_sum <= comb_sum + comb_term;
+                    if (comb_plane == 2'd3) state <= COMB_SCALE;
+                    else begin
+                        comb_plane <= comb_plane + 2'd1; state <= COMB_READ;
+                    end
+                end
+                COMB_SCALE: begin
+                    comb_product <= q4_hold
+                        ? $signed(64'(comb_sum)) * $signed({1'b0,comb_scale_shift[15:8]})
+                        : $signed(64'(comb_sum));
+                    state <= COMB_FORMAT;
+                end
+                COMB_FORMAT: begin
+                    if (!q4_hold) comb_result <= comb_product;
+                    else if (comb_rounded > 64'sd32767) comb_result <= 64'sd32767;
+                    else if (comb_rounded < -64'sd32768) comb_result <= -64'sd32768;
+                    else comb_result <= comb_rounded;
+                    state <= COMB_WRITE;
+                end
+                COMB_WRITE: begin
+                    if (comb_outbyte == (q4_hold ? 3'd1 : 3'd7)) begin
+                        if (index == count-16'd1) state <= COMPLETE;
+                        else begin
+                            index <= index + 16'd1;
+                            comb_plane <= '0; comb_byte <= '0; comb_outbyte <= '0; comb_sum <= '0;
+                            state <= COMB_READ;
+                        end
+                    end else comb_outbyte <= comb_outbyte + 3'd1;
+                end
                 COMPLETE: state <= IDLE;
                 default: state <= IDLE;
             endcase

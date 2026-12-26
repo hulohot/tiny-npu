@@ -108,7 +108,8 @@ module npu_top #(
     logic [15:0] layernorm_dim, layernorm_rows, layernorm_src, layernorm_dst, layernorm_gamma, layernorm_beta;
     logic [15:0] gelu_count, gelu_src, gelu_dst;
     
-    logic [2:0] vec_op;
+    logic [2:0] vec_op,vec_precision_op;
+    logic [7:0] vec_precision_frac_a;
     logic vec_mul_q4;
     logic [15:0] vec_count;
     logic [15:0] vec_rows, vec_src_stride;
@@ -298,6 +299,7 @@ module npu_top #(
         .vec_start(vec_start),
         .vec_busy(vec_busy),
         .vec_op(vec_op), .vec_mul_q4(vec_mul_q4),
+        .vec_precision_op(vec_precision_op), .vec_precision_frac_a(vec_precision_frac_a),
         .vec_count(vec_count),
         .vec_rows(vec_rows), .vec_src_stride(vec_src_stride),
         .vec_imm(vec_imm),
@@ -459,6 +461,7 @@ module npu_top #(
         .clk(clk), .rst_n(rst_n),
         .start(vec_start), .busy(vec_busy), .done(vec_done),
         .operation(vec_op), .mul_q4(vec_mul_q4), .num_elements(vec_count),
+        .precision_op(vec_precision_op), .precision_frac_a(vec_precision_frac_a),
         .immediate(vec_imm[DATA_WIDTH-1:0]),
         .num_rows(vec_rows), .src_stride(vec_src_stride), .dst_stride(vec_imm),
         .src_a_addr(vec_src_a), .src_b_addr(vec_src_b), .dst_addr(vec_dst),

@@ -125,7 +125,7 @@ struct PackedProfile {
                     }
                     break;
                 }
-                case 0x04: case 0x08: case 0x09: case 0x0a: case 0x0b: case 0x0c: ++expected[VECTOR]; break;
+                case 0x04: case 0x08: case 0x09: case 0x0a: case 0x0b: case 0x0c: case 0x0e: case 0x0f: case 0x10: case 0x11: ++expected[VECTOR]; break;
                 case 0x05: ++expected[SOFTMAX]; break;
                 case 0x06: case 0x0d: ++expected[LAYERNORM]; break;
                 case 0x07: ++expected[GELU]; break;

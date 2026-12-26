@@ -75,6 +75,8 @@ module microcode_controller #(
     output logic                      vec_start,
     input  logic                      vec_busy,
     output logic [2:0]                vec_op,
+    output logic [2:0]                vec_precision_op,
+    output logic [7:0]                vec_precision_frac_a,
     output logic                      vec_mul_q4,
     output logic [15:0]               vec_count,
     output logic [15:0]               vec_rows, vec_src_stride,
@@ -131,6 +133,10 @@ module microcode_controller #(
     localparam OPCODE_VEC_COPY2D = 8'h0B;
     localparam OPCODE_VEC_COMBINE = 8'h0C;
     localparam OPCODE_RMS16 = 8'h0D;
+    localparam OPCODE_ADD16 = 8'h0E;
+    localparam OPCODE_MUL16 = 8'h0F;
+    localparam OPCODE_SILU16 = 8'h10;
+    localparam OPCODE_SWIGLU16 = 8'h11;
     
     localparam OPCODE_BARRIER   = 8'hFE;
     localparam OPCODE_END       = 8'hFF;
@@ -181,7 +187,7 @@ module microcode_controller #(
             OPCODE_SOFTMAX:   target_engine = ENGINE_SOFTMAX;
             OPCODE_LAYERNORM, OPCODE_RMS16: target_engine = ENGINE_LAYERNORM;
             OPCODE_GELU:      target_engine = ENGINE_GELU;
-            OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY, OPCODE_VEC_COPY2D, OPCODE_VEC_COMBINE:
+            OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY, OPCODE_VEC_COPY2D, OPCODE_VEC_COMBINE, OPCODE_ADD16, OPCODE_MUL16, OPCODE_SILU16, OPCODE_SWIGLU16:
                               target_engine = ENGINE_VEC;
             OPCODE_DMA_LOAD,
             OPCODE_DMA_STORE: target_engine = ENGINE_DMA;
@@ -277,7 +283,7 @@ module microcode_controller #(
             layernorm_src <= '0; layernorm_dst <= '0; layernorm_gamma <= '0; layernorm_beta <= '0;
             gelu_count <= '0; gelu_high_precision <= 1'b0; silu_mode <= 1'b0;
             gelu_src <= '0; gelu_dst <= '0;
-            vec_op <= '0; vec_mul_q4 <= 1'b0; vec_count <= '0; vec_imm <= '0;
+            vec_op <= '0; vec_precision_op <= '0; vec_precision_frac_a <= '0; vec_mul_q4 <= 1'b0; vec_count <= '0; vec_imm <= '0;
             vec_rows <= '0; vec_src_stride <= '0;
             vec_src_a <= '0; vec_src_b <= '0; vec_dst <= '0;
             dma_direction <= '0; dma_byte_count <= '0;
@@ -411,7 +417,7 @@ module microcode_controller #(
                                 end
                             end
                             
-                            OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY, OPCODE_VEC_COPY2D, OPCODE_VEC_COMBINE: begin
+                            OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY, OPCODE_VEC_COPY2D, OPCODE_VEC_COMBINE, OPCODE_ADD16, OPCODE_MUL16, OPCODE_SILU16, OPCODE_SWIGLU16: begin
                                 if (dispatch_ready) begin
                                     vec_start <= 1'b1;
                                     vec_count <= current_instr.n;
@@ -421,6 +427,15 @@ module microcode_controller #(
                                     vec_src_a <= current_instr.src0;
                                     vec_src_b <= current_instr.src1;
                                     vec_dst <= current_instr.dst;
+                                    // Precision modes are separate from the original byte opcodes.
+                                    vec_precision_frac_a <= current_instr.flags;
+                                    case (current_instr.opcode)
+                                        OPCODE_ADD16: vec_precision_op <= 3'd1;
+                                        OPCODE_MUL16: vec_precision_op <= 3'd2;
+                                        OPCODE_SILU16: vec_precision_op <= 3'd3;
+                                        OPCODE_SWIGLU16: vec_precision_op <= 3'd4;
+                                        default: vec_precision_op <= '0;
+                                    endcase
                                     // Map opcode to vec engine op
                                     vec_mul_q4 <= (current_instr.opcode == OPCODE_VEC_MUL || current_instr.opcode == OPCODE_VEC_COMBINE) && current_instr.flags[0];
                                     case (current_instr.opcode)

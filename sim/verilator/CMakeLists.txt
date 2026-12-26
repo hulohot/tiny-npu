@@ -150,6 +150,7 @@ set(RTL_SOURCES
     ${ENGINES_DIR}/gelu_engine.sv
     ${ENGINES_DIR}/vec_engine.sv
     ${ENGINES_DIR}/vec_mem_engine.sv
+    ${ENGINES_DIR}/vec_precision_mem_engine.sv
     ${ENGINES_DIR}/gelu_mem_engine.sv
     ${ENGINES_DIR}/layernorm_mem_engine.sv
     ${ENGINES_DIR}/rmsnorm_wide_mem_engine.sv
@@ -428,6 +429,10 @@ add_test(NAME NPU_Precision_RMSNorm COMMAND ${Python3_EXECUTABLE} -m python.test
 set_tests_properties(NPU_Precision_RMSNorm PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 add_test(NAME NPU_Precision_RMSNorm_Wide COMMAND ${Python3_EXECUTABLE} -m python.tests.test_precision_rmsnorm_rtl $<TARGET_FILE:test_npu_packed_wide> --memory-word-bytes ${NPU_WIDE_BYTES})
 set_tests_properties(NPU_Precision_RMSNorm_Wide PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. RUN_SERIAL TRUE)
+add_test(NAME NPU_Precision_Vector COMMAND ${Python3_EXECUTABLE} -m python.tests.test_precision_vector_rtl $<TARGET_FILE:test_npu_packed> --memory-word-bytes 8)
+set_tests_properties(NPU_Precision_Vector PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+add_test(NAME NPU_Precision_Vector_Wide COMMAND ${Python3_EXECUTABLE} -m python.tests.test_precision_vector_rtl $<TARGET_FILE:test_npu_packed_wide> --memory-word-bytes ${NPU_WIDE_BYTES})
+set_tests_properties(NPU_Precision_Vector_Wide PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. RUN_SERIAL TRUE)
 
 add_test(NAME Host_Greedy COMMAND ${Python3_EXECUTABLE} -m unittest python.tests.test_rtl_greedy)
 set_tests_properties(Host_Greedy PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../..")

@@ -337,3 +337,62 @@ ctest --test-dir sim/verilator/build -R NPU_Precision_RMSNorm --output-on-failur
 This establishes an isolated higher-precision normalization primitive.
 It is not yet integrated with projection, residual additions, attention
 or SwiGLU in a complete high-precision model.
+
+## Higher-precision residual and fused SwiGLU vector primitives
+
+The separate signed INT16 vector path exposes four opcodes:
+ADD16 (0x0E), MUL16 (0x0F), SILU16 (0x10), fused SWIGLU16 (0x11).
+N counts INT16 elements, flags encodes the signed input A binary point,
+K.low encodes the signed input B binary point, and IMM.low encodes the
+signed output binary point. All fractions are in [-16,16]. Input A
+and B are little-endian signed INT16, and B is ignored for unary SiLU.
+All final output codes round nearest-even and saturate to signed INT16.
+An exact destination alias with either input is valid; shifted
+overlaps are rejected. Odd byte addresses are supported.
+
+ADD16 first aligns the two mantissas exactly to a common binary point
+16 and sums in a bounded signed 64-bit register; MUL16 uses the exact
+signed full product. Both scale only once at output. SILU16 and SWIGLU16
+use a deterministic integer sigmoid approximation:
+
+1. Round absolute real gate magnitude to unsigned Q8, nearest-even.
+2. For |x|<16, linearly interpolate 257 Q16 sigmoid samples at steps
+   of 1/16, rounding the interpolated result nearest-even. For |x|>=16
+   use sigmoid magnitude 1.0. Negative gate uses 1−sigmoid(|x|).
+3. Multiply gate code and (for SWIGLU16) up code by this unsigned
+   Q16 sigmoid value. Requantize only the final result, with no
+   intermediate SiLU saturation in the fused case.
+
+The ROM samples are generated offline from a high-precision sigmoid
+and have integer values in [0,65536]. No floating-point operation is
+performed at runtime. The PWL path is bit-exact against its own
+independent rational/integer reference, not exact floating-point SiLU.
+Exhaustive software checks over signed INT16 inputs at frac8, frac12
+and frac16 found maximum absolute sigmoid errors of 5.79e-5, 5.02e-4
+and 5.02e-4, respectively, against floating-point sigmoid. No
+technology-mapped area, Fmax or power measurement is available.
+
+Verilator 5.032, 256-bit stalled AXI, independently exact full-tensor
+and guard/DMA fixtures:
+
+| Numerical workload | Total cycles |
+|---|---:|
+| 896 residual add, odd-address in place | 10,167 |
+| 4864 multiply, odd-address in place | 52,207 |
+| 896 SiLU, odd-address in place | 13,443 |
+| 4864 fused SwiGLU, odd-address in place | 71,667 |
+
+The independent reference also covers cancellation at maximum
+scale alignment, positive/negative half-rounding ties, saturation
+with extreme binary points and SiLU tails. The packed compiler is
+`python.tools.compile_precision_vector.compile_precision_vector`.
+
+```sh
+ctest --test-dir sim/verilator/build -R NPU_Precision_Vector --output-on-failure
+```
+
+These are individual high-precision primitives, not yet an integrated
+Qwen2 layer or complete high-precision generation result. The balanced
+projection decomposition still restricts positive input codes above
+32639; a future integrated compiler must choose representable scales
+explicitly.

@@ -1,0 +1,71 @@
+{
+  "model": "Qwen/Qwen2-0.5B",
+  "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "token": 151643,
+  "scope": "Isolated actual layer22 down projection, host-prepared calibrated FP64 input, not full RTL hidden-state propagation.",
+  "layer": 22,
+  "rows": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    570
+  ],
+  "weight_bits": 12,
+  "input_frac": 4,
+  "output_frac": 4,
+  "weight_scale": [
+    115,
+    19
+  ],
+  "raw": {
+    "cycles": 304291,
+    "read_bytes": 175104,
+    "write_bytes": 136,
+    "workspace_peak_end": 39552,
+    "instructions": 25,
+    "actual_sha256": "f9bf433c907907717a2fad821a679a98ad4075d0676e58f080254415c40c588f",
+    "log_sha256": "5e98f83693fdd7d33b61750b6feb336335bfbe145b21fdde23dbf2923c6eb74a",
+    "scale": null
+  },
+  "int16": {
+    "cycles": 303999,
+    "read_bytes": 175104,
+    "write_bytes": 34,
+    "workspace_peak_end": 39456,
+    "instructions": 25,
+    "actual_sha256": "3250f8724ef5541a33f63ef3a76949aff0761470cd8b55905ab715be4c3db72d",
+    "log_sha256": "1d757ee0c4d35c47c266cbdf1e7f7e558900d2aa1fa63dd4cb63c65c6f8fb2cc",
+    "scale": [
+      115,
+      19
+    ]
+  },
+  "raw_fp64": {
+    "mae": 0.1299362101978179,
+    "max_error": 0.22854430439663342,
+    "cosine": 0.9999998355588484
+  },
+  "requant_fp64": {
+    "mae": 0.12463748860198086,
+    "max_error": 0.2170228666898944,
+    "cosine": 0.999999848632284
+  },
+  "positional_outlier_row": 570,
+  "fp64_outlier": -1059.322753623949,
+  "maxabs_int64": 77268693,
+  "maxabs_int16": 16949
+}

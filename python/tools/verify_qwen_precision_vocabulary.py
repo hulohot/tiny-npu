@@ -1,0 +1,106 @@
+"""Full signed-wide vocabulary selection from actual Qwen precision RTL residuals.
+
+The final RMSNorm and each chunk's exact wide-score argmax run on RTL.
+The host only parses and compares actual uint32/INT64 winner records across
+chunks and independently audits them. FP64 is used for calibration and
+quality comparison, never to provide a runtime hidden tensor or score.
+"""
+from __future__ import annotations
+import argparse
+import json
+import math
+from pathlib import Path
+import struct
+
+import numpy as np
+
+from python.tools.rtl_qwen_precision_pos0 import Execution, digest
+from python.tools.verify_qwen_precision_rmsnorm import frac_for
+from python.tools.analyze_qwen_precision import weight_quant
+from python.tools.rtl_qwen_pos0 import embedding_rows
+from python.tools.verify_qwen_block import actual_layer,fp_reference
+from python.tools.verify_qwen_projection import Checkpoint,MODEL_ID,MODEL_SHA,REVISION,TOKEN,D,V,L
+
+
+def verify(directory,simulator,layerdir,outdir,start=0,count=V,partial=False,chunk_rows=1024):
+    from python.tools.compile_precision_vocabulary_chunk import compile_precision_vocabulary_chunk
+    from python.tools.compile_block import GUARD
+    layerdir=Path(layerdir)
+    result=json.loads((layerdir/"report.json").read_text())
+    layers=result["completed_layers"]
+    if (result["model_sha256"]!=MODEL_SHA or result["token_id"]!=TOKEN or not layers or
+            not 0<=start<start+count<=V):
+        raise ValueError("Invalid checkpoint/layer/vocabulary evidence")
+    if not partial and (len(layers)!=L or start!=0 or count!=V):
+        raise ValueError("Full model needs all layers and all vocabulary entries")
+    last=layers[-1]
+    final=(layerdir/f"layer{last['layer']:02d}_residual2"/"actual_output.bin").read_bytes()
+    if len(final)!=2*D or digest(final)!=last["output_sha256"]:
+        raise ValueError("Final actual residual mismatch")
+    x=np.frombuffer(final,dtype="<i2").astype(np.int64)
+    ckpt=Checkpoint(directory);run=Execution(simulator,outdir)
+    try:
+        fp=ckpt.tensor("model.embed_tokens.weight",(V,D),row=TOKEN)
+        for i in range(len(layers)):
+            fp=fp_reference(fp,actual_layer(ckpt,i))["output"]
+        gamma=ckpt.tensor("model.norm.weight",(D,))
+        fp_norm=fp/np.sqrt(np.mean(fp*fp)+1e-6)*gamma
+        frac=frac_for(fp_norm)
+        act=run.rms("final_norm",x,last["residual_frac"],gamma,frac)
+        # One global tied-embedding scale for comparable exact raw scores.
+        peak=max(float(abs(embedding_rows(ckpt,a,min(a+8192,V))).max()) for a in range(0,V,8192))
+        _,(mult,shift)=weight_quant(np.asarray([peak]),12)
+        scale=math.ldexp(mult,-shift)
+        ch=[];fp_chunks=[];int_chunks=[]
+        xh=(act+128)//256;xl=act-xh*256
+        for a in range(start,start+count,chunk_rows):
+            end=min(a+chunk_rows,start+count)
+            w=embedding_rows(ckpt,a,end)
+            wc=np.clip(np.rint(w/scale),-2047,2047).astype(np.int64)
+            n,k=wc.shape;tile=min(32,n);stride=tile*4
+            packed=compile_precision_vocabulary_chunk(act.tolist(),wc.ravel().tolist(),n,a,tile,32,0xc000)
+            wh=(wc+128)//256;wl=wc-wh*256
+            dots=wc@act;i=int(np.argmax(dots))+a
+            winner=struct.pack("<Iq",i,int(dots[i-a]))
+            planes=np.full((4,tile,4),GUARD,dtype=np.uint8)
+            scratch=bytearray([GUARD])*(tile*k)
+            pvals=(wh@xh,wl@xh,wh@xl,wl@xl)
+            for row in range(0,n,tile):
+                stop=min(row+tile,n)
+                for k_,p in enumerate(pvals):
+                    planes[k_,:stop-row]=p[row:stop].astype("<i4").view(np.uint8).reshape(-1,4)
+                scratch[:(stop-row)*k]=wl[row:stop].astype(np.int8).tobytes()
+            expected=dict(input_hi=xh.astype(np.int8).tobytes(),input_lo=xl.astype(np.int8).tobytes(),
+                          output=winner,partials=planes.tobytes(),weight_scratch=bytes(scratch))
+            name=f"vocab_{a:06d}"
+            run.launch(name,packed,expected,winner)
+            actual=(run.path/name/"actual_output.bin").read_bytes()
+            token,score=struct.unpack("<Iq",actual)
+            ch.append(dict(start=a,end=end,token=token,score=score,**run.records[-1]))
+            fp_chunks.append(w@fp_norm);int_chunks.append(dots)
+            (run.path/"winner_progress.json").write_text(json.dumps(ch,indent=2)+"\n")
+        # Only actual on-chip chunk winner records feed this reduction.
+        best=max(ch,key=lambda r:(r["score"],-r["token"]))
+        p=np.concatenate(fp_chunks);q=np.concatenate(int_chunks)
+        selected=best["token"];ref=int(np.argmax(p))+start
+        report=dict(model=MODEL_ID,revision=REVISION,model_sha256=MODEL_SHA,token_id=TOKEN,
+                    scope="Full position-zero high-precision token" if not partial else "Partial isolated vocabulary diagnostic",
+                    layers=len(layers),weight_scale=[mult,shift],residual_sha256=digest(final),
+                    final_norm_sha256=run.records[0]["output_sha256"],activation_frac=frac,
+                    start=start,count=count,actual_token=selected,actual_score=best["score"],fp64_token=ref,
+                    fp64_rank=int(np.count_nonzero(p>p[selected-start]))+1,
+                    logit_cosine=float(np.dot(p,q)/(np.linalg.norm(p)*np.linalg.norm(q))),
+                    cycles=sum(r["cycles"] for r in run.records),chunk_winners=ch,
+                    simulator_sha256=run.sim_sha)
+        (run.path/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+        print(json.dumps({k:v for k,v in report.items() if k!="chunk_winners"},indent=2),flush=True)
+    finally:ckpt.close()
+
+
+if __name__=="__main__":
+    ap=argparse.ArgumentParser(description=__doc__)
+    for key in ("checkpoint_dir","simulator","layerdir","outdir"):ap.add_argument(key,type=Path)
+    ap.add_argument("--start",type=int,default=0);ap.add_argument("--count",type=int,default=V)
+    ap.add_argument("--partial",action="store_true");ap.add_argument("--chunk-rows",type=int,default=1024)
+    a=ap.parse_args()
+    verify(a.checkpoint_dir,a.simulator,a.layerdir,a.outdir,a.start,a.count,a.partial,a.chunk_rows)

@@ -1,0 +1,69 @@
+{
+  "model": "Qwen/Qwen2-0.5B",
+  "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "token_id": 151643,
+  "scope": "Partial isolated vocabulary diagnostic",
+  "layers": 1,
+  "weight_scale": [
+    201,
+    21
+  ],
+  "residual_sha256": "835fcdffe38305f1294887e5a963369e8965b185b89c26be138906a73bc8d35a",
+  "final_norm_sha256": "ca30fa5e1753c26dffe21bfe3bd446e8319b36cf245bc32d4569bf6717ba0083",
+  "activation_frac": 8,
+  "start": 131060,
+  "count": 33,
+  "actual_token": 131070,
+  "actual_score": 21270992,
+  "fp64_token": 131070,
+  "fp64_rank": 1,
+  "logit_cosine": 0.9999808656800043,
+  "cycles": 126260,
+  "chunk_winners": [
+    {
+      "start": 131060,
+      "end": 131076,
+      "token": 131070,
+      "score": 21270992,
+      "name": "vocab_131060",
+      "cycles": 6107,
+      "read_bytes": 30464,
+      "write_bytes": 12,
+      "output_sha256": "4ee499b6aec028a856f3334523a38357423f5fb104ecaf8e4e1cfac9c8764a12",
+      "log_sha256": "5edb3985502e2f4f594c377be323f56264a33dcd0ec84e4b09844ee21a78acf1",
+      "retained_checks": 5,
+      "output_nbytes": 12
+    },
+    {
+      "start": 131076,
+      "end": 131092,
+      "token": 131079,
+      "score": 10736966,
+      "name": "vocab_131076",
+      "cycles": 6107,
+      "read_bytes": 30464,
+      "write_bytes": 12,
+      "output_sha256": "15b5d0e7fb928e4a60dd44462b78aefb3ddada51a703eebd7003df293f1179d5",
+      "log_sha256": "2506b1d10cba8abe13ab039e1e4b44a3e5c2b643dfdbc5e6fcfaf0a12ea89227",
+      "retained_checks": 5,
+      "output_nbytes": 12
+    },
+    {
+      "start": 131092,
+      "end": 131093,
+      "token": 131092,
+      "score": -1838304,
+      "name": "vocab_131092",
+      "cycles": 1023,
+      "read_bytes": 3584,
+      "write_bytes": 12,
+      "output_sha256": "d27654fa66e4542e9e10056ccbe8f1c4ebe292ed3fae71cdba02269050ab4f26",
+      "log_sha256": "3a5f941f72d62552085431f9536e20abf6ad5c5cd16288a60f4bc2d15a04eaa6",
+      "retained_checks": 5,
+      "output_nbytes": 12
+    }
+  ],
+  "simulator_sha256": "0b89355cc14da91041f77ef3bce7e7176d904e8b3e06eb301114f195012fe256",
+  "rtl_revision": "418bea9a98875eebdd43242bf88ff90738557824"
+}

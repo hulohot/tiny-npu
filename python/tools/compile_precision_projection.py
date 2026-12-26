@@ -6,6 +6,7 @@ from python.tools.compile_block import (
 )
 
 OP_COMBINE = 0x0c
+OP_COMBINE_SELECT = 0x12
 
 def split_codes(values, count, name):
     if len(values) != count or any(type(v) is not int or not -32768 <= v <= 32639 for v in values):
@@ -15,7 +16,7 @@ def split_codes(values, count, name):
 
 
 def compile_precision_projection(input_codes, weights, outputs, weight_scale=None,
-                                 tile_rows=6, memory_word_bytes=32, ucode_base=UCODE_BASE):
+                                 tile_rows=6, memory_word_bytes=32, ucode_base=UCODE_BASE, *, token_base=None):
     """Result is raw signed INT64 or scaled/saturated signed INT16.
 
     Split values are representation only; each partial dot and the final
@@ -28,12 +29,15 @@ def compile_precision_projection(input_codes, weights, outputs, weight_scale=Non
         raise ValueError("invalid tile or memory word width")
     if type(ucode_base) is not int or not 0x1000<=ucode_base<=0xfff0 or ucode_base%16:
         raise ValueError("invalid microcode base")
+    if token_base is not None and (type(token_base) is not int or token_base<0 or token_base+outputs>2**32 or weight_scale is not None):
+        raise ValueError("invalid global token base or requantized selection")
     if weight_scale is not None and (len(weight_scale)!=2 or any(type(v) is not int for v in weight_scale) or not 1<=weight_scale[0]<=255 or not 0<=weight_scale[1]<=47):
         raise ValueError("weight_scale must be [positive uint8 multiplier, shift 0..47]")
     hi,lo=split_codes(input_codes,k,"input")
     wh,wl=split_codes(weights,k*outputs,"weights")
     tile_rows=min(outputs,tile_rows)
     outbytes=8 if weight_scale is None else 2
+    output_nbytes=12 if token_base is not None else outbytes*outputs
     sram=bytearray(65536); ddr=bytearray([GUARD])
     instructions=[]; loads=[]; tensors={}
     cursor=0x100;align=max(16,memory_word_bytes)
@@ -53,7 +57,7 @@ def compile_precision_projection(input_codes, weights, outputs, weight_scale=Non
         loads.append([ext,len(payload)])
     xh=reserve("input_hi",k);load(xh,hi)
     xl=reserve("input_lo",k);load(xl,lo)
-    y=reserve("output",outbytes*outputs)
+    y=reserve("output",output_nbytes)
     partial=reserve("partials",16*tile_rows)
     slot=reserve("weight_scratch",tile_rows*k)
     for start in range(0,outputs,tile_rows):
@@ -66,13 +70,19 @@ def compile_precision_projection(input_codes, weights, outputs, weight_scale=Non
         load(slot,wl[start*k:(start+n)*k])
         instructions.append(Instruction(OP_GEMM,1,dst=partial+stride,src0=xh,src1=slot,m=1,n=n,k=k))
         instructions.append(Instruction(OP_GEMM,1,dst=partial+3*stride,src0=xl,src1=slot,m=1,n=n,k=k))
-        instructions.append(Instruction(OP_COMBINE,int(weight_scale is not None),dst=y+outbytes*start,
-                                        src0=partial,n=n,k=stride,
-                                        imm=0 if weight_scale is None else (weight_scale[0]<<8)|weight_scale[1]))
+        if token_base is None:
+            instructions.append(Instruction(OP_COMBINE,int(weight_scale is not None),dst=y+outbytes*start,
+                                            src0=partial,n=n,k=stride,
+                                            imm=0 if weight_scale is None else (weight_scale[0]<<8)|weight_scale[1]))
+        else:
+            token=token_base+start
+            flags=(0x10 if start==0 else 0)|(0x20 if start+n==outputs else 0)
+            instructions.append(Instruction(OP_COMBINE_SELECT,flags,dst=y,src0=partial,
+                                            m=token>>16,n=n,k=stride,imm=token&65535))
     ddr.append(GUARD)
     external=DDR_BASE+len(ddr)
-    ddr.extend(bytes([GUARD])*(outbytes*outputs+1))
-    instructions.append(Instruction(OP_STORE,dst=external&65535,src0=y,m=outbytes*outputs,imm=external>>16))
+    ddr.extend(bytes([GUARD])*(output_nbytes+1))
+    instructions.append(Instruction(OP_STORE,dst=external&65535,src0=y,m=output_nbytes,imm=external>>16))
     instructions.append(Instruction(OP_END))
     program=b"".join(i.pack() for i in instructions)
     if ucode_base+len(program)>65536:raise ValueError("microcode exceeds SRAM")
@@ -81,6 +91,7 @@ def compile_precision_projection(input_codes, weights, outputs, weight_scale=Non
         "format":"tiny-npu-balanced-precision-projection-v1","input_width":k,"outputs":outputs,
         "tile_rows":tile_rows,"weight_scale":weight_scale,"memory_word_bytes":memory_word_bytes,
         "ucode_base":ucode_base,"instruction_count":len(instructions),"workspace_peak_end":cursor,
-        "ddr_base":DDR_BASE,"output_ddr":external,"output_sram":y,"output_nbytes":outbytes*outputs,
+        "ddr_base":DDR_BASE,"output_ddr":external,"output_sram":y,"output_nbytes":output_nbytes,
+        "token_base":token_base,"output_encoding":"uint32_token_int64_score_le" if token_base is not None else "int64_le" if weight_scale is None else "int16_le",
         "loads":loads,"tensors":tensors,
     })

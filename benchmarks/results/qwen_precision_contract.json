@@ -1,0 +1,183 @@
+{
+  "model": "Qwen/Qwen2-0.5B",
+  "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "token_id": 151643,
+  "scope": "Software-only exact integer contract evaluation; not actual hardware output, single calibrated position-zero fixture.",
+  "layers": [
+    {
+      "layer": 0,
+      "frac": 14,
+      "output_sha256": "835fcdffe38305f1294887e5a963369e8965b185b89c26be138906a73bc8d35a",
+      "cosine": 0.9999907168263907,
+      "mae": 0.00057955241705663
+    },
+    {
+      "layer": 1,
+      "frac": 11,
+      "output_sha256": "63f7e6ae66075e276409c440b4d6726757999e32189f1a63ea313ed3dd9c97f5",
+      "cosine": 0.9999873653247772,
+      "mae": 0.002700278611474825
+    },
+    {
+      "layer": 2,
+      "frac": 5,
+      "output_sha256": "bba3f10aa9458e77f2192f7685c24ccc3be1e7be5742464ca36f0fa863e2fd62",
+      "cosine": 0.9999943322929586,
+      "mae": 0.0790712804049303
+    },
+    {
+      "layer": 3,
+      "frac": 5,
+      "output_sha256": "e560947c6a2ebe763c9c98631fb7f330136029f975f6b0c000c07b1385d4f8bc",
+      "cosine": 0.9999947070948771,
+      "mae": 0.07927201244899489
+    },
+    {
+      "layer": 4,
+      "frac": 4,
+      "output_sha256": "0d4807acc2b3194118b29741d497e5f0fd332d628a8a090d78c46dad129ee0a1",
+      "cosine": 0.999997571417564,
+      "mae": 0.08816652142267951
+    },
+    {
+      "layer": 5,
+      "frac": 4,
+      "output_sha256": "62136421a4d3422f960efa270b3f022aa7855d703f510c7a0fc06ecd90b0c37d",
+      "cosine": 0.9999975176333293,
+      "mae": 0.0886586583087872
+    },
+    {
+      "layer": 6,
+      "frac": 4,
+      "output_sha256": "4d0be35470596ca62c9eeb3bd866063084b9a8811933a883d73458180bfa33d9",
+      "cosine": 0.9999974493975754,
+      "mae": 0.09007683451188954
+    },
+    {
+      "layer": 7,
+      "frac": 4,
+      "output_sha256": "67d5d2f97a9d6fbc1b3e47e3c27000a04942bea0cf31c75da83417f26bf871f2",
+      "cosine": 0.9999973456942812,
+      "mae": 0.09212748605702312
+    },
+    {
+      "layer": 8,
+      "frac": 4,
+      "output_sha256": "83533032fd71427d994f0f7fd6578d371a7cca87f61b53144b4f214b7f9b2892",
+      "cosine": 0.9999972092121672,
+      "mae": 0.09506573715656609
+    },
+    {
+      "layer": 9,
+      "frac": 4,
+      "output_sha256": "3b92b0021ee81127f4e319ca39eae37b659e47bdefa42249f37db997262c7466",
+      "cosine": 0.9999970559230507,
+      "mae": 0.09793600302456228
+    },
+    {
+      "layer": 10,
+      "frac": 4,
+      "output_sha256": "401eed2c7572eace26799a368826acbded68ec956cacf297411e27df3c01ad49",
+      "cosine": 0.9999969230889252,
+      "mae": 0.09994413688199592
+    },
+    {
+      "layer": 11,
+      "frac": 4,
+      "output_sha256": "f276fef55b731381becd69c28d5c1a2c24570ecc88a3ee337a52487528fe07a9",
+      "cosine": 0.9999968077028519,
+      "mae": 0.10160750302999222
+    },
+    {
+      "layer": 12,
+      "frac": 4,
+      "output_sha256": "172c370c577c6e278fa36bf53aa171d4542fec2d40c4c4cead670184c83f5d24",
+      "cosine": 0.9999967450252463,
+      "mae": 0.10196512510151234
+    },
+    {
+      "layer": 13,
+      "frac": 4,
+      "output_sha256": "007077df6fee0b655ea2be62e663d4c7f40dc438eaa79d8689ce2e9a002e73c2",
+      "cosine": 0.9999966545427595,
+      "mae": 0.10246363927891207
+    },
+    {
+      "layer": 14,
+      "frac": 4,
+      "output_sha256": "619aea36609f9def20d744621ed9b52a98263ea55575ea2a7425b9e2daad7b45",
+      "cosine": 0.9999965216716409,
+      "mae": 0.10468254178767843
+    },
+    {
+      "layer": 15,
+      "frac": 4,
+      "output_sha256": "af512402efb9e71f10481e68e76616bbae248428fe6ab7c5db08a55784be8843",
+      "cosine": 0.9999962691312311,
+      "mae": 0.10807806284264203
+    },
+    {
+      "layer": 16,
+      "frac": 4,
+      "output_sha256": "5e441f72002af4787721147bc0aab89f39d953fadb8834f9dd669a420de77be1",
+      "cosine": 0.9999961360911038,
+      "mae": 0.1104814797236487
+    },
+    {
+      "layer": 17,
+      "frac": 4,
+      "output_sha256": "240d8f2e327ce58cac05905f96ef3531cdc5aaaeb3519bdc5e1dfbe17fec3736",
+      "cosine": 0.999995870098917,
+      "mae": 0.11473499890723295
+    },
+    {
+      "layer": 18,
+      "frac": 4,
+      "output_sha256": "d579e17e574f74cd0fd2f0f6bb90d358470fcdde69439b8f4610dc1aaacb7ccc",
+      "cosine": 0.9999956406770197,
+      "mae": 0.11810007877026611
+    },
+    {
+      "layer": 19,
+      "frac": 4,
+      "output_sha256": "4930243af56d825e131446c548f039225e811b3f9256077e7150623e7b009977",
+      "cosine": 0.999995399905898,
+      "mae": 0.12049740637323411
+    },
+    {
+      "layer": 20,
+      "frac": 4,
+      "output_sha256": "07411c6937962cb2d318fd4cd0e6e3d64d0639c904224de526946bfba1ebddf6",
+      "cosine": 0.9999949054841757,
+      "mae": 0.12558601044760948
+    },
+    {
+      "layer": 21,
+      "frac": 4,
+      "output_sha256": "4373628783d2f90563fbc430d60069eddce4236f8ba165db7777f2ec4c29da71",
+      "cosine": 0.9999944820647788,
+      "mae": 0.12852712496316124
+    },
+    {
+      "layer": 22,
+      "frac": 4,
+      "output_sha256": "7021ea390ad354b1e88566b3b432ba8620c7aee4bbd146a14eb9235cf7f4cd3d",
+      "cosine": 0.9816687091450971,
+      "mae": 0.1742650056432779
+    },
+    {
+      "layer": 23,
+      "frac": 8,
+      "output_sha256": "cba4aaf3bf056be9a433a82bf00c502154f111e6fa9a4f6ee717c758322fe60c",
+      "cosine": 0.9892577658673276,
+      "mae": 0.2820875868680334
+    }
+  ],
+  "vocabulary": {
+    "fp_argmax": 32,
+    "int_argmax": 32,
+    "fp_rank": 1,
+    "cosine": 0.9951006806202372
+  }
+}

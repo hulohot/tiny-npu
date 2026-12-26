@@ -405,6 +405,10 @@ add_test(NAME NPU_KV_Cache COMMAND ${Python3_EXECUTABLE} -m python.tests.test_kv
 set_tests_properties(NPU_KV_Cache PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 add_test(NAME NPU_Llama_Cache COMMAND ${Python3_EXECUTABLE} -m python.tests.test_llama_cache_rtl $<TARGET_FILE:test_npu_packed>)
 set_tests_properties(NPU_Llama_Cache PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+add_test(NAME NPU_Tiled_Projection COMMAND ${Python3_EXECUTABLE} -m python.tests.test_tiled_projection_rtl $<TARGET_FILE:test_npu_packed>)
+set_tests_properties(NPU_Tiled_Projection PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+add_test(NAME NPU_Tiled_Projection_Wide COMMAND ${Python3_EXECUTABLE} -m python.tests.test_tiled_projection_rtl $<TARGET_FILE:test_npu_packed_wide> --memory-word-bytes ${NPU_WIDE_BYTES})
+set_tests_properties(NPU_Tiled_Projection_Wide PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. RUN_SERIAL TRUE)
 
 add_test(NAME Host_Greedy COMMAND ${Python3_EXECUTABLE} -m unittest python.tests.test_rtl_greedy)
 set_tests_properties(Host_Greedy PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../..")

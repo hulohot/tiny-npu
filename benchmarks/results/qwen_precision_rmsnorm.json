@@ -1,0 +1,24 @@
+{
+  "model": "Qwen/Qwen2-0.5B",
+  "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "token_id": 151643,
+  "layer": 22,
+  "scope": "Isolated RMSNorm with FP64-prepared real checkpoint activation; not end-to-end RTL.",
+  "dimensions": 896,
+  "fracs": [
+    4,
+    12,
+    9
+  ],
+  "epsilon_shift": 20,
+  "input_max": 1053.2050664288965,
+  "fp64_cosine": 0.9999997113379223,
+  "fp64_mean_absolute_error": 0.0007126289011402953,
+  "fp64_max_absolute_error": 0.0037629690790652454,
+  "cycles": 113275,
+  "exact_integer_output": true,
+  "actual_sha256": "0547ea14562921ed845d366325d18664d14506242df772427797b3a0a08e6296",
+  "log_sha256": "68585d6b2c7c7d9d6371953fee437cfd7ce9675c8ce1cb984c269e567def799c",
+  "rtl_revision": "ba83b6f9035b1d5c624526d5c767ece60a913234"
+}

@@ -235,3 +235,105 @@ tiled path, against which the chunked greedy result is compared.
 ```sh
 ctest --test-dir sim/verilator/build -R NPU_Chunked_GEMV --output-on-failure
 ```
+
+## Higher-precision projection: INT8 MAC reuse with full-K INT64 output
+
+The first higher-precision substrate avoids a new 16×16 multiplier array.
+For each prequantized integer in the representable range [-32768,32639],
+the compiler encodes two signed INT8 planes:
+
+- high = floor((value + 128)/256)
+- low = value − 256 × high
+
+Both are exactly representable signed bytes. The original numerical
+RTL GEMM produces four signed INT32 dot products (HH, HL, LH, LL),
+each spanning the complete K dimension (up to 4864). The vector engine
+opcode 0x0C then reads the four planes from SRAM and combines them
+on-chip using a signed 48-bit accumulator:
+`HH × 65536 + (HL + LH) × 256 + LL`. All four full-width intermediates
+fit INT32 at these K sizes, and the result fits signed 48 bits.
+It writes sign-extended little-endian INT64, or with flag0 set, performs
+one final uint8 multiply/shift with the existing round-half-up rule and
+signed INT16 saturation. N specifies output rows, K the plane stride
+in bytes, and IMM packs scale in the high byte and shift in the low
+byte. The four ordered partial planes and output must occupy disjoint
+valid SRAM intervals. The compiler enforces workspace limits.
+
+The host splits the input representation and rearranges the weight
+layout; no partial dot-product calculation or result arithmetic is
+performed on the host. Outputs above 32639 cannot be re-encoded by
+this balanced decomposition without an explicit rescaling policy; the
+compiler rejects such inputs instead of silently changing them.
+This is a standalone projection primitive, not yet integrated
+high-precision RMSNorm, attention, SiLU, residual or complete Qwen2.
+
+Verilator 5.032, 256-bit stalled AXI, independent INT64 dot and
+four-plane checks including signed extremes, >INT32 results, saturation, half-rounding ties
+and short output tiles:
+
+| Projection fixture | Raw INT64 cycles | Requantized INT16 cycles |
+|---|---:|---:|
+| K896, N9, tile4 | 52,199 | 51,815 |
+| K4864, N7, tile3 | 270,231 | 269,671 |
+
+The partial GEMMs currently use the original tiled raw-output engine;
+the wider-K requantized/greedy optimization does not accelerate raw
+INT32 output. No area or Fmax measurement is available for the new
+combine logic.
+
+```sh
+ctest --test-dir sim/verilator/build -R NPU_Precision_Projection --output-on-failure
+```
+
+## Signed INT16 two-pass RMSNorm
+
+Opcode 0x0D selects a separate SRAM-backed RMSNorm datapath without
+changing the existing LayerNorm or Q4 RMSNorm opcode. Each input and
+gamma element is a little-endian signed INT16. M is the row count,
+N is hidden width 1..1024, and gamma is shared over all rows. The flags
+byte, K low byte, and IMM low byte are signed binary points
+(input, gamma, output respectively), each in [-16,16]. The IMM high byte
+selects epsilon exponent E in [16,24], i.e. epsilon=2^-E. Default E=20
+approximates Qwen2's 1e-6 with the explicitly defined 2^-20 value, not
+a claim of exact floating-point equivalence.
+
+Let S=sum(x_i²) over N signed input codes, and F_x, F_g, F_y denote
+the three binary points. The first pass accumulates S and computes the
+following exact integer denominator:
+
+```
+D = isqrt((N*S << 64) + (N*N << (64+2*F_x-E)))
+```
+
+The second pass rereads x_i and gamma_i and calculates the signed ratio
+
+```
+y_i = saturate_int16(round_nearest_even(x_i*gamma_i*N*2^(32+F_y-F_g) / D))
+```
+
+The floor integer square root, nearest-even ties and signed saturation
+are part of the hardware contract. Bounds guarantee nonnegative shifts,
+nonzero D, a 41-bit sum and 116-bit radicand. The restoring square root
+runs 58 fixed steps and restoring division runs 108 fixed steps per
+element. Its quotient saturates rather than wraps. There is no
+row-sized register cache and no host data-dependent activation math.
+This is a conservative numerical implementation, not optimized physical
+timing or area. Identical source/destination addresses are safe;
+otherwise source/destination intervals must be disjoint. Gamma cannot
+overlap writes. Odd byte addresses are supported.
+
+Independent exact integer reference matched all retained tensors, output
+bytes, SRAM guards and DMA checks with both 64- and 256-bit stalled-AXI runners.
+896×2 rows, full signed random data, fracs (6,14,12), took 225,443
+cycles (220,538 layernorm cycles); the 1024-element in-place odd-address
+extrema case, fracs (-16,-16,16), took 129,347 cycles. Additional tests
+cover 897 hidden width, zero three-row in-place, and true signed
+nearest-even half ties (-0.5→0, -1.5→-2, +0.5→0, +1.5→2).
+
+```sh
+ctest --test-dir sim/verilator/build -R NPU_Precision_RMSNorm --output-on-failure
+```
+
+This establishes an isolated higher-precision normalization primitive.
+It is not yet integrated with projection, residual additions, attention
+or SwiGLU in a complete high-precision model.

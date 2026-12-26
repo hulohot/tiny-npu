@@ -87,6 +87,8 @@ module npu_top #(
     logic layernorm_start, layernorm_busy, layernorm_done;
     logic gelu_start, gelu_busy, gelu_done, gelu_high_precision, silu_mode;
     logic [2:0] layernorm_format;
+    logic layernorm_rms16;
+    logic [15:0] layernorm_frac16;
     logic vec_start, vec_busy, vec_done;
     logic dma_start, dma_busy, dma_done;
     logic dma_error, dma_fault;
@@ -282,6 +284,7 @@ module npu_top #(
         .softmax_src(softmax_src), .softmax_dst(softmax_dst),
         
         .layernorm_start(layernorm_start), .layernorm_format(layernorm_format),
+        .layernorm_rms16(layernorm_rms16), .layernorm_frac16(layernorm_frac16),
         .layernorm_busy(layernorm_busy),
         .layernorm_dim(layernorm_dim), .layernorm_rows(layernorm_rows),
         .layernorm_src(layernorm_src), .layernorm_dst(layernorm_dst),
@@ -474,6 +477,7 @@ module npu_top #(
 
     layernorm_mem_engine #(.DATA_WIDTH(DATA_WIDTH)) layernorm (
         .clk(clk), .rst_n(rst_n), .start(layernorm_start), .input_format(layernorm_format),
+        .precision_mode(layernorm_rms16), .precision_fracs(layernorm_frac16),
         .busy(layernorm_busy), .done(layernorm_done),
         .rows(layernorm_rows), .dim(layernorm_dim), .src_addr(layernorm_src),
         .dst_addr(layernorm_dst), .gamma_addr(layernorm_gamma), .beta_addr(layernorm_beta),

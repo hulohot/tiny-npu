@@ -110,8 +110,9 @@ and [per-launch evidence](../benchmarks/results/qwen_precision_first_block_launc
 The same exact integer contract was evaluated in software for all 24
 layers and the 151,936-entry tied vocabulary. It selects token 32, the
 same as FP64, with 0.99510 raw-logit cosine. This is a software
-feasibility result for one calibrated position-zero token, not yet
-full-RTL inference or a model-wide benchmark.
+feasibility result for one calibrated position-zero token. The subsequent
+full RTL verification below confirms this single-position result; neither
+is a model-wide benchmark.
 [Software evidence](../benchmarks/results/qwen_precision_contract.json).
 
 ```sh
@@ -141,4 +142,57 @@ full-model generation. [Evidence](../benchmarks/results/qwen_precision_partial_v
 
 ```sh
 python -m python.tools.verify_qwen_precision_vocabulary qwen2-local sim/verilator/build/test_npu_packed_wide qwen-precision-pos0 qwen-vocab-real --partial --start 131060 --count 33 --chunk-rows 16
+```
+
+
+## Full checkpoint position-zero validation
+
+The complete official Qwen2-0.5B checkpoint (pinned revision
+`91d2aff3f957f99e4c74c962f2f408dcc88a18d8`) now executes one position
+in numerical RTL. The input is token 151643. Every actual residual
+from the 24 decoder layers matched the independent integer contract
+by SHA256; the final normalization and all 149 vocabulary chunks then
+used the actual preceding RTL output. No FP64 activation was injected.
+FP64 is used only to select bounded fixture-specific binary points and
+assess numerical agreement.
+
+| Metric | Verified result |
+|---|---:|
+| Exact decoder residuals | 24/24 |
+| Decoder kernel launches | 941 |
+| Decoder simulated cycles | 146,128,211 |
+| Final norm + full vocabulary simulated cycles | 53,042,022 |
+| Total simulated cycles | 199,170,233 |
+| Vocabulary rows | 151,936 |
+| Actual on-chip-selected global token | 32 |
+| FP64 top token / rank | 32 / 1 |
+| Actual signed raw winning score | 36,742,556 |
+| Independent integer-reference logit cosine to FP64 | 0.99510068 |
+
+The full vocabulary verifier independently checks each actual on-chip
+winner and retained intermediate; the logit cosine is computed from
+the independent integer dot products, not a dump of every RTL logit.
+The host reduces actual 12-byte chunk winners at a shared weight scale.
+The final residual is
+`cba4aaf3bf056be9a433a82bf00c502154f111e6fa9a4f6ee717c758322fe60c`.
+
+Evidence: [machine-readable summary](../benchmarks/results/qwen_precision_pos0_full.json),
+[successful hosted run](https://github.com/hulohot/tiny-npu/actions/runs/51990464503),
+[full numerical output and logs](https://github.com/hulohot/tiny-npu/actions/runs/51990464503/artifacts/17932245493)
+(retained by Actions for 14 days). Source head
+`3337bce805a7403cc1c82f39837722b144e8baec`; artifact SHA256
+`b423fb1aefbac73efd8018bba1b7aa74889e6d66112de1779696d24d536f26d1`.
+
+This is a **single calibrated position-zero inference**. At position
+zero, causal attention has one visible value, so this does not yet
+validate higher-precision RoPE, multi-key attention, persistent K/V
+cache updates, autoregressive generation or deployable calibration.
+The cycles do not imply a physical clock, power, throughput or silicon
+result. Next: verify nonzero-position attention and cache reuse, then
+replay a pinned prompt and consecutive generated tokens before
+optimizing full-model memory traffic.
+
+```sh
+python -m python.tools.rtl_qwen_precision_pos0 qwen2-local sim/verilator/build/test_npu_packed_wide qwen-precision --layers 24
+python -m python.tools.verify_qwen_precision_vocabulary qwen2-local sim/verilator/build/test_npu_packed_wide qwen-precision qwen-vocabulary
 ```

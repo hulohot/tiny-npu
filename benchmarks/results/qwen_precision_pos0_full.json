@@ -1,0 +1,311 @@
+{
+  "source": {
+    "repository": "hulohot/tiny-npu",
+    "head_sha": "3337bce805a7403cc1c82f39837722b144e8baec",
+    "tree_sha": "35e303967a6ffa906b64d9bd3c52c03644cc92c6",
+    "run_id": 51990464503,
+    "job_id": 160747257139,
+    "run_url": "https://github.com/hulohot/tiny-npu/actions/runs/51990464503",
+    "artifact_id": 17932245493,
+    "artifact_sha256": "b423fb1aefbac73efd8018bba1b7aa74889e6d66112de1779696d24d536f26d1",
+    "evidence": "Machine-readable summary extracted from successful hosted RTL job logs. Full raw per-launch output and logs in listed artifact."
+  },
+  "scope": "One calibrated position-zero input, numerical RTL simulation; no nonzero-position attention, KV-cache decode, physical clock or measured silicon.",
+  "decoder": {
+    "exact_independent_contract_all_layers": true,
+    "completed_layers": [
+      {
+        "layer": 0,
+        "predecessor_sha256": "a0720c0346044729bb7d1d8a9e7a4b5b875a5b241194503ab6bb07fb05d8483b",
+        "output_sha256": "835fcdffe38305f1294887e5a963369e8965b185b89c26be138906a73bc8d35a",
+        "residual_frac": 14,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999907168263907,
+        "fp64_mae": 0.00057955241705663,
+        "launches": 40,
+        "cycles": 6096528
+      },
+      {
+        "layer": 1,
+        "predecessor_sha256": "835fcdffe38305f1294887e5a963369e8965b185b89c26be138906a73bc8d35a",
+        "output_sha256": "63f7e6ae66075e276409c440b4d6726757999e32189f1a63ea313ed3dd9c97f5",
+        "residual_frac": 11,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999873653247772,
+        "fp64_mae": 0.002700278611474825,
+        "launches": 40,
+        "cycles": 6096528
+      },
+      {
+        "layer": 2,
+        "predecessor_sha256": "63f7e6ae66075e276409c440b4d6726757999e32189f1a63ea313ed3dd9c97f5",
+        "output_sha256": "bba3f10aa9458e77f2192f7685c24ccc3be1e7be5742464ca36f0fa863e2fd62",
+        "residual_frac": 5,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999943322929586,
+        "fp64_mae": 0.0790712804049303,
+        "launches": 40,
+        "cycles": 6096528
+      },
+      {
+        "layer": 3,
+        "predecessor_sha256": "bba3f10aa9458e77f2192f7685c24ccc3be1e7be5742464ca36f0fa863e2fd62",
+        "output_sha256": "e560947c6a2ebe763c9c98631fb7f330136029f975f6b0c000c07b1385d4f8bc",
+        "residual_frac": 5,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999947070948771,
+        "fp64_mae": 0.07927201244899489,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 4,
+        "predecessor_sha256": "e560947c6a2ebe763c9c98631fb7f330136029f975f6b0c000c07b1385d4f8bc",
+        "output_sha256": "0d4807acc2b3194118b29741d497e5f0fd332d628a8a090d78c46dad129ee0a1",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.999997571417564,
+        "fp64_mae": 0.08816652142267951,
+        "launches": 40,
+        "cycles": 6096528
+      },
+      {
+        "layer": 5,
+        "predecessor_sha256": "0d4807acc2b3194118b29741d497e5f0fd332d628a8a090d78c46dad129ee0a1",
+        "output_sha256": "62136421a4d3422f960efa270b3f022aa7855d703f510c7a0fc06ecd90b0c37d",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999975176333293,
+        "fp64_mae": 0.0886586583087872,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 6,
+        "predecessor_sha256": "62136421a4d3422f960efa270b3f022aa7855d703f510c7a0fc06ecd90b0c37d",
+        "output_sha256": "4d0be35470596ca62c9eeb3bd866063084b9a8811933a883d73458180bfa33d9",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999974493975754,
+        "fp64_mae": 0.09007683451188954,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 7,
+        "predecessor_sha256": "4d0be35470596ca62c9eeb3bd866063084b9a8811933a883d73458180bfa33d9",
+        "output_sha256": "67d5d2f97a9d6fbc1b3e47e3c27000a04942bea0cf31c75da83417f26bf871f2",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999973456942812,
+        "fp64_mae": 0.09212748605702312,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 8,
+        "predecessor_sha256": "67d5d2f97a9d6fbc1b3e47e3c27000a04942bea0cf31c75da83417f26bf871f2",
+        "output_sha256": "83533032fd71427d994f0f7fd6578d371a7cca87f61b53144b4f214b7f9b2892",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999972092121672,
+        "fp64_mae": 0.09506573715656609,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 9,
+        "predecessor_sha256": "83533032fd71427d994f0f7fd6578d371a7cca87f61b53144b4f214b7f9b2892",
+        "output_sha256": "3b92b0021ee81127f4e319ca39eae37b659e47bdefa42249f37db997262c7466",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999970559230507,
+        "fp64_mae": 0.09793600302456228,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 10,
+        "predecessor_sha256": "3b92b0021ee81127f4e319ca39eae37b659e47bdefa42249f37db997262c7466",
+        "output_sha256": "401eed2c7572eace26799a368826acbded68ec956cacf297411e27df3c01ad49",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999969230889252,
+        "fp64_mae": 0.09994413688199592,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 11,
+        "predecessor_sha256": "401eed2c7572eace26799a368826acbded68ec956cacf297411e27df3c01ad49",
+        "output_sha256": "f276fef55b731381becd69c28d5c1a2c24570ecc88a3ee337a52487528fe07a9",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999968077028519,
+        "fp64_mae": 0.10160750302999222,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 12,
+        "predecessor_sha256": "f276fef55b731381becd69c28d5c1a2c24570ecc88a3ee337a52487528fe07a9",
+        "output_sha256": "172c370c577c6e278fa36bf53aa171d4542fec2d40c4c4cead670184c83f5d24",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999967450252463,
+        "fp64_mae": 0.10196512510151234,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 13,
+        "predecessor_sha256": "172c370c577c6e278fa36bf53aa171d4542fec2d40c4c4cead670184c83f5d24",
+        "output_sha256": "007077df6fee0b655ea2be62e663d4c7f40dc438eaa79d8689ce2e9a002e73c2",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999966545427595,
+        "fp64_mae": 0.10246363927891207,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 14,
+        "predecessor_sha256": "007077df6fee0b655ea2be62e663d4c7f40dc438eaa79d8689ce2e9a002e73c2",
+        "output_sha256": "619aea36609f9def20d744621ed9b52a98263ea55575ea2a7425b9e2daad7b45",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999965216716409,
+        "fp64_mae": 0.10468254178767843,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 15,
+        "predecessor_sha256": "619aea36609f9def20d744621ed9b52a98263ea55575ea2a7425b9e2daad7b45",
+        "output_sha256": "af512402efb9e71f10481e68e76616bbae248428fe6ab7c5db08a55784be8843",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999962691312311,
+        "fp64_mae": 0.10807806284264203,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 16,
+        "predecessor_sha256": "af512402efb9e71f10481e68e76616bbae248428fe6ab7c5db08a55784be8843",
+        "output_sha256": "5e441f72002af4787721147bc0aab89f39d953fadb8834f9dd669a420de77be1",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999961360911038,
+        "fp64_mae": 0.1104814797236487,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 17,
+        "predecessor_sha256": "5e441f72002af4787721147bc0aab89f39d953fadb8834f9dd669a420de77be1",
+        "output_sha256": "240d8f2e327ce58cac05905f96ef3531cdc5aaaeb3519bdc5e1dfbe17fec3736",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.999995870098917,
+        "fp64_mae": 0.11473499890723295,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 18,
+        "predecessor_sha256": "240d8f2e327ce58cac05905f96ef3531cdc5aaaeb3519bdc5e1dfbe17fec3736",
+        "output_sha256": "d579e17e574f74cd0fd2f0f6bb90d358470fcdde69439b8f4610dc1aaacb7ccc",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999956406770197,
+        "fp64_mae": 0.11810007877026611,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 19,
+        "predecessor_sha256": "d579e17e574f74cd0fd2f0f6bb90d358470fcdde69439b8f4610dc1aaacb7ccc",
+        "output_sha256": "4930243af56d825e131446c548f039225e811b3f9256077e7150623e7b009977",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.999995399905898,
+        "fp64_mae": 0.12049740637323411,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 20,
+        "predecessor_sha256": "4930243af56d825e131446c548f039225e811b3f9256077e7150623e7b009977",
+        "output_sha256": "07411c6937962cb2d318fd4cd0e6e3d64d0639c904224de526946bfba1ebddf6",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999949054841757,
+        "fp64_mae": 0.12558601044760948,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 21,
+        "predecessor_sha256": "07411c6937962cb2d318fd4cd0e6e3d64d0639c904224de526946bfba1ebddf6",
+        "output_sha256": "4373628783d2f90563fbc430d60069eddce4236f8ba165db7777f2ec4c29da71",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.9999944820647788,
+        "fp64_mae": 0.12852712496316124,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 22,
+        "predecessor_sha256": "4373628783d2f90563fbc430d60069eddce4236f8ba165db7777f2ec4c29da71",
+        "output_sha256": "7021ea390ad354b1e88566b3b432ba8620c7aee4bbd146a14eb9235cf7f4cd3d",
+        "residual_frac": 4,
+        "exact_integer": true,
+        "fp64_cosine": 0.9816687091450971,
+        "fp64_mae": 0.1742650056432779,
+        "launches": 39,
+        "cycles": 6086609
+      },
+      {
+        "layer": 23,
+        "predecessor_sha256": "7021ea390ad354b1e88566b3b432ba8620c7aee4bbd146a14eb9235cf7f4cd3d",
+        "output_sha256": "cba4aaf3bf056be9a433a82bf00c502154f111e6fa9a4f6ee717c758322fe60c",
+        "residual_frac": 8,
+        "exact_integer": true,
+        "fp64_cosine": 0.9892577658673276,
+        "fp64_mae": 0.2820875868680334,
+        "launches": 40,
+        "cycles": 6096528
+      }
+    ],
+    "cycles": 146128211,
+    "launches": 941
+  },
+  "vocabulary": {
+    "model": "Qwen/Qwen2-0.5B",
+    "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+    "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+    "token_id": 151643,
+    "scope": "Full position-zero high-precision token",
+    "layers": 24,
+    "weight_scale": [
+      201,
+      21
+    ],
+    "residual_sha256": "cba4aaf3bf056be9a433a82bf00c502154f111e6fa9a4f6ee717c758322fe60c",
+    "final_norm_sha256": "2344a559020e16063c7319916aee18d1b625c5cab8f1704f8781baf2e96d4ae6",
+    "activation_frac": 8,
+    "start": 0,
+    "count": 151936,
+    "actual_token": 32,
+    "actual_score": 36742556,
+    "fp64_token": 32,
+    "fp64_rank": 1,
+    "logit_cosine": 0.9951006806202372,
+    "cycles": 53042022,
+    "simulator_sha256": "23fa3fad85105825c6f870ca1070b17434dbd1cd78067b64a5f375c97468e2db",
+    "verified_chunk_launches": 149
+  },
+  "total_cycles": 199170233
+}

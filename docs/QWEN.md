@@ -235,3 +235,52 @@ tiled path, against which the chunked greedy result is compared.
 ```sh
 ctest --test-dir sim/verilator/build -R NPU_Chunked_GEMV --output-on-failure
 ```
+
+## Higher-precision projection: INT8 MAC reuse with full-K INT64 output
+
+The first higher-precision substrate avoids a new 16×16 multiplier array.
+For each prequantized integer in the representable range [-32768,32639],
+the compiler encodes two signed INT8 planes:
+
+- high = floor((value + 128)/256)
+- low = value − 256 × high
+
+Both are exactly representable signed bytes. The original numerical
+RTL GEMM produces four signed INT32 dot products (HH, HL, LH, LL),
+each spanning the complete K dimension (up to 4864). The vector engine
+opcode 0x0C then reads the four planes from SRAM and combines them
+on-chip using a signed 48-bit accumulator:
+`HH × 65536 + (HL + LH) × 256 + LL`. All four full-width intermediates
+fit INT32 at these K sizes, and the result fits signed 48 bits.
+It writes sign-extended little-endian INT64, or with flag0 set, performs
+one final uint8 multiply/shift with the existing round-half-up rule and
+signed INT16 saturation. N specifies output rows, K the plane stride
+in bytes, and IMM packs scale in the high byte and shift in the low
+byte. The four ordered partial planes and output must occupy disjoint
+valid SRAM intervals. The compiler enforces workspace limits.
+
+The host splits the input representation and rearranges the weight
+layout; no partial dot-product calculation or result arithmetic is
+performed on the host. Outputs above 32639 cannot be re-encoded by
+this balanced decomposition without an explicit rescaling policy; the
+compiler rejects such inputs instead of silently changing them.
+This is a standalone projection primitive, not yet integrated
+high-precision RMSNorm, attention, SiLU, residual or complete Qwen2.
+
+Verilator 5.032, 256-bit stalled AXI, independent INT64 dot and
+four-plane checks including signed extremes, >INT32 results, saturation, half-rounding ties
+and short output tiles:
+
+| Projection fixture | Raw INT64 cycles | Requantized INT16 cycles |
+|---|---:|---:|
+| K896, N9, tile4 | 52,199 | 51,815 |
+| K4864, N7, tile3 | 270,231 | 269,671 |
+
+The partial GEMMs currently use the original tiled raw-output engine;
+the wider-K requantized/greedy optimization does not accelerate raw
+INT32 output. No area or Fmax measurement is available for the new
+combine logic.
+
+```sh
+ctest --test-dir sim/verilator/build -R NPU_Precision_Projection --output-on-failure
+```

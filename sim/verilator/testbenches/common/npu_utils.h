@@ -52,6 +52,7 @@ enum Opcode {
     OP_VEC_MUL   = 0x09,
     OP_VEC_COPY  = 0x0A,
     OP_VEC_COPY2D = 0x0B,
+    OP_VEC_COMBINE = 0x0C,
     OP_BARRIER   = 0xFE,
     OP_END       = 0xFF
 };

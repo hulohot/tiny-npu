@@ -1,0 +1,154 @@
+[
+  {
+    "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+    "calibration_sha256": "cdca763a072fd15088684f1937e4a1b1383ff3e8bf3fd0444f9a42d76187762d",
+    "prompt": "The sky is",
+    "prompt_tokens": [
+      785,
+      12884,
+      374
+    ],
+    "tokens": [
+      785,
+      12884,
+      374,
+      279
+    ],
+    "generated_tokens": [
+      279,
+      3930
+    ],
+    "generated_text": " the limit",
+    "vocabulary": [
+      {
+        "actual_token": 279,
+        "actual_score": 9957938,
+        "fp64_token": 264,
+        "fp64_rank": 2,
+        "logit_cosine": 0.9912379711226917,
+        "final_norm_sha256": "b1b868262bb6a71b874ad3192a868aabdf1e401087fb7ba4857aba6332eaf479",
+        "count": 151936,
+        "position": 2
+      },
+      {
+        "actual_token": 3930,
+        "actual_score": 11162456,
+        "fp64_token": 3930,
+        "fp64_rank": 1,
+        "logit_cosine": 0.985155866455412,
+        "final_norm_sha256": "807f451c02e1b5ee73e3f97b0796bffe98bc7133e82a3ec10d7a76df392a71ad",
+        "count": 151936,
+        "position": 3
+      }
+    ],
+    "verified_integer_layers": 96,
+    "max_visible_positions": 4,
+    "scope": "Software only, exact integer reference, no RTL"
+  },
+  {
+    "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+    "calibration_sha256": "cdca763a072fd15088684f1937e4a1b1383ff3e8bf3fd0444f9a42d76187762d",
+    "prompt": "One plus one equals",
+    "prompt_tokens": [
+      3966,
+      5519,
+      825,
+      16819
+    ],
+    "tokens": [
+      3966,
+      5519,
+      825,
+      16819,
+      311
+    ],
+    "generated_tokens": [
+      311,
+      220
+    ],
+    "generated_text": " to ",
+    "vocabulary": [
+      {
+        "actual_token": 311,
+        "actual_score": 9525594,
+        "fp64_token": 1378,
+        "fp64_rank": 5,
+        "logit_cosine": 0.9924771373982594,
+        "final_norm_sha256": "8895fec624fc95ad50eb8cd992b2ba9be072c08da5a188a59ab86f0474c0876e",
+        "count": 151936,
+        "position": 3
+      },
+      {
+        "actual_token": 220,
+        "actual_score": 9919418,
+        "fp64_token": 220,
+        "fp64_rank": 1,
+        "logit_cosine": 0.9916634576892172,
+        "final_norm_sha256": "53bff8b447e600fbe73737a2aac7124530d15886fd0bb3003a274f157295918c",
+        "count": 151936,
+        "position": 4
+      }
+    ],
+    "verified_integer_layers": 120,
+    "max_visible_positions": 5,
+    "scope": "Software only, exact integer reference, no RTL"
+  },
+  {
+    "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+    "calibration_sha256": "cdca763a072fd15088684f1937e4a1b1383ff3e8bf3fd0444f9a42d76187762d",
+    "prompt": "The little cat sat on the warm windowsill",
+    "prompt_tokens": [
+      785,
+      2632,
+      8251,
+      7578,
+      389,
+      279,
+      8205,
+      11030,
+      483
+    ],
+    "tokens": [
+      785,
+      2632,
+      8251,
+      7578,
+      389,
+      279,
+      8205,
+      11030,
+      483,
+      11
+    ],
+    "generated_tokens": [
+      11,
+      323
+    ],
+    "generated_text": ", and",
+    "vocabulary": [
+      {
+        "actual_token": 11,
+        "actual_score": 10692515,
+        "fp64_token": 11,
+        "fp64_rank": 1,
+        "logit_cosine": 0.9949885865855674,
+        "final_norm_sha256": "d2f85bc1fbbcba3ca604565ba7d776d69b9ec6b349eb50208866a703805d32e9",
+        "count": 151936,
+        "position": 8
+      },
+      {
+        "actual_token": 323,
+        "actual_score": 9206685,
+        "fp64_token": 1059,
+        "fp64_rank": 3,
+        "logit_cosine": 0.9967642592528669,
+        "final_norm_sha256": "be7b9d5e4ca186bb95a4932d346b12b9773e0c4f62d61d9842981169367dca3c",
+        "count": 151936,
+        "position": 9
+      }
+    ],
+    "verified_integer_layers": 240,
+    "max_visible_positions": 10,
+    "scope": "Software only, exact integer reference, no RTL"
+  }
+]

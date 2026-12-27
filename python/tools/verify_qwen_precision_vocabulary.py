@@ -22,7 +22,7 @@ from python.tools.verify_qwen_block import actual_layer,fp_reference
 from python.tools.verify_qwen_projection import Checkpoint,MODEL_ID,MODEL_SHA,REVISION,TOKEN,D,V,L
 
 
-def verify(directory,simulator,layerdir,outdir,start=0,count=V,partial=False,chunk_rows=1024,position=None):
+def verify(directory,simulator,layerdir,outdir,start=0,count=V,partial=False,chunk_rows=1024,position=None,calibrated_frac=None):
     from python.tools.compile_precision_vocabulary_chunk import compile_precision_vocabulary_chunk
     from python.tools.compile_block import GUARD
     layerdir=Path(layerdir)
@@ -34,7 +34,7 @@ def verify(directory,simulator,layerdir,outdir,start=0,count=V,partial=False,chu
         layers=result["completed_layers"];token_id=TOKEN;prefix=""
     else:
         tokens=result.get("tokens",[])
-        if not 0<=position<len(tokens) or tokens[0]!=TOKEN:
+        if not 0<=position<len(tokens) or (calibrated_frac is None and tokens[0]!=TOKEN):
             raise ValueError("Invalid cached fixture tokens")
         layers=[r for r in result["completed_layers"] if r["position"]==position]
         token_id=tokens[position];prefix=f"pos{position:02d}_"
@@ -53,7 +53,7 @@ def verify(directory,simulator,layerdir,outdir,start=0,count=V,partial=False,chu
     if len(final)!=2*D or digest(final)!=last["output_sha256"]:
         raise ValueError("Final actual residual mismatch")
     x=np.frombuffer(final,dtype="<i2").astype(np.int64)
-    ckpt=Checkpoint(directory);run=Execution(simulator,outdir)
+    ckpt=Checkpoint(directory);run=Execution(simulator,outdir,compact=calibrated_frac is not None)
     try:
         if position is None:
             fp=ckpt.tensor("model.embed_tokens.weight",(V,D),row=TOKEN)
@@ -68,7 +68,7 @@ def verify(directory,simulator,layerdir,outdir,start=0,count=V,partial=False,chu
                     fp=fp_block(fp,actual_layer(ckpt,i),pos,fpc[i])["output"]
         gamma=ckpt.tensor("model.norm.weight",(D,))
         fp_norm=fp/np.sqrt(np.mean(fp*fp)+1e-6)*gamma
-        frac=frac_for(fp_norm)
+        frac=frac_for(fp_norm) if calibrated_frac is None else calibrated_frac
         act=run.rms("final_norm",x,last["residual_frac"],gamma,frac)
         # One global tied-embedding scale for comparable exact raw scores.
         peak=max(float(abs(embedding_rows(ckpt,a,min(a+8192,V))).max()) for a in range(0,V,8192))
@@ -107,7 +107,7 @@ def verify(directory,simulator,layerdir,outdir,start=0,count=V,partial=False,chu
         p=np.concatenate(fp_chunks);q=np.concatenate(int_chunks)
         selected=best["token"];ref=int(np.argmax(p))+start
         report=dict(model=MODEL_ID,revision=REVISION,model_sha256=MODEL_SHA,token_id=token_id,
-                    scope=("Full position-zero high-precision token" if position is None else "Full cached fixture token") if not partial else "Partial isolated vocabulary diagnostic",
+                    scope=("Full held-out prompt token with frozen calibration" if calibrated_frac is not None else ("Full position-zero high-precision token" if position is None else "Full cached fixture token")) if not partial else "Partial isolated vocabulary diagnostic",
                     position=0 if position is None else position,
                     layers=len(layers),weight_scale=[mult,shift],residual_sha256=digest(final),
                     final_norm_sha256=run.records[0]["output_sha256"],activation_frac=frac,
@@ -115,9 +115,12 @@ def verify(directory,simulator,layerdir,outdir,start=0,count=V,partial=False,chu
                     fp64_rank=int(np.count_nonzero(p>p[selected-start]))+1,
                     logit_cosine=float(np.dot(p,q)/(np.linalg.norm(p)*np.linalg.norm(q))),
                     cycles=sum(r["cycles"] for r in run.records),chunk_winners=ch,
+                    read_bytes=sum(r["read_bytes"] for r in run.records),
+                    write_bytes=sum(r["write_bytes"] for r in run.records),
                     simulator_sha256=run.sim_sha)
         (run.path/"report.json").write_text(json.dumps(report,indent=2)+"\n")
         print(json.dumps({k:v for k,v in report.items() if k!="chunk_winners"},indent=2),flush=True)
+        return report
     finally:ckpt.close()
 
 

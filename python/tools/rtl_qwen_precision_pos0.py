@@ -40,12 +40,13 @@ def digest(b):
 
 
 class Execution:
-    def __init__(self, simulator, path, resume=False):
+    def __init__(self, simulator, path, resume=False, compact=False):
         self.sim = Path(simulator).resolve(strict=True)
         self.path = Path(path).resolve()
         with self.sim.open("rb") as f:
             self.sim_sha=hashlib.file_digest(f,"sha256").hexdigest()
         self.records = []
+        self.compact = compact
         if resume:
             if not self.path.is_dir():raise ValueError("Resume requires existing run")
             old=json.loads((self.path/"report.json").read_text())
@@ -92,6 +93,11 @@ class Execution:
                       retained_checks=len(m["tensors"]),output_nbytes=len(actual))
         self.records.append(record)
         (self.path/"progress.json").write_text(json.dumps(self.records,indent=2)+"\n")
+        if self.compact:
+            # Keep actual outputs, logs and layout; packed inputs (including
+            # model weights in DDR/check records) are reconstructible.
+            for filename in ("program.bin","sram.bin","ddr.bin","checks.txt"):
+                (path/filename).unlink()
         print(f"{name}: {record['cycles']} cycles, verified",flush=True)
         return np.frombuffer(actual,dtype="<i2").astype(np.int64)
 

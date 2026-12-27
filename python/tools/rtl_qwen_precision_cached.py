@@ -108,20 +108,31 @@ class CachedExecution(Execution):
         return self.launch(name,packed,dict(input=raw(x),output=raw(y)),raw(y))
 
 
-def block(run,x,fx,fp_in,b,fp,layer,position,cache,outdir):
+def layer_formats(fp_in,b,fp,choose=frac_for):
+    """Collect edge binary points; reusable with independent offline calibration."""
+    formats={k:choose(fp[k]) for k in ("rms1","Q","K","V","Qrot","Krot",
+        "context","attention_logits","attention_output","rms2","gate","up","gated","down")}
+    formats["residual"]=choose(np.concatenate((fp_in,fp["residual1"],fp["output"])))
+    for label,bkey in (("Q","bq"),("K","bk"),("V","bv")):
+        formats[label+"_proj"]=choose(fp[label]-b[bkey])
+    return formats
+
+
+def block(run,x,fx,fp_in,b,fp,layer,position,cache,outdir,formats=None):
     """Independent exact numerical kernels compose actual cache append/read."""
     pre=f"pos{position:02d}_layer{layer:02d}_"
-    rf=frac_for(np.concatenate((fp_in,fp["residual1"],fp["output"])))
+    f=layer_formats(fp_in,b,fp) if formats is None else formats
+    rf=f["residual"]
     if fx!=rf:x=run.vec(pre+"residual_input_format","add",x,np.zeros_like(x),fx,0,rf)
-    fa=frac_for(fp["rms1"]);a=run.rms(pre+"rms1",x,rf,b["g1"],fa)
+    fa=f["rms1"];a=run.rms(pre+"rms1",x,rf,b["g1"],fa)
     qkv={}
     for label,wkey,bkey in (("Q","wq","bq"),("K","wk","bk"),("V","wv","bv")):
-        fy=frac_for(fp[label]);pf=frac_for(fp[label]-b[bkey]);bf=frac_for(b[bkey])
+        fy=f[label];pf=f[label+"_proj"];bf=frac_for(b[bkey])
         p=run.projection(pre+label+"_proj",a,fa,b[wkey],pf,12)
         bias=np.asarray(codes(b[bkey],bf),dtype=np.int64)
         qkv[label]=(run.vec(pre+label+"_bias","add",p,bias,pf,bf,fy),fy)
     q,fq=qkv["Q"];k,fk=qkv["K"];v,fv=qkv["V"]
-    fqr=frac_for(fp["Qrot"]);fkr=frac_for(fp["Krot"])
+    fqr=f["Qrot"];fkr=f["Krot"]
     qr=actual_rotate(run,pre+"Q_rope",q,fq,position,fqr)
     kr=actual_rotate(run,pre+"K_rope",k,fk,position,fkr)
     # Store actual current rotated K and unrotated V; layout is host-managed.
@@ -141,8 +152,8 @@ def block(run,x,fx,fp_in,b,fp,layer,position,cache,outdir):
         fk0=min(z[1] for z in cache);fv0=min(z[3] for z in cache)
         keys=np.stack([align_cache(run,pre+f"key_{j}_align",z[0],z[1],fk0).reshape(KV,WIDTH) for j,z in enumerate(cache)])
         vals=np.stack([align_cache(run,pre+f"value_{j}_align",z[2],z[3],fv0).reshape(KV,WIDTH) for j,z in enumerate(cache)])
-        qh=qr.reshape(H,WIDTH);fc=frac_for(fp["context"])
-        fs=min(frac_for(fp["attention_logits"]),fqr+fk0+3)
+        qh=qr.reshape(H,WIDTH);fc=f["context"]
+        fs=min(f["attention_logits"],fqr+fk0+3)
         context=[]
         for h in range(H):
             kv=h//(H//KV)
@@ -150,14 +161,14 @@ def block(run,x,fx,fp_in,b,fp,layer,position,cache,outdir):
             probability=run.softmax(pre+f"head{h:02d}_softmax",scores,fs)
             context.append(dot_scaled(run,pre+f"head{h:02d}_weighted",probability,14,vals[:,kv].T,fv0,fc))
         context=np.concatenate(context)
-    afout=frac_for(fp["attention_output"]);attn=run.projection(pre+"attn_out",context,fc,b["wo"],afout,12)
+    afout=f["attention_output"];attn=run.projection(pre+"attn_out",context,fc,b["wo"],afout,12)
     r=run.vec(pre+"residual1","add",x,attn,rf,afout,rf)
-    fa=frac_for(fp["rms2"]);a=run.rms(pre+"rms2",r,rf,b["g2"],fa)
-    fg,fu,fgp=map(frac_for,(fp["gate"],fp["up"],fp["gated"]))
+    fa=f["rms2"];a=run.rms(pre+"rms2",r,rf,b["g2"],fa)
+    fg,fu,fgp=(f[k] for k in ("gate","up","gated"))
     gate=run.projection(pre+"gate",a,fa,b["w1"],fg,12)
     up=run.projection(pre+"up",a,fa,b["w_up"],fu,12)
     gated=run.vec(pre+"swiglu","swiglu",gate,up,fg,fu,fgp)
-    df=frac_for(fp["down"]);down=run.projection(pre+"down",gated,fgp,b["w2"],df,12)
+    df=f["down"];down=run.projection(pre+"down",gated,fgp,b["w2"],df,12)
     y=run.vec(pre+"residual2","add",r,down,rf,df,rf)
     return y,rf,cache_manifest
 

@@ -40,13 +40,14 @@ def digest(b):
 
 
 class Execution:
-    def __init__(self, simulator, path, resume=False, compact=False):
+    def __init__(self, simulator, path, resume=False, compact=False, prefetch=False):
         self.sim = Path(simulator).resolve(strict=True)
         self.path = Path(path).resolve()
         with self.sim.open("rb") as f:
             self.sim_sha=hashlib.file_digest(f,"sha256").hexdigest()
         self.records = []
         self.compact = compact
+        self.prefetch = prefetch
         if resume:
             if not self.path.is_dir():raise ValueError("Resume requires existing run")
             old=json.loads((self.path/"report.json").read_text())
@@ -91,6 +92,8 @@ class Execution:
                       read_bytes=int(traffic[1]),write_bytes=int(traffic[2]),
                       output_sha256=digest(actual),log_sha256=digest(text.encode()),
                       retained_checks=len(m["tensors"]),output_nbytes=len(actual))
+        overlap=re.search(r"PROFILE overlap gemm_dma=(\d+)",text)
+        if overlap:record["gemm_dma_overlap"]=int(overlap[1])
         self.records.append(record)
         (self.path/"progress.json").write_text(json.dumps(self.records,indent=2)+"\n")
         if self.compact:
@@ -149,7 +152,16 @@ class Execution:
             nn=len(ww)
             tile=min(32,nn,(ucode-1024-2*k-2*nn)//(k+16))
             if tile<1:raise ValueError("workspace too small")
-            pack=compile_precision_projection(x.tolist(),ww.ravel().tolist(),nn,(mult,shift),tile,32,ucode)
+            # Prefetch keeps two disjoint weight-plane slots. Repartition
+            # SRAM to trade microcode for weight residency using measured
+            # Qwen dimensions; fall back on other shapes rather than
+            # shrinking below a useful tile.
+            early=self.prefetch and k in (896,4864)
+            base=ucode
+            if early:
+                base=0xf000 if k==896 else 0xe800
+                tile=min(32 if k==896 else 5,nn)
+            pack=compile_precision_projection(x.tolist(),ww.ravel().tolist(),nn,(mult,shift),tile,32,base,prefetch=early)
             wh=(ww+128)//256; wl=ww-wh*256
             dots=ww@x
             y=dots*mult
@@ -169,6 +181,12 @@ class Execution:
                 scratch[:(end-row)*k]=wl[row:end].astype(np.int8).tobytes()
             expected=dict(input_hi=xh.astype(np.int8).tobytes(),input_lo=xl.astype(np.int8).tobytes(),
                           output=y.tobytes(),partials=planes.tobytes(),weight_scratch=bytes(scratch))
+            if early:
+                high=bytearray([guard])*(tile*k)
+                for row in range(0,nn,tile):
+                    end=min(row+tile,nn)
+                    high[:(end-row)*k]=wh[row:end].astype(np.int8).tobytes()
+                expected["weight_scratch_hi"]=bytes(high)
             chunks.append(self.launch(f"{name}_{start:06d}",pack,expected,y.tobytes()))
         return np.concatenate(chunks)
 

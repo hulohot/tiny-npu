@@ -16,7 +16,7 @@ def split_codes(values, count, name):
 
 
 def compile_precision_projection(input_codes, weights, outputs, weight_scale=None,
-                                 tile_rows=6, memory_word_bytes=32, ucode_base=UCODE_BASE, *, token_base=None):
+                                 tile_rows=6, memory_word_bytes=32, ucode_base=UCODE_BASE, *, token_base=None, prefetch=False):
     """Result is raw signed INT64 or scaled/saturated signed INT16.
 
     Split values are representation only; each partial dot and the final
@@ -49,27 +49,37 @@ def compile_precision_projection(input_codes, weights, outputs, weight_scale=Non
         cursor=(addr+count+2+align-1)&~(align-1)
         tensors[name]={"sram":addr,"nbytes":count,"shape":[count],"guarded":True}
         return addr
-    def load(addr,payload):
+    def load(addr,payload,early=False):
         pad=(addr-DDR_BASE-len(ddr))&(memory_word_bytes-1)
         ddr.extend(bytes([GUARD])*pad)
         ext=DDR_BASE+len(ddr);ddr.extend(payload)
-        instructions.append(Instruction(OP_LOAD,dst=addr,src0=ext&65535,m=len(payload),imm=ext>>16))
+        instructions.append(Instruction(OP_LOAD,int(early),dst=addr,src0=ext&65535,m=len(payload),imm=ext>>16))
         loads.append([ext,len(payload)])
     xh=reserve("input_hi",k);load(xh,hi)
     xl=reserve("input_lo",k);load(xl,lo)
     y=reserve("output",output_nbytes)
     partial=reserve("partials",16*tile_rows)
+    # Keep the old single-slot layout byte-for-byte by default. The
+    # opt-in path loads the next plane while the current GEMM reads an
+    # independent, word-aligned physical slot.
+    high_slot=reserve("weight_scratch_hi",tile_rows*k) if prefetch else None
     slot=reserve("weight_scratch",tile_rows*k)
+    if high_slot is None:high_slot=slot
+    if prefetch:load(high_slot,wh[:min(tile_rows,outputs)*k])
     for start in range(0,outputs,tile_rows):
         n=min(tile_rows,outputs-start)
         # Plane stride stays tile_rows*4, even for a short output tile.
         stride=tile_rows*4
-        load(slot,wh[start*k:(start+n)*k])
-        instructions.append(Instruction(OP_GEMM,1,dst=partial,src0=xh,src1=slot,m=1,n=n,k=k))
-        instructions.append(Instruction(OP_GEMM,1,dst=partial+2*stride,src0=xl,src1=slot,m=1,n=n,k=k))
-        load(slot,wl[start*k:(start+n)*k])
+        if not prefetch:load(high_slot,wh[start*k:(start+n)*k])
+        instructions.append(Instruction(OP_GEMM,1,dst=partial,src0=xh,src1=high_slot,m=1,n=n,k=k))
+        instructions.append(Instruction(OP_GEMM,0x41 if prefetch else 1,dst=partial+2*stride,src0=xl,src1=high_slot,m=1,n=n,k=k))
+        load(slot,wl[start*k:(start+n)*k],early=prefetch)
         instructions.append(Instruction(OP_GEMM,1,dst=partial+stride,src0=xh,src1=slot,m=1,n=n,k=k))
-        instructions.append(Instruction(OP_GEMM,1,dst=partial+3*stride,src0=xl,src1=slot,m=1,n=n,k=k))
+        more=start+n<outputs
+        instructions.append(Instruction(OP_GEMM,0x41 if prefetch and more else 1,dst=partial+3*stride,src0=xl,src1=slot,m=1,n=n,k=k))
+        if prefetch and more:
+            nxt=start+n
+            load(high_slot,wh[nxt*k:min(nxt+tile_rows,outputs)*k],early=True)
         if token_base is None:
             instructions.append(Instruction(OP_COMBINE,int(weight_scale is not None),dst=y+outbytes*start,
                                             src0=partial,n=n,k=stride,
@@ -92,6 +102,6 @@ def compile_precision_projection(input_codes, weights, outputs, weight_scale=Non
         "tile_rows":tile_rows,"weight_scale":weight_scale,"memory_word_bytes":memory_word_bytes,
         "ucode_base":ucode_base,"instruction_count":len(instructions),"workspace_peak_end":cursor,
         "ddr_base":DDR_BASE,"output_ddr":external,"output_sram":y,"output_nbytes":output_nbytes,
-        "token_base":token_base,"output_encoding":"uint32_token_int64_score_le" if token_base is not None else "int64_le" if weight_scale is None else "int16_le",
+        "prefetch":prefetch,"token_base":token_base,"output_encoding":"uint32_token_int64_score_le" if token_base is not None else "int64_le" if weight_scale is None else "int16_le",
         "loads":loads,"tensors":tensors,
     })

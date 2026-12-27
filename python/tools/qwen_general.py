@@ -119,7 +119,7 @@ def validate_calibration(cal):
         raise ValueError("Missing calibration corpus")
 
 
-def generate(directory, calibration, prompt, new_tokens, outdir, simulator=None):
+def generate(directory, calibration, prompt, new_tokens, outdir, simulator=None, prefetch=False):
     cal=json.loads(Path(calibration).read_text());tok=tokenizer(directory)
     validate_calibration(cal)
     if prompt in {c["text"] for c in cal["corpus"]}:
@@ -128,7 +128,7 @@ def generate(directory, calibration, prompt, new_tokens, outdir, simulator=None)
     if not ids or not 1<=new_tokens or len(ids)+new_tokens-1>LIMIT:
         raise ValueError("Prompt plus generated context must fit 1..64")
     prompt_ids=ids.copy();outdir=Path(outdir);ckpt=Checkpoint(directory)
-    if simulator:run=CachedExecution(simulator,outdir,compact=True)
+    if simulator:run=CachedExecution(simulator,outdir,compact=True,prefetch=prefetch)
     else:outdir.mkdir(parents=True,exist_ok=False);run=CachedSoftware()
     outdir=outdir.resolve()
     cache=[[] for _ in range(L)];fpc=[[] for _ in range(L)]
@@ -136,7 +136,7 @@ def generate(directory, calibration, prompt, new_tokens, outdir, simulator=None)
                 scope="Held-out prompt; frozen offline calibration; "+("actual numerical RTL" if simulator else "software integer oracle"),
                 calibration_sha256=digest(Path(calibration).read_bytes()),prompt=prompt,
                 prompt_tokens=prompt_ids,tokens=ids,generated_tokens=[],completed_layers=[],vocabulary=[])
-    if simulator:report["simulator_sha256"]=run.sim_sha
+    if simulator:report.update(simulator_sha256=run.sim_sha,prefetch=prefetch)
     def save():write_json(outdir/"report.json",report)
     try:
         pos=0
@@ -164,7 +164,8 @@ def generate(directory, calibration, prompt, new_tokens, outdir, simulator=None)
                     r.update(exact_integer=True,launches=len(records),
                         cycles=sum(t["cycles"] for t in records),
                         read_bytes=sum(t["read_bytes"] for t in records),
-                        write_bytes=sum(t["write_bytes"] for t in records))
+                        write_bytes=sum(t["write_bytes"] for t in records),
+                        gemm_dma_overlap=sum(t.get("gemm_dma_overlap",0) for t in records))
                 report["completed_layers"].append(r);save()
                 print(json.dumps(r),flush=True)
             # Prompt prefill consumes known prompt tokens. Only the last
@@ -172,7 +173,7 @@ def generate(directory, calibration, prompt, new_tokens, outdir, simulator=None)
             if pos>=len(prompt_ids)-1:
                 if simulator:
                     v=verify_vocab(directory,simulator,outdir,outdir/f"vocab_{pos:02d}",
-                                   position=pos,calibrated_frac=cal["final_frac"])
+                                   position=pos,calibrated_frac=cal["final_frac"],prefetch=prefetch)
                     v.pop("chunk_winners",None)
                 else:v=software_vocab(ckpt,run,x,fx,fp,cal["final_frac"])
                 report["vocabulary"].append(dict(v,position=pos))
@@ -218,9 +219,9 @@ if __name__=="__main__":
     q=sub.add_parser("calibrate");q.add_argument("checkpoint",type=Path);q.add_argument("output",type=Path)
     q=sub.add_parser("generate");q.add_argument("checkpoint",type=Path);q.add_argument("calibration",type=Path)
     q.add_argument("outdir",type=Path);q.add_argument("--prompt",required=True);q.add_argument("--new-tokens",type=int,default=2)
-    q.add_argument("--simulator",type=Path)
+    q.add_argument("--simulator",type=Path);q.add_argument("--prefetch",action="store_true")
     q=sub.add_parser("compare");q.add_argument("actual",type=Path);q.add_argument("oracle",type=Path)
     a=p.parse_args()
     if a.cmd=="calibrate":calibrate(a.checkpoint,a.output)
-    elif a.cmd=="generate":generate(a.checkpoint,a.calibration,a.prompt,a.new_tokens,a.outdir,a.simulator)
+    elif a.cmd=="generate":generate(a.checkpoint,a.calibration,a.prompt,a.new_tokens,a.outdir,a.simulator,a.prefetch)
     else:compare(a.actual,a.oracle)

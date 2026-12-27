@@ -1,0 +1,81 @@
+{
+  "scope": "Actual layer zero for all four causal positions of held-out prompt, actual K/V cache and oracle residuals verified",
+  "results": [
+    {
+      "position": 0,
+      "token": 785,
+      "output_sha256": "e35b6e3348204f251332492e53f428be950897048f54fadaaf946370577a7f78",
+      "cache": {
+        "position": 0,
+        "layer": 0,
+        "key_frac": 6,
+        "value_frac": 15,
+        "key_sha256": "9c08545dfb3cfe3d667e6748d36e7b06bd77a0f1190b2db26526ddadcbd56310",
+        "value_sha256": "3c943ce15a9a2b464b2b5800c22ce65378c071728eb5aa0cba8c9df2bb3a869d",
+        "visible_keys": 1
+      },
+      "cycles": 5039524,
+      "read_bytes": 29956096,
+      "write_bytes": 46336,
+      "gemm_dma_overlap": 1166584
+    },
+    {
+      "position": 1,
+      "token": 12884,
+      "output_sha256": "c0222cb06a181034df3c365f59b761ed0ffcd5fdd14876638e0443cdc2ee756e",
+      "cache": {
+        "position": 1,
+        "layer": 0,
+        "key_frac": 6,
+        "value_frac": 15,
+        "key_sha256": "f27a97257d8367a8f556c5a343bf35fef9d81eeb3cfb24e835bcef881b9bc2a3",
+        "value_sha256": "a73fa984d276dc006eee73b1795b0263a44927e471bc7a391be2dd143ea03ef1",
+        "visible_keys": 2
+      },
+      "cycles": 5190750,
+      "read_bytes": 29977456,
+      "write_bytes": 54384,
+      "gemm_dma_overlap": 1166584
+    },
+    {
+      "position": 2,
+      "token": 374,
+      "output_sha256": "7fdd324cb17b835c24f57d4b157a2887c123d38738231c2a9aa7e235edf9bb7b",
+      "cache": {
+        "position": 2,
+        "layer": 0,
+        "key_frac": 6,
+        "value_frac": 15,
+        "key_sha256": "66e760491c6cc164a28a173e93b3f8619b713745ddb37d7d572ccccb51e4ed1d",
+        "value_sha256": "4b550aa697bf1c7585d4ad67d73c62626283bc78958da56b30a7ab2f751ec89c",
+        "visible_keys": 3
+      },
+      "cycles": 5194782,
+      "read_bytes": 29981096,
+      "write_bytes": 54440,
+      "gemm_dma_overlap": 1166584
+    },
+    {
+      "position": 3,
+      "token": 279,
+      "output_sha256": "ecb78a40e8981f4314da060662180a349d535407df245f6f3f202916977d8db3",
+      "cache": {
+        "position": 3,
+        "layer": 0,
+        "key_frac": 6,
+        "value_frac": 15,
+        "key_sha256": "75eb6af86d634c69760bdf7f8481626e4942a510159e206bd7f252d797928219",
+        "value_sha256": "049e003f1b0064fbcc2c265b909d6abaf9eaa5435475dc3e8ef76bcf4e2de42f",
+        "visible_keys": 4
+      },
+      "cycles": 5197806,
+      "read_bytes": 29984736,
+      "write_bytes": 54496,
+      "gemm_dma_overlap": 1166584
+    }
+  ],
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "calibration_sha256": "cdca763a072fd15088684f1937e4a1b1383ff3e8bf3fd0444f9a42d76187762d",
+  "simulator_sha256": "ac89b716404f51b3080d2200802f9fe05b2245f581df32f876a01d83bddd49a3",
+  "prefetch": true
+}

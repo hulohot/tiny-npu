@@ -55,4 +55,4 @@ cache and protocol overhead; INT12 stored in signed 16-bit planes requires
 approximately 988 MB/token if all weights are streamed. The general replay
 records actual AXI bytes and cycles for identifying where a native wide
 projection or packed lower-bit path would improve the bandwidth/compute
-balance. No updated physical timing or silicon throughput is established.
+balance. The [dual-slot precision prefetch](QWEN_PREFETCH.md) measures up to 23.3% fewer isolated real-weight cycles with exact outputs and unchanged payload. No updated physical timing or silicon throughput is established.

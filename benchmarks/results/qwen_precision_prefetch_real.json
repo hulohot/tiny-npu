@@ -1,0 +1,124 @@
+{
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "token_id": 785,
+  "layer": 0,
+  "simulator_sha256": "ac89b716404f51b3080d2200802f9fe05b2245f581df32f876a01d83bddd49a3",
+  "scope": "Actual isolated Qwen2 projection numerical RTL, FP64 input prepared (not end-to-end)",
+  "results": [
+    {
+      "name": "q_projection",
+      "k": 896,
+      "rows": 512,
+      "stream": false,
+      "comparison": {
+        "serial": {
+          "cycles": 180847,
+          "read_bytes": 919296,
+          "write_bytes": 1024,
+          "overlap": 0,
+          "output_sha256": "7f580bffe008637cf81c28abcd3751d4d000b59ddb94ec8340b67ddb991c5262"
+        },
+        "prefetch": {
+          "cycles": 148491,
+          "read_bytes": 919296,
+          "write_bytes": 1024,
+          "overlap": 34193,
+          "output_sha256": "7f580bffe008637cf81c28abcd3751d4d000b59ddb94ec8340b67ddb991c5262"
+        }
+      },
+      "reduction": 0.17891366735417236
+    },
+    {
+      "name": "q_projection",
+      "k": 896,
+      "rows": 512,
+      "stream": true,
+      "comparison": {
+        "serial": {
+          "cycles": 124239,
+          "read_bytes": 919296,
+          "write_bytes": 1024,
+          "overlap": 0,
+          "output_sha256": "7f580bffe008637cf81c28abcd3751d4d000b59ddb94ec8340b67ddb991c5262"
+        },
+        "prefetch": {
+          "cycles": 95259,
+          "read_bytes": 919296,
+          "write_bytes": 1024,
+          "overlap": 28707,
+          "output_sha256": "7f580bffe008637cf81c28abcd3751d4d000b59ddb94ec8340b67ddb991c5262"
+        }
+      },
+      "reduction": 0.2332600874121653
+    },
+    {
+      "name": "down_projection",
+      "k": 4864,
+      "rows": 192,
+      "stream": false,
+      "comparison": {
+        "serial": {
+          "cycles": 341511,
+          "read_bytes": 1877504,
+          "write_bytes": 384,
+          "overlap": 0,
+          "output_sha256": "b8473a2ba151903e9eca16b62c78ed2b51ea4dfaa898fa7c9e674b73a4bbcda3"
+        },
+        "prefetch": {
+          "cycles": 273855,
+          "read_bytes": 1877504,
+          "write_bytes": 384,
+          "overlap": 82223,
+          "output_sha256": "b8473a2ba151903e9eca16b62c78ed2b51ea4dfaa898fa7c9e674b73a4bbcda3"
+        }
+      },
+      "reduction": 0.19810782083153988
+    },
+    {
+      "name": "down_projection",
+      "k": 4864,
+      "rows": 192,
+      "stream": true,
+      "comparison": {
+        "serial": {
+          "cycles": 225647,
+          "read_bytes": 1877504,
+          "write_bytes": 384,
+          "overlap": 0,
+          "output_sha256": "b8473a2ba151903e9eca16b62c78ed2b51ea4dfaa898fa7c9e674b73a4bbcda3"
+        },
+        "prefetch": {
+          "cycles": 179571,
+          "read_bytes": 1877504,
+          "write_bytes": 384,
+          "overlap": 59485,
+          "output_sha256": "b8473a2ba151903e9eca16b62c78ed2b51ea4dfaa898fa7c9e674b73a4bbcda3"
+        }
+      },
+      "reduction": 0.20419504801747868
+    },
+    {
+      "name": "vocabulary_chunk",
+      "k": 896,
+      "rows": 1024,
+      "stream": false,
+      "comparison": {
+        "serial": {
+          "cycles": 356723,
+          "overlap": 0,
+          "read_bytes": 1836800,
+          "write_bytes": 12,
+          "output_sha256": "ad04c2745cee918b7c03065b2c01bc7f0f1549fd45af89d9e203f323dbdb01ce"
+        },
+        "prefetch": {
+          "cycles": 290935,
+          "overlap": 69489,
+          "read_bytes": 1836800,
+          "write_bytes": 12,
+          "output_sha256": "ad04c2745cee918b7c03065b2c01bc7f0f1549fd45af89d9e203f323dbdb01ce"
+        }
+      },
+      "reduction": 0.18442320792323452
+    }
+  ]
+}

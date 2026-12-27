@@ -1,0 +1,165 @@
+{
+  "scope": "Actual numerical RTL synthetic signed INT16 projections; both memory service models; retained planes, guard bytes, AXI accounting and exact output verified",
+  "results": [
+    {
+      "memory_word_bytes": 8,
+      "k": 896,
+      "n": 37,
+      "tile": 16,
+      "stream": false,
+      "serial": {
+        "cycles": 47590,
+        "overlap": 0,
+        "read_bytes": 68096,
+        "write_bytes": 74
+      },
+      "prefetch": {
+        "cycles": 38974,
+        "overlap": 8727,
+        "read_bytes": 68096,
+        "write_bytes": 74
+      },
+      "reduction": 0.18104643832737966
+    },
+    {
+      "memory_word_bytes": 8,
+      "k": 896,
+      "n": 37,
+      "tile": 16,
+      "stream": true,
+      "serial": {
+        "cycles": 30714,
+        "overlap": 0,
+        "read_bytes": 68096,
+        "write_bytes": 74
+      },
+      "prefetch": {
+        "cycles": 24042,
+        "overlap": 6611,
+        "read_bytes": 68096,
+        "write_bytes": 74
+      },
+      "reduction": 0.21722992772025784
+    },
+    {
+      "memory_word_bytes": 8,
+      "k": 4864,
+      "n": 13,
+      "tile": 3,
+      "stream": false,
+      "serial": {
+        "cycles": 108546,
+        "overlap": 0,
+        "read_bytes": 136192,
+        "write_bytes": 26
+      },
+      "prefetch": {
+        "cycles": 83542,
+        "overlap": 24926,
+        "read_bytes": 136192,
+        "write_bytes": 26
+      },
+      "reduction": 0.23035395132017766
+    },
+    {
+      "memory_word_bytes": 8,
+      "k": 4864,
+      "n": 13,
+      "tile": 3,
+      "stream": true,
+      "serial": {
+        "cycles": 74666,
+        "overlap": 0,
+        "read_bytes": 136192,
+        "write_bytes": 26
+      },
+      "prefetch": {
+        "cycles": 60358,
+        "overlap": 14217,
+        "read_bytes": 136192,
+        "write_bytes": 26
+      },
+      "reduction": 0.1916267109527764
+    },
+    {
+      "memory_word_bytes": 32,
+      "k": 896,
+      "n": 37,
+      "tile": 16,
+      "stream": false,
+      "serial": {
+        "cycles": 14311,
+        "overlap": 0,
+        "read_bytes": 68096,
+        "write_bytes": 74
+      },
+      "prefetch": {
+        "cycles": 12027,
+        "overlap": 2360,
+        "read_bytes": 68096,
+        "write_bytes": 74
+      },
+      "reduction": 0.15959751240304665
+    },
+    {
+      "memory_word_bytes": 32,
+      "k": 896,
+      "n": 37,
+      "tile": 16,
+      "stream": true,
+      "serial": {
+        "cycles": 10095,
+        "overlap": 0,
+        "read_bytes": 68096,
+        "write_bytes": 74
+      },
+      "prefetch": {
+        "cycles": 8387,
+        "overlap": 1686,
+        "read_bytes": 68096,
+        "write_bytes": 74
+      },
+      "reduction": 0.16919266963843482
+    },
+    {
+      "memory_word_bytes": 32,
+      "k": 4864,
+      "n": 13,
+      "tile": 3,
+      "stream": false,
+      "serial": {
+        "cycles": 28311,
+        "overlap": 0,
+        "read_bytes": 136192,
+        "write_bytes": 26
+      },
+      "prefetch": {
+        "cycles": 22051,
+        "overlap": 6243,
+        "read_bytes": 136192,
+        "write_bytes": 26
+      },
+      "reduction": 0.22111546748613609
+    },
+    {
+      "memory_word_bytes": 32,
+      "k": 4864,
+      "n": 13,
+      "tile": 3,
+      "stream": true,
+      "serial": {
+        "cycles": 19883,
+        "overlap": 0,
+        "read_bytes": 136192,
+        "write_bytes": 26
+      },
+      "prefetch": {
+        "cycles": 16171,
+        "overlap": 3618,
+        "read_bytes": 136192,
+        "write_bytes": 26
+      },
+      "reduction": 0.18669214907207166
+    }
+  ]
+}

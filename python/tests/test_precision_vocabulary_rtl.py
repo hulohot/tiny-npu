@@ -4,12 +4,12 @@ import argparse,struct,subprocess,tempfile
 import numpy as np
 from python.tools.compile_precision_projection import compile_precision_projection
 from python.tools.compile_precision_vocabulary_chunk import compile_precision_vocabulary_chunk,reduce_precision_chunk_winners
-from python.tools.compile_block import GUARD
+from python.tools.compile_block import GUARD, UCODE_BASE
 
 
-def run(path,sim,x,w,start,tile,word_bytes,greedy):
+def run(path,sim,x,w,start,tile,word_bytes,greedy,prefetch=False,ucode_base=UCODE_BASE):
     n,k=w.shape
-    a=compile_precision_vocabulary_chunk(x.tolist(),w.ravel().tolist(),n,start,tile,word_bytes) if greedy else compile_precision_projection(x.tolist(),w.ravel().tolist(),n,None,tile,word_bytes)
+    a=compile_precision_vocabulary_chunk(x.tolist(),w.ravel().tolist(),n,start,tile,word_bytes,ucode_base,prefetch=prefetch) if greedy else compile_precision_projection(x.tolist(),w.ravel().tolist(),n,None,tile,word_bytes,ucode_base,prefetch=prefetch)
     a.write(path);m=a.manifest
     logits=w@x;local=int(np.argmax(logits))
     result=struct.pack("<Iq",start+local,int(logits[local])) if greedy else logits.astype("<i8").tobytes()
@@ -25,11 +25,19 @@ def run(path,sim,x,w,start,tile,word_bytes,greedy):
     expected={"input_hi":xi.astype(np.int8).tobytes(),"input_lo":xl.astype(np.int8).tobytes(),
               "output":result,"partials":planes.tobytes(),"weight_scratch":bytes(scratch)}
     lines=[f'{m["ddr_base"]} {m["output_ddr"]} {m["output_nbytes"]} {m["instruction_count"]} {m["ucode_base"]}']
+    if prefetch:
+        high=bytearray([GUARD])*(tile*k)
+        for first in range(0,n,tile):
+            end=min(first+tile,n);high[:(end-first)*k]=wi[first:end].astype(np.int8).tobytes()
+        expected["weight_scratch_hi"]=bytes(high)
+        lines.append("P 1")
     for name,t in m["tensors"].items():lines.append(f'T {name} {t["sram"]} {expected[name].hex()}')
     for addr,count in m["loads"]:lines.append(f'R {addr} {count}')
     lines.append(f'O {result.hex()}')
     (path/"checks.txt").write_text("\n".join(lines)+"\n")
-    subprocess.run([sim,str(path)],cwd=path,check=True)
+    proc=subprocess.run([sim,str(path)],cwd=path,check=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+    (path/"rtl.log").write_text(proc.stdout)
+    print(proc.stdout,end="")
     actual=(path/"actual_output.bin").read_bytes();assert actual==result
     return (start,n,actual),logits
 
@@ -53,11 +61,15 @@ def test(sim,word_bytes):
         # ID boundary and a positive score that exceeds signed INT32.
         g,_=run(p/"single_tie",sim,x,w,start,6,word_bytes,True)
         assert struct.unpack("<Iq",g[2])==(131072,int(w[7]@x))
+        gp,_=run(p/"prefetched_tie",sim,x,w,start,6,word_bytes,True,prefetch=True)
+        assert gp==g
         k=4864;x=np.full(k,-32768,dtype=np.int64)
         w=np.full((7,k),32639,dtype=np.int64);w[5]=-32768;w[6]=-32768
         g,logits=run(p/"uint32",sim,x,w,2**32-7,3,word_bytes,True)
         assert struct.unpack("<Iq",g[2])==(2**32-2,int(logits[5]))
         assert logits[5]>2**31
+        gp,_=run(p/"prefetched_uint32",sim,x,w,2**32-7,3,word_bytes,True,prefetch=True)
+        assert gp==g
         r,_=run(p/"uint32_raw",sim,x,w,2**32-7,3,word_bytes,False)
         assert np.array_equal(np.frombuffer(r[2],dtype="<i8"),logits)
     for start in (-1,2**32-1):

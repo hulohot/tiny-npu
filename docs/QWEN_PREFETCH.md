@@ -43,6 +43,20 @@ python -m python.tools.qwen_general generate qwen2-local benchmarks/results/qwen
 [Real-weight report](../benchmarks/results/qwen_precision_prefetch_real.json)
 · [Synthetic report](../benchmarks/results/qwen_precision_prefetch_synthetic.json)
 
+## Actual cached block validation
+
+All four causal positions of the held-out Sky prompt passed actual layer-zero
+execution using the frozen calibration and actual prior K/V values. The supplied
+oracle token sequence is fixed for this layer-only diagnostic; this is not
+full-model generation. All four residual and cache hashes match the independent
+integer reference. Each layer has 1,166,584 cycles of useful GEMM/DMA overlap;
+total cycles were 5,039,524 / 5,190,750 / 5,194,782 / 5,197,806 for visible
+contexts 1/2/3/4. [Evidence](../benchmarks/results/qwen_precision_prefetch_layer0.json).
+
+The [optimized hosted workflow](../.github/workflows/qwen-general-prefetch.yml)
+checks the entire held-out prompt with prefetch on, before claiming an
+end-to-end cycle reduction.
+
 ## System implications
 
 Overlap hides part of the memory service time without reducing its payload.

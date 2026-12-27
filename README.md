@@ -2,7 +2,7 @@
 
 SystemVerilog accelerator for quantized transformer inference, from numerical RTL simulation to physical implementation. The design uses a programmable microcode engine, a tiled MAC array, vector processing and off-chip weight streaming.
 
-**Current baseline:** trained GPT-2 and a 4.62M Llama-style checkpoint with verified KV-cached RTL decode. Official Qwen2-0.5B has verified [two-position autoregressive RTL inference](docs/QWEN_CACHED.md#full-checkpoint-cached-validation); general prompt and context support remain development targets.
+**Current baseline:** trained GPT-2 and a 4.62M Llama-style checkpoint with verified KV-cached RTL decode. Official Qwen2-0.5B has verified [text-prompt prefill and two-token autoregressive RTL inference](docs/QWEN_GENERAL.md#actual-held-out-rtl-validation) with frozen offline calibration.
 
 ## Results
 
@@ -19,7 +19,9 @@ Benchmark: pinned TinyStories GPT-2 3M, 15-position cached decode, 256-bit memor
 
 [Benchmark methodology and history](docs/THROUGHPUT.md) · [Physical design and GDS artifacts](docs/ASIC.md)
 
-The trained [Llama-style experiment](docs/LLAMA.md) generated six verified tokens from "Once upon"; its cached context-8 replay used 304,039 continuous-read RTL cycles. No Llama physical clock or silicon rate is established. Qwen2-0.5B: two consecutive RTL-selected tokens match FP64; all 48 layer residuals and K/V pairs match the independent integer contract. Position-zero and cached position-one replay use 199.17M and 202.86M simulated cycles respectively. No physical throughput or general-prompt claim. [Numerical evidence](benchmarks/results/qwen_cached_full.json).
+The trained [Llama-style experiment](docs/LLAMA.md) generated six verified tokens from "Once upon"; its cached context-8 replay used 304,039 continuous-read RTL cycles. No Llama physical clock or silicon rate is established.
+
+**Qwen2-0.5B: 17.3% fewer cached decode cycles** (202.97M → 167.84M, 20.9% equal-clock throughput gain). Actual three-token text prompt plus two greedy outputs: all 96 residual/K/V pairs and both full-vocabulary winners match the independent integer reference with and without prefetch. AXI payload is unchanged (992 MB at the cached decode position). FP64 ranks are 2 and 1; quality, longer context and physical throughput remain open. [Benchmark](docs/QWEN_PREFETCH.md#full-checkpoint-prefetch-validation).
 
 ## Architecture
 
@@ -36,8 +38,8 @@ AXI4 ── DMA ── 64 KiB SRAM ── 16 × 16 INT8 MAC array / GEMV
 - Configurable 64/128/256-bit AXI and SRAM datapaths, with DDR/GEMM overlap.
 - 256 MACs; up to 32 signed GEMV lanes. 32 physical SRAM macros in the SKY130 implementation.
 - Fixed-point causal attention, quantized projections, residual updates and on-chip greedy selection.
-- Host-managed incremental K/V cache; prefill up to 8 tokens, total context up to 16.
-- 44 regression tests cover numerical arithmetic, packed programs, DMA, cache and wide-memory behavior.
+- Host-managed incremental K/V cache; GPT-2/Llama prefill up to 8 and context up to 16; Qwen2 harness supports up to 64 visible positions (4 verified end to end).
+- 45 regression tests cover numerical arithmetic, packed programs, DMA, cache and wide-memory behavior.
 
 The end-to-end GPT-2/Llama compiler supports hidden dimensions up to 64; tiled Qwen2 primitives support hidden width 896 and FFN width 4864. The trained model uses external weights; the full parameter set does not fit in on-chip SRAM. See [architecture specification](docs/ARCHITECTURE.md).
 
@@ -50,7 +52,9 @@ The end-to-end GPT-2/Llama compiler supports hidden dimensions up to 64; tiled Q
 | Trained Llama-style model | Pinned 4.62M checkpoint, prefill and six cached tokens; numerical fidelity reported | Complete |
 | Qwen2 position zero | Real 0.5B checkpoint, all 24 layers and full vocabulary | Complete |
 | Qwen2 two-position cached decode | Higher-precision RoPE, causal attention, actual K/V reuse, two RTL-selected tokens matching FP64 | Complete |
-| Qwen2 general inference | Prompt prefill, longer context, deployable calibration and memory optimization | Planned |
+| Qwen2 text-prompt inference | Frozen calibration, 3-token prefill and two greedy outputs; exact RTL cache/residual comparisons | Complete for held-out fixture |
+| Qwen2 weight prefetch | Exact full-checkpoint comparison and measured cycle reduction | Complete: 17.3% fewer decode cycles |
+| Qwen2 deployment | Longer context, representative quality suite, packed weights and bandwidth architecture | Planned |
 | Hardware signoff | Antenna/DRC/LVS, multicorner STA, power integrity and DDR integration | Planned |
 
 Each milestone requires reproducible tests and measured cycles before any performance claim. See the [engineering plan](docs/ROADMAP.md) for dependencies and acceptance gates.

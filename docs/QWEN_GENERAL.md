@@ -35,7 +35,26 @@ held-out prompt, records actual cycles and AXI bytes per position, and compares
 all hashes and both raw vocabulary winners. Compact replay discards successful
 packed input images but retains actual outputs, layout and logs.
 
-## Quality baseline (software only, not RTL)
+## Actual held-out RTL validation
+
+A pinned official Qwen2-0.5B checkpoint and tokenizer were used with the
+frozen, independently generated offline calibration table. The held-out prompt
+`The sky is` encodes to [785, 12884, 374]. Actual RTL prefill, vocabulary
+selection and cached decode produced tokens [279, 3930] (` the limit`).
+This follows the actual first token into the next causal position, not a
+golden continuation. All 96 layer residuals and K/V pairs (24 layers × 4
+positions) and both full 151,936-entry vocabulary winners match the
+independent integer oracle exactly. The first selected token is FP64 rank 2
+(reference logit cosine .99123797); the second is rank 1 (.98515587) at the
+same integer token history.
+
+The serial and prefetched hosted replays produce identical hashes, signed
+winning scores and AXI payloads. [Full comparison and source provenance](QWEN_PREFETCH.md#full-checkpoint-prefetch-validation)
+· [Actual machine-readable results](../benchmarks/results/qwen_general_prefetch_full.json).
+The 64-position interface is implemented but only four positions are
+verified end-to-end in RTL here; this is not a representative quality suite.
+
+## Quality baseline (three software prompts; first also verified in RTL)
 
 | Held-out prompt | Visible positions | Generated text | FP64 ranks¹ | Logit cosine¹ |
 |---|---:|---|---|---|
@@ -55,4 +74,4 @@ cache and protocol overhead; INT12 stored in signed 16-bit planes requires
 approximately 988 MB/token if all weights are streamed. The general replay
 records actual AXI bytes and cycles for identifying where a native wide
 projection or packed lower-bit path would improve the bandwidth/compute
-balance. The [dual-slot precision prefetch](QWEN_PREFETCH.md) measures up to 23.3% fewer isolated real-weight cycles with exact outputs and unchanged payload. No updated physical timing or silicon throughput is established.
+balance. The [dual-slot precision prefetch](QWEN_PREFETCH.md) measures 17.3% fewer full cached-decode cycles, and up to 23.3% fewer isolated real-weight cycles, with exact outputs and unchanged payload. No updated physical timing or silicon throughput is established.

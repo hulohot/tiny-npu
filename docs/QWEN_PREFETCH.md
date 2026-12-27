@@ -1,4 +1,4 @@
-# Up to 23.3% fewer Qwen2 projection cycles
+# 17.3% fewer Qwen2 cached decode cycles
 
 The signed precision compiler previously serialized high/low weight-plane DMA
 and four INT8 GEMV dot products per output tile. The new opt-in path uses the
@@ -54,8 +54,43 @@ total cycles were 5,039,524 / 5,190,750 / 5,194,782 / 5,197,806 for visible
 contexts 1/2/3/4. [Evidence](../benchmarks/results/qwen_precision_prefetch_layer0.json).
 
 The [optimized hosted workflow](../.github/workflows/qwen-general-prefetch.yml)
-checks the entire held-out prompt with prefetch on, before claiming an
-end-to-end cycle reduction.
+has completed the entire held-out prompt and exact comparison with prefetch on.
+
+## Full checkpoint prefetch validation
+
+Numerical RTL replay of the same 3-token held-out text prompt and two greedy
+outputs, pinned Qwen2-0.5B, frozen calibration and 256-bit stalled AXI.
+Both complete runs verified all 96 layer residual/cache pairs and the two
+full-vocabulary winners against the independent integer contract; the
+residuals, cache bytes, winner IDs/signed scores and AXI read/write payloads
+are identical between runs.
+
+| Causal position | Serial cycles | Prefetched cycles | Reduction | AXI read bytes (both) |
+|---|---:|---:|---:|---:|
+| 0 (prefill) | 146,128,211 | 120,760,115 | 17.4% | 718,878,208 |
+| 1 (prefill) | 149,757,635 | 124,389,539 | 16.9% | 719,390,848 |
+| 2 (prefill + vocabulary) | 202,896,425 | 167,767,697 | 17.3% | 992,018,112 |
+| 3 (cached decode + vocabulary) | 202,969,001 | 167,840,273 | 17.3% | 992,105,472 |
+| Total | 701,751,272 | 580,757,624 | **17.2%** | 3,422,392,640 |
+
+The cached decode step requires **17.3% fewer cycles**, or **1.209×**
+equal-clock throughput. The vocabulary step alone moves from 53,042,022
+to 43,281,390 cycles at each generation position. Total AXI write payload
+is 4,902,712 bytes in both runs; measured useful GEMM/DMA overlap is
+132,611,546 cycles across the full optimized replay. This is not wall-clock
+simulation acceleration, a new physical Fmax, or a silicon tok/s measurement.
+
+- Serial: [hosted actual run 52066171702](https://github.com/hulohot/tiny-npu/actions/runs/52066171702), source `7f2e47cbd6c4b43ca1609700ea15f9fddc18c326`;
+  [artifact 17965677580](https://github.com/hulohot/tiny-npu/actions/runs/52066171702/artifacts/17965677580),
+  archive SHA256 `ed415de50dc09d02bd9b68b2758184b848c89916a59286d1677aa6d06e80d952`.
+- Prefetch: [hosted actual run 52084999399](https://github.com/hulohot/tiny-npu/actions/runs/52084999399), source `14054d00224253108ad7eb83ec3794b258dcdff8`;
+  [artifact 17976394308](https://github.com/hulohot/tiny-npu/actions/runs/52084999399/artifacts/17976394308),
+  archive SHA256 `baec1a1003b7e13816b7fd2736e8501d22bc8208b8d9ea609a33acd3b0db5ed6`.
+
+[Machine-readable result](../benchmarks/results/qwen_general_prefetch_full.json)
+retains all 96 common layer/cache hashes, both runs' per-layer cycles and
+traffic, the actual vocabulary score records, equal-clock comparison and
+source provenance. The hosted full logs/outputs have finite artifact retention.
 
 ## System implications
 

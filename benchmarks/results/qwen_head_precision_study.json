@@ -1,0 +1,2804 @@
+{
+  "scope": "Software weight-only diagnostic. Decoder and head precision varied independently with original FP64 embedding lookups, FP64 activations. No hardware or shared tied-storage claim.",
+  "model": "Qwen/Qwen2-0.5B",
+  "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "prompts": [
+    {
+      "category": "natural",
+      "prompt": "In winter, the lake becomes",
+      "prompt_tokens": [
+        641,
+        12406,
+        11,
+        279,
+        21800,
+        9044
+      ],
+      "steps": [
+        {
+          "FP64/FP64": {
+            "token": 2238,
+            "fp64_token": 2238,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0000000000000002
+          },
+          "FP64/W12": {
+            "token": 2238,
+            "fp64_token": 2238,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999989406697694
+          },
+          "FP64/W8": {
+            "token": 2238,
+            "fp64_token": 2238,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9997272741314212
+          },
+          "FP64/W4": {
+            "token": 71500,
+            "fp64_token": 2238,
+            "fp64_rank": 56,
+            "top1": false,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 4.88296868458432,
+            "logit_cosine": 0.9284816164294822
+          },
+          "FP64/W4_rowwise": {
+            "token": 1602,
+            "fp64_token": 2238,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 0.7849349940689869,
+            "logit_cosine": 0.9918426844490389
+          },
+          "W12/FP64": {
+            "token": 2238,
+            "fp64_token": 2238,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999839623438997
+          },
+          "W12/W12": {
+            "token": 2238,
+            "fp64_token": 2238,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999829413067772
+          },
+          "W12/W8": {
+            "token": 2238,
+            "fp64_token": 2238,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9997109227294159
+          },
+          "W12/W4": {
+            "token": 71500,
+            "fp64_token": 2238,
+            "fp64_rank": 56,
+            "top1": false,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 4.88296868458432,
+            "logit_cosine": 0.9282556700476421
+          },
+          "W12/W4_rowwise": {
+            "token": 1602,
+            "fp64_token": 2238,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 0.7849349940689869,
+            "logit_cosine": 0.991807237257263
+          },
+          "W8/FP64": {
+            "token": 2238,
+            "fp64_token": 2238,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9966378494150037
+          },
+          "W8/W12": {
+            "token": 2238,
+            "fp64_token": 2238,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9966367351333459
+          },
+          "W8/W8": {
+            "token": 2238,
+            "fp64_token": 2238,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9963590365818641
+          },
+          "W8/W4": {
+            "token": 9255,
+            "fp64_token": 2238,
+            "fp64_rank": 21,
+            "top1": false,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 3.462080362647397,
+            "logit_cosine": 0.9233473693273896
+          },
+          "W8/W4_rowwise": {
+            "token": 1602,
+            "fp64_token": 2238,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 0.7849349940689869,
+            "logit_cosine": 0.988499357936609
+          },
+          "W4/FP64": {
+            "token": 332,
+            "fp64_token": 2238,
+            "fp64_rank": 11853,
+            "top1": false,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 14.866459449443806,
+            "logit_cosine": 0.28023260251230847
+          },
+          "W4/W12": {
+            "token": 332,
+            "fp64_token": 2238,
+            "fp64_rank": 11853,
+            "top1": false,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 14.866459449443806,
+            "logit_cosine": 0.280255976637765
+          },
+          "W4/W8": {
+            "token": 332,
+            "fp64_token": 2238,
+            "fp64_rank": 11853,
+            "top1": false,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 14.866459449443806,
+            "logit_cosine": 0.28125992441298747
+          },
+          "W4/W4": {
+            "token": 107408,
+            "fp64_token": 2238,
+            "fp64_rank": 40001,
+            "top1": false,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 17.852222483947887,
+            "logit_cosine": 0.24235040849943085
+          },
+          "W4/W4_rowwise": {
+            "token": 332,
+            "fp64_token": 2238,
+            "fp64_rank": 11853,
+            "top1": false,
+            "reference_margin": 0.7849349940689869,
+            "reference_gap_at_selected": 14.866459449443806,
+            "logit_cosine": 0.276926239436691
+          }
+        },
+        {
+          "FP64/FP64": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999999999999993
+          },
+          "FP64/W12": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999991647354196
+          },
+          "FP64/W8": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.999788875617585
+          },
+          "FP64/W4": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9398793940440098
+          },
+          "FP64/W4_rowwise": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9940021887100394
+          },
+          "W12/FP64": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999913591703633
+          },
+          "W12/W12": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999905191423112
+          },
+          "W12/W8": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9997807110540137
+          },
+          "W12/W4": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9399285620940698
+          },
+          "W12/W4_rowwise": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9939968173667001
+          },
+          "W8/FP64": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9973987329618829
+          },
+          "W8/W12": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9973980263763558
+          },
+          "W8/W8": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9971778724843599
+          },
+          "W8/W4": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9345158979963054
+          },
+          "W8/W4_rowwise": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9912141699924194
+          },
+          "W4/FP64": {
+            "token": 102504,
+            "fp64_token": 9255,
+            "fp64_rank": 53658,
+            "top1": false,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 21.417295699563567,
+            "logit_cosine": 0.38647545430202795
+          },
+          "W4/W12": {
+            "token": 102504,
+            "fp64_token": 9255,
+            "fp64_rank": 53658,
+            "top1": false,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 21.417295699563567,
+            "logit_cosine": 0.386460790683637
+          },
+          "W4/W8": {
+            "token": 102504,
+            "fp64_token": 9255,
+            "fp64_rank": 53658,
+            "top1": false,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 21.417295699563567,
+            "logit_cosine": 0.3874170588748674
+          },
+          "W4/W4": {
+            "token": 62060,
+            "fp64_token": 9255,
+            "fp64_rank": 146148,
+            "top1": false,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 27.297968067305412,
+            "logit_cosine": 0.3395310606688782
+          },
+          "W4/W4_rowwise": {
+            "token": 102504,
+            "fp64_token": 9255,
+            "fp64_rank": 53658,
+            "top1": false,
+            "reference_margin": 1.4607604406086026,
+            "reference_gap_at_selected": 21.417295699563567,
+            "logit_cosine": 0.3817589197256846
+          }
+        }
+      ]
+    },
+    {
+      "category": "arithmetic",
+      "prompt": "Seven plus eight equals",
+      "prompt_tokens": [
+        59528,
+        5519,
+        8063,
+        16819
+      ],
+      "steps": [
+        {
+          "FP64/FP64": {
+            "token": 198,
+            "fp64_token": 198,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0000000000000027
+          },
+          "FP64/W12": {
+            "token": 198,
+            "fp64_token": 198,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999990244392741
+          },
+          "FP64/W8": {
+            "token": 220,
+            "fp64_token": 198,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 0.13420736542425082,
+            "logit_cosine": 0.9997467807540795
+          },
+          "FP64/W4": {
+            "token": 35398,
+            "fp64_token": 198,
+            "fp64_rank": 11,
+            "top1": false,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 2.1186772927174697,
+            "logit_cosine": 0.9285393308206443
+          },
+          "FP64/W4_rowwise": {
+            "token": 220,
+            "fp64_token": 198,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 0.13420736542425082,
+            "logit_cosine": 0.9928301757961441
+          },
+          "W12/FP64": {
+            "token": 198,
+            "fp64_token": 198,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999768233481022
+          },
+          "W12/W12": {
+            "token": 198,
+            "fp64_token": 198,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999758712539476
+          },
+          "W12/W8": {
+            "token": 220,
+            "fp64_token": 198,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 0.13420736542425082,
+            "logit_cosine": 0.9997229221007101
+          },
+          "W12/W4": {
+            "token": 35398,
+            "fp64_token": 198,
+            "fp64_rank": 11,
+            "top1": false,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 2.1186772927174697,
+            "logit_cosine": 0.9283964642715478
+          },
+          "W12/W4_rowwise": {
+            "token": 220,
+            "fp64_token": 198,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 0.13420736542425082,
+            "logit_cosine": 0.9927911327658171
+          },
+          "W8/FP64": {
+            "token": 198,
+            "fp64_token": 198,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9939029783324169
+          },
+          "W8/W12": {
+            "token": 198,
+            "fp64_token": 198,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.993901226975668
+          },
+          "W8/W8": {
+            "token": 198,
+            "fp64_token": 198,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9936639598677621
+          },
+          "W8/W4": {
+            "token": 35398,
+            "fp64_token": 198,
+            "fp64_rank": 11,
+            "top1": false,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 2.1186772927174697,
+            "logit_cosine": 0.9264338430762419
+          },
+          "W8/W4_rowwise": {
+            "token": 198,
+            "fp64_token": 198,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9870609625737575
+          },
+          "W4/FP64": {
+            "token": 102673,
+            "fp64_token": 198,
+            "fp64_rank": 129329,
+            "top1": false,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 22.12488973386802,
+            "logit_cosine": 0.6148234505192813
+          },
+          "W4/W12": {
+            "token": 102673,
+            "fp64_token": 198,
+            "fp64_rank": 129329,
+            "top1": false,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 22.12488973386802,
+            "logit_cosine": 0.6148403228776856
+          },
+          "W4/W8": {
+            "token": 220,
+            "fp64_token": 198,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 0.13420736542425082,
+            "logit_cosine": 0.6148289465589202
+          },
+          "W4/W4": {
+            "token": 220,
+            "fp64_token": 198,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 0.13420736542425082,
+            "logit_cosine": 0.5828916099690252
+          },
+          "W4/W4_rowwise": {
+            "token": 220,
+            "fp64_token": 198,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.13420736542425082,
+            "reference_gap_at_selected": 0.13420736542425082,
+            "logit_cosine": 0.6115424293821315
+          }
+        },
+        {
+          "FP64/FP64": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.000000000000001
+          },
+          "FP64/W12": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999986648538799
+          },
+          "FP64/W8": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.999649019195588
+          },
+          "FP64/W4": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.8982235137875486
+          },
+          "FP64/W4_rowwise": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9905298378700041
+          },
+          "W12/FP64": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999390707018954
+          },
+          "W12/W12": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999377162122102
+          },
+          "W12/W8": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.999589449434998
+          },
+          "W12/W4": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.8984295880499935
+          },
+          "W12/W4_rowwise": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9904856346323687
+          },
+          "W8/FP64": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9852916573627146
+          },
+          "W8/W12": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9852918594120336
+          },
+          "W8/W8": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9849428177865126
+          },
+          "W8/W4": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.8926330518402061
+          },
+          "W8/W4_rowwise": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9768838860567867
+          },
+          "W4/FP64": {
+            "token": 107472,
+            "fp64_token": 16141,
+            "fp64_rank": 131261,
+            "top1": false,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 22.845586929913008,
+            "logit_cosine": 0.411369994635928
+          },
+          "W4/W12": {
+            "token": 107472,
+            "fp64_token": 16141,
+            "fp64_rank": 131261,
+            "top1": false,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 22.845586929913008,
+            "logit_cosine": 0.41138713793904463
+          },
+          "W4/W8": {
+            "token": 107472,
+            "fp64_token": 16141,
+            "fp64_rank": 131261,
+            "top1": false,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 22.845586929913008,
+            "logit_cosine": 0.4117651396649614
+          },
+          "W4/W4": {
+            "token": 107472,
+            "fp64_token": 16141,
+            "fp64_rank": 131261,
+            "top1": false,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 22.845586929913008,
+            "logit_cosine": 0.3925761294941357
+          },
+          "W4/W4_rowwise": {
+            "token": 107472,
+            "fp64_token": 16141,
+            "fp64_rank": 131261,
+            "top1": false,
+            "reference_margin": 1.8110548096176036,
+            "reference_gap_at_selected": 22.845586929913008,
+            "logit_cosine": 0.4078541185997928
+          }
+        }
+      ]
+    },
+    {
+      "category": "code",
+      "prompt": "def square(x):\n    return",
+      "prompt_tokens": [
+        750,
+        9334,
+        2075,
+        982,
+        262,
+        470
+      ],
+      "steps": [
+        {
+          "FP64/FP64": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.000000000000001
+          },
+          "FP64/W12": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999989206467205
+          },
+          "FP64/W8": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9997150414032242
+          },
+          "FP64/W4": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9304685545387114
+          },
+          "FP64/W4_rowwise": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9922041896890178
+          },
+          "W12/FP64": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999823722860087
+          },
+          "W12/W12": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999813221658822
+          },
+          "W12/W8": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9996990273652056
+          },
+          "W12/W4": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9306012458434497
+          },
+          "W12/W4_rowwise": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9922072832681966
+          },
+          "W8/FP64": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9969135853226321
+          },
+          "W8/W12": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9969127673787233
+          },
+          "W8/W8": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.996623344266959
+          },
+          "W8/W4": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.925714845827682
+          },
+          "W8/W4_rowwise": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9889012188050976
+          },
+          "W4/FP64": {
+            "token": 6105,
+            "fp64_token": 856,
+            "fp64_rank": 3349,
+            "top1": false,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 16.673555497134814,
+            "logit_cosine": 0.3961935696165658
+          },
+          "W4/W12": {
+            "token": 6105,
+            "fp64_token": 856,
+            "fp64_rank": 3349,
+            "top1": false,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 16.673555497134814,
+            "logit_cosine": 0.396254975609551
+          },
+          "W4/W8": {
+            "token": 6105,
+            "fp64_token": 856,
+            "fp64_rank": 3349,
+            "top1": false,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 16.673555497134814,
+            "logit_cosine": 0.39513782465722386
+          },
+          "W4/W4": {
+            "token": 107866,
+            "fp64_token": 856,
+            "fp64_rank": 99394,
+            "top1": false,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 23.593768347605526,
+            "logit_cosine": 0.3859770054557286
+          },
+          "W4/W4_rowwise": {
+            "token": 6105,
+            "fp64_token": 856,
+            "fp64_rank": 3349,
+            "top1": false,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 16.673555497134814,
+            "logit_cosine": 0.3978420595671014
+          }
+        },
+        {
+          "FP64/FP64": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0000000000000056
+          },
+          "FP64/W12": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999983898461815
+          },
+          "FP64/W8": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9995874287366217
+          },
+          "FP64/W4": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.8849459559559987
+          },
+          "FP64/W4_rowwise": {
+            "token": 18481,
+            "fp64_token": 353,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 0.35112559781340735,
+            "logit_cosine": 0.9886386693636098
+          },
+          "W12/FP64": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999686941012125
+          },
+          "W12/W12": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999670563041259
+          },
+          "W12/W8": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9995560294226515
+          },
+          "W12/W4": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.8845733947477988
+          },
+          "W12/W4_rowwise": {
+            "token": 18481,
+            "fp64_token": 353,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 0.35112559781340735,
+            "logit_cosine": 0.9885716502241835
+          },
+          "W8/FP64": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9952926871148163
+          },
+          "W8/W12": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9952919580671765
+          },
+          "W8/W8": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9948817993081834
+          },
+          "W8/W4": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.8830293257896643
+          },
+          "W8/W4_rowwise": {
+            "token": 18481,
+            "fp64_token": 353,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 0.35112559781340735,
+            "logit_cosine": 0.9841424647272629
+          },
+          "W4/FP64": {
+            "token": 481,
+            "fp64_token": 353,
+            "fp64_rank": 21,
+            "top1": false,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 8.319810607168034,
+            "logit_cosine": 0.3741261210827859
+          },
+          "W4/W12": {
+            "token": 481,
+            "fp64_token": 353,
+            "fp64_rank": 21,
+            "top1": false,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 8.319810607168034,
+            "logit_cosine": 0.37415572965908855
+          },
+          "W4/W8": {
+            "token": 481,
+            "fp64_token": 353,
+            "fp64_rank": 21,
+            "top1": false,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 8.319810607168034,
+            "logit_cosine": 0.37398471272418704
+          },
+          "W4/W4": {
+            "token": 100559,
+            "fp64_token": 353,
+            "fp64_rank": 28108,
+            "top1": false,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 20.889336269264703,
+            "logit_cosine": 0.34764246819322364
+          },
+          "W4/W4_rowwise": {
+            "token": 1306,
+            "fp64_token": 353,
+            "fp64_rank": 45981,
+            "top1": false,
+            "reference_margin": 0.35112559781340735,
+            "reference_gap_at_selected": 21.78989553373966,
+            "logit_cosine": 0.37231473110182955
+          }
+        }
+      ]
+    },
+    {
+      "category": "fact",
+      "prompt": "The capital of Italy is",
+      "prompt_tokens": [
+        785,
+        6722,
+        315,
+        15344,
+        374
+      ],
+      "steps": [
+        {
+          "FP64/FP64": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999999999999977
+          },
+          "FP64/W12": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999989013303541
+          },
+          "FP64/W8": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9997188761431246
+          },
+          "FP64/W4": {
+            "token": 425,
+            "fp64_token": 32671,
+            "fp64_rank": 33,
+            "top1": false,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 4.212911846514205,
+            "logit_cosine": 0.9177449389770315
+          },
+          "FP64/W4_rowwise": {
+            "token": 2130,
+            "fp64_token": 32671,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 0.39163694453716147,
+            "logit_cosine": 0.9917347314394421
+          },
+          "W12/FP64": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999904656674551
+          },
+          "W12/W12": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999893511406843
+          },
+          "W12/W8": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9997100897869757
+          },
+          "W12/W4": {
+            "token": 425,
+            "fp64_token": 32671,
+            "fp64_rank": 33,
+            "top1": false,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 4.212911846514205,
+            "logit_cosine": 0.9178929521934764
+          },
+          "W12/W4_rowwise": {
+            "token": 2130,
+            "fp64_token": 32671,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 0.39163694453716147,
+            "logit_cosine": 0.9917454367543523
+          },
+          "W8/FP64": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9976381560336413
+          },
+          "W8/W12": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9976374168086962
+          },
+          "W8/W8": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9973652590083694
+          },
+          "W8/W4": {
+            "token": 425,
+            "fp64_token": 32671,
+            "fp64_rank": 33,
+            "top1": false,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 4.212911846514205,
+            "logit_cosine": 0.919608061961956
+          },
+          "W8/W4_rowwise": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9897927139407688
+          },
+          "W4/FP64": {
+            "token": 12278,
+            "fp64_token": 32671,
+            "fp64_rank": 101193,
+            "top1": false,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 20.52154390905214,
+            "logit_cosine": 0.5377721556185526
+          },
+          "W4/W12": {
+            "token": 12278,
+            "fp64_token": 32671,
+            "fp64_rank": 101193,
+            "top1": false,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 20.52154390905214,
+            "logit_cosine": 0.5378130298710235
+          },
+          "W4/W8": {
+            "token": 12278,
+            "fp64_token": 32671,
+            "fp64_rank": 101193,
+            "top1": false,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 20.52154390905214,
+            "logit_cosine": 0.5375664536416935
+          },
+          "W4/W4": {
+            "token": 12,
+            "fp64_token": 32671,
+            "fp64_rank": 180,
+            "top1": false,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 7.241665298033453,
+            "logit_cosine": 0.505098181456319
+          },
+          "W4/W4_rowwise": {
+            "token": 12278,
+            "fp64_token": 32671,
+            "fp64_rank": 101193,
+            "top1": false,
+            "reference_margin": 0.39163694453716147,
+            "reference_gap_at_selected": 20.52154390905214,
+            "logit_cosine": 0.5342522896654937
+          }
+        },
+        {
+          "FP64/FP64": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0000000000000036
+          },
+          "FP64/W12": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999989214748197
+          },
+          "FP64/W8": {
+            "token": 563,
+            "fp64_token": 624,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 0.09313093882319734,
+            "logit_cosine": 0.9997281764006706
+          },
+          "FP64/W4": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9029940603481291
+          },
+          "FP64/W4_rowwise": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9918801010935641
+          },
+          "W12/FP64": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999785205337416
+          },
+          "W12/W12": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999773820091596
+          },
+          "W12/W8": {
+            "token": 563,
+            "fp64_token": 624,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 0.09313093882319734,
+            "logit_cosine": 0.9997063734781986
+          },
+          "W12/W4": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9030823359077608
+          },
+          "W12/W4_rowwise": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9918655267758187
+          },
+          "W8/FP64": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9967695659359468
+          },
+          "W8/W12": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9967687996700865
+          },
+          "W8/W8": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9965302836527353
+          },
+          "W8/W4": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9083769117810933
+          },
+          "W8/W4_rowwise": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9894029543318349
+          },
+          "W4/FP64": {
+            "token": 12278,
+            "fp64_token": 624,
+            "fp64_rank": 11161,
+            "top1": false,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 15.366856305480674,
+            "logit_cosine": 0.5591719509991505
+          },
+          "W4/W12": {
+            "token": 12278,
+            "fp64_token": 624,
+            "fp64_rank": 11161,
+            "top1": false,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 15.366856305480674,
+            "logit_cosine": 0.5591964800207473
+          },
+          "W4/W8": {
+            "token": 12278,
+            "fp64_token": 624,
+            "fp64_rank": 11161,
+            "top1": false,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 15.366856305480674,
+            "logit_cosine": 0.5592406870245763
+          },
+          "W4/W4": {
+            "token": 15632,
+            "fp64_token": 624,
+            "fp64_rank": 9117,
+            "top1": false,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 14.97500754803081,
+            "logit_cosine": 0.5058959723414
+          },
+          "W4/W4_rowwise": {
+            "token": 377,
+            "fp64_token": 624,
+            "fp64_rank": 21222,
+            "top1": false,
+            "reference_margin": 0.09313093882319734,
+            "reference_gap_at_selected": 16.71861428096652,
+            "logit_cosine": 0.5603804400747459
+          }
+        }
+      ]
+    },
+    {
+      "category": "dialogue",
+      "prompt": "She asked, \"Where are we going",
+      "prompt_tokens": [
+        7941,
+        4588,
+        11,
+        330,
+        9064,
+        525,
+        582,
+        2087
+      ],
+      "steps": [
+        {
+          "FP64/FP64": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999999999999956
+          },
+          "FP64/W12": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999988359239779
+          },
+          "FP64/W8": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9996996687006022
+          },
+          "FP64/W4": {
+            "token": 16577,
+            "fp64_token": 311,
+            "fp64_rank": 12,
+            "top1": false,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 2.9669977897385422,
+            "logit_cosine": 0.9149717102491257
+          },
+          "FP64/W4_rowwise": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.990572124765224
+          },
+          "W12/FP64": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999911888649495
+          },
+          "W12/W12": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999900315361538
+          },
+          "W12/W8": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9996925033249097
+          },
+          "W12/W4": {
+            "token": 16577,
+            "fp64_token": 311,
+            "fp64_rank": 12,
+            "top1": false,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 2.9669977897385422,
+            "logit_cosine": 0.9153638387153512
+          },
+          "W12/W4_rowwise": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9905977753451565
+          },
+          "W8/FP64": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9976485966922236
+          },
+          "W8/W12": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9976477251725653
+          },
+          "W8/W8": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9973379380939495
+          },
+          "W8/W4": {
+            "token": 16577,
+            "fp64_token": 311,
+            "fp64_rank": 12,
+            "top1": false,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 2.9669977897385422,
+            "logit_cosine": 0.9100002472115394
+          },
+          "W8/W4_rowwise": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9878937824983379
+          },
+          "W4/FP64": {
+            "token": 320,
+            "fp64_token": 311,
+            "fp64_rank": 74,
+            "top1": false,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 7.345998449286213,
+            "logit_cosine": 0.6915306352919294
+          },
+          "W4/W12": {
+            "token": 320,
+            "fp64_token": 311,
+            "fp64_rank": 74,
+            "top1": false,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 7.345998449286213,
+            "logit_cosine": 0.6915185715026392
+          },
+          "W4/W8": {
+            "token": 320,
+            "fp64_token": 311,
+            "fp64_rank": 74,
+            "top1": false,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 7.345998449286213,
+            "logit_cosine": 0.6911960821308821
+          },
+          "W4/W4": {
+            "token": 48555,
+            "fp64_token": 311,
+            "fp64_rank": 28237,
+            "top1": false,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 17.48156850500302,
+            "logit_cosine": 0.6342732008481655
+          },
+          "W4/W4_rowwise": {
+            "token": 13,
+            "fp64_token": 311,
+            "fp64_rank": 36,
+            "top1": false,
+            "reference_margin": 0.6122776014950482,
+            "reference_gap_at_selected": 6.038415086225363,
+            "logit_cosine": 0.6810970734069266
+          }
+        },
+        {
+          "FP64/FP64": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.000000000000001
+          },
+          "FP64/W12": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999990026559734
+          },
+          "FP64/W8": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9997448455601045
+          },
+          "FP64/W4": {
+            "token": 1281,
+            "fp64_token": 728,
+            "fp64_rank": 32,
+            "top1": false,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 3.6778443390913544,
+            "logit_cosine": 0.9236812427414057
+          },
+          "FP64/W4_rowwise": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9926544360053415
+          },
+          "W12/FP64": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999948591358151
+          },
+          "W12/W12": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999938775125212
+          },
+          "W12/W8": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9997403583407788
+          },
+          "W12/W4": {
+            "token": 1281,
+            "fp64_token": 728,
+            "fp64_rank": 32,
+            "top1": false,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 3.6778443390913544,
+            "logit_cosine": 0.9238581893505431
+          },
+          "W12/W4_rowwise": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9926652279883716
+          },
+          "W8/FP64": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9986280632669104
+          },
+          "W8/W12": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9986269820421936
+          },
+          "W8/W8": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9983653954301215
+          },
+          "W8/W4": {
+            "token": 1281,
+            "fp64_token": 728,
+            "fp64_rank": 32,
+            "top1": false,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 3.6778443390913544,
+            "logit_cosine": 0.922893674853091
+          },
+          "W8/W4_rowwise": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9911812207294602
+          },
+          "W4/FP64": {
+            "token": 705,
+            "fp64_token": 728,
+            "fp64_rank": 891,
+            "top1": false,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 9.018974107933893,
+            "logit_cosine": 0.6282866546841608
+          },
+          "W4/W12": {
+            "token": 705,
+            "fp64_token": 728,
+            "fp64_rank": 891,
+            "top1": false,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 9.018974107933893,
+            "logit_cosine": 0.6283055321876251
+          },
+          "W4/W8": {
+            "token": 705,
+            "fp64_token": 728,
+            "fp64_rank": 891,
+            "top1": false,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 9.018974107933893,
+            "logit_cosine": 0.6281190728545285
+          },
+          "W4/W4": {
+            "token": 705,
+            "fp64_token": 728,
+            "fp64_rank": 891,
+            "top1": false,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 9.018974107933893,
+            "logit_cosine": 0.5458227069797752
+          },
+          "W4/W4_rowwise": {
+            "token": 705,
+            "fp64_token": 728,
+            "fp64_rank": 891,
+            "top1": false,
+            "reference_margin": 0.5490027554753887,
+            "reference_gap_at_selected": 9.018974107933893,
+            "logit_cosine": 0.6186924134550079
+          }
+        }
+      ]
+    },
+    {
+      "category": "science",
+      "prompt": "The planet closest to the Sun is",
+      "prompt_tokens": [
+        785,
+        11580,
+        18093,
+        311,
+        279,
+        8059,
+        374
+      ],
+      "steps": [
+        {
+          "FP64/FP64": {
+            "token": 2598,
+            "fp64_token": 2598,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0000000000000013
+          },
+          "FP64/W12": {
+            "token": 2598,
+            "fp64_token": 2598,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999992747487848
+          },
+          "FP64/W8": {
+            "token": 2598,
+            "fp64_token": 2598,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9998124599912929
+          },
+          "FP64/W4": {
+            "token": 444,
+            "fp64_token": 2598,
+            "fp64_rank": 101,
+            "top1": false,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 5.5145070967251915,
+            "logit_cosine": 0.9477979958483309
+          },
+          "FP64/W4_rowwise": {
+            "token": 43562,
+            "fp64_token": 2598,
+            "fp64_rank": 5,
+            "top1": false,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 1.231486962780723,
+            "logit_cosine": 0.9946117153385569
+          },
+          "W12/FP64": {
+            "token": 2598,
+            "fp64_token": 2598,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999886236857668
+          },
+          "W12/W12": {
+            "token": 2598,
+            "fp64_token": 2598,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999878923061085
+          },
+          "W12/W8": {
+            "token": 2598,
+            "fp64_token": 2598,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9998013233628421
+          },
+          "W12/W4": {
+            "token": 444,
+            "fp64_token": 2598,
+            "fp64_rank": 101,
+            "top1": false,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 5.5145070967251915,
+            "logit_cosine": 0.9478380080261741
+          },
+          "W12/W4_rowwise": {
+            "token": 43562,
+            "fp64_token": 2598,
+            "fp64_rank": 5,
+            "top1": false,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 1.231486962780723,
+            "logit_cosine": 0.9946043372514203
+          },
+          "W8/FP64": {
+            "token": 2598,
+            "fp64_token": 2598,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9981764665486376
+          },
+          "W8/W12": {
+            "token": 2598,
+            "fp64_token": 2598,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9981757464842457
+          },
+          "W8/W8": {
+            "token": 2598,
+            "fp64_token": 2598,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9979863509022079
+          },
+          "W8/W4": {
+            "token": 444,
+            "fp64_token": 2598,
+            "fp64_rank": 101,
+            "top1": false,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 5.5145070967251915,
+            "logit_cosine": 0.9467668236065726
+          },
+          "W8/W4_rowwise": {
+            "token": 43562,
+            "fp64_token": 2598,
+            "fp64_rank": 5,
+            "top1": false,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 1.231486962780723,
+            "logit_cosine": 0.9929357636986818
+          },
+          "W4/FP64": {
+            "token": 112476,
+            "fp64_token": 2598,
+            "fp64_rank": 39091,
+            "top1": false,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 16.788577044667665,
+            "logit_cosine": 0.2600885196134925
+          },
+          "W4/W12": {
+            "token": 112476,
+            "fp64_token": 2598,
+            "fp64_rank": 39091,
+            "top1": false,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 16.788577044667665,
+            "logit_cosine": 0.2601431996834957
+          },
+          "W4/W8": {
+            "token": 112476,
+            "fp64_token": 2598,
+            "fp64_rank": 39091,
+            "top1": false,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 16.788577044667665,
+            "logit_cosine": 0.26126307097666157
+          },
+          "W4/W4": {
+            "token": 112476,
+            "fp64_token": 2598,
+            "fp64_rank": 39091,
+            "top1": false,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 16.788577044667665,
+            "logit_cosine": 0.18872797281102244
+          },
+          "W4/W4_rowwise": {
+            "token": 112476,
+            "fp64_token": 2598,
+            "fp64_rank": 39091,
+            "top1": false,
+            "reference_margin": 0.7974760349835481,
+            "reference_gap_at_selected": 16.788577044667665,
+            "logit_cosine": 0.257655980431888
+          }
+        },
+        {
+          "FP64/FP64": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0000000000000053
+          },
+          "FP64/W12": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999993852819289
+          },
+          "FP64/W8": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9998417301477823
+          },
+          "FP64/W4": {
+            "token": 444,
+            "fp64_token": 279,
+            "fp64_rank": 81,
+            "top1": false,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 5.405904245113231,
+            "logit_cosine": 0.952523084915016
+          },
+          "FP64/W4_rowwise": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9954074235845505
+          },
+          "W12/FP64": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999891662070096
+          },
+          "W12/W12": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999885165259453
+          },
+          "W12/W8": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9998310182261735
+          },
+          "W12/W4": {
+            "token": 444,
+            "fp64_token": 279,
+            "fp64_rank": 81,
+            "top1": false,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 5.405904245113231,
+            "logit_cosine": 0.9525455203247287
+          },
+          "W12/W4_rowwise": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9954016148476087
+          },
+          "W8/FP64": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9979979933735307
+          },
+          "W8/W12": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9979971264747276
+          },
+          "W8/W8": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9978464604620358
+          },
+          "W8/W4": {
+            "token": 444,
+            "fp64_token": 279,
+            "fp64_rank": 81,
+            "top1": false,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 5.405904245113231,
+            "logit_cosine": 0.9536340567676941
+          },
+          "W8/W4_rowwise": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9937226968453913
+          },
+          "W4/FP64": {
+            "token": 107547,
+            "fp64_token": 279,
+            "fp64_rank": 58264,
+            "top1": false,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 18.5065006749803,
+            "logit_cosine": 0.2355170046976861
+          },
+          "W4/W12": {
+            "token": 107547,
+            "fp64_token": 279,
+            "fp64_rank": 58264,
+            "top1": false,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 18.5065006749803,
+            "logit_cosine": 0.2355272926697015
+          },
+          "W4/W8": {
+            "token": 107547,
+            "fp64_token": 279,
+            "fp64_rank": 58264,
+            "top1": false,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 18.5065006749803,
+            "logit_cosine": 0.23539001900981413
+          },
+          "W4/W4": {
+            "token": 7970,
+            "fp64_token": 279,
+            "fp64_rank": 80067,
+            "top1": false,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 19.75942228735567,
+            "logit_cosine": 0.18086526150707277
+          },
+          "W4/W4_rowwise": {
+            "token": 107547,
+            "fp64_token": 279,
+            "fp64_rank": 58264,
+            "top1": false,
+            "reference_margin": 1.0621185362278371,
+            "reference_gap_at_selected": 18.5065006749803,
+            "logit_cosine": 0.2328275147184431
+          }
+        }
+      ]
+    },
+    {
+      "category": "long",
+      "prompt": "After the rain stopped, the children went outside to look at the garden. They noticed that the flowers were covered in tiny drops of water and the sky was beginning to",
+      "prompt_tokens": [
+        6025,
+        279,
+        11174,
+        10497,
+        11,
+        279,
+        2841,
+        3937,
+        4889,
+        311,
+        1401,
+        518,
+        279,
+        13551,
+        13,
+        2379,
+        13686,
+        429,
+        279,
+        19281,
+        1033,
+        9761,
+        304,
+        13673,
+        21025,
+        315,
+        3015,
+        323,
+        279,
+        12884,
+        572,
+        7167,
+        311
+      ],
+      "steps": [
+        {
+          "FP64/FP64": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.999999999999999
+          },
+          "FP64/W12": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999992058414051
+          },
+          "FP64/W8": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9997891867152551
+          },
+          "FP64/W4": {
+            "token": 2797,
+            "fp64_token": 2484,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 0.4180893739726841,
+            "logit_cosine": 0.9380008609115174
+          },
+          "FP64/W4_rowwise": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9942083686301756
+          },
+          "W12/FP64": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999922212147155
+          },
+          "W12/W12": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999914368651827
+          },
+          "W12/W8": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9997810468056898
+          },
+          "W12/W4": {
+            "token": 2797,
+            "fp64_token": 2484,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 0.4180893739726841,
+            "logit_cosine": 0.9380784852892502
+          },
+          "W12/W4_rowwise": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9942023012298755
+          },
+          "W8/FP64": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9977935891763585
+          },
+          "W8/W12": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.997792835059576
+          },
+          "W8/W8": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.99756277345567
+          },
+          "W8/W4": {
+            "token": 82508,
+            "fp64_token": 2484,
+            "fp64_rank": 16,
+            "top1": false,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 2.7671475431400037,
+            "logit_cosine": 0.9334564142526288
+          },
+          "W8/W4_rowwise": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.991789697876877
+          },
+          "W4/FP64": {
+            "token": 98718,
+            "fp64_token": 2484,
+            "fp64_rank": 137261,
+            "top1": false,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 24.76325252904032,
+            "logit_cosine": -0.017009675857540933
+          },
+          "W4/W12": {
+            "token": 98718,
+            "fp64_token": 2484,
+            "fp64_rank": 137261,
+            "top1": false,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 24.76325252904032,
+            "logit_cosine": -0.0170477288765572
+          },
+          "W4/W8": {
+            "token": 98718,
+            "fp64_token": 2484,
+            "fp64_rank": 137261,
+            "top1": false,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 24.76325252904032,
+            "logit_cosine": -0.017515184370567437
+          },
+          "W4/W4": {
+            "token": 98718,
+            "fp64_token": 2484,
+            "fp64_rank": 137261,
+            "top1": false,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 24.76325252904032,
+            "logit_cosine": -0.05320662494568774
+          },
+          "W4/W4_rowwise": {
+            "token": 98718,
+            "fp64_token": 2484,
+            "fp64_rank": 137261,
+            "top1": false,
+            "reference_margin": 0.4180893739726841,
+            "reference_gap_at_selected": 24.76325252904032,
+            "logit_cosine": -0.017694810036469267
+          }
+        },
+        {
+          "FP64/FP64": {
+            "token": 264,
+            "fp64_token": 264,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999999999999986
+          },
+          "FP64/W12": {
+            "token": 264,
+            "fp64_token": 264,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999991791692675
+          },
+          "FP64/W8": {
+            "token": 264,
+            "fp64_token": 264,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9997867440168635
+          },
+          "FP64/W4": {
+            "token": 2518,
+            "fp64_token": 264,
+            "fp64_rank": 5,
+            "top1": false,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 0.25991997489069973,
+            "logit_cosine": 0.9402186593848533
+          },
+          "FP64/W4_rowwise": {
+            "token": 6319,
+            "fp64_token": 264,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 0.14611134831696404,
+            "logit_cosine": 0.993991341423863
+          },
+          "W12/FP64": {
+            "token": 264,
+            "fp64_token": 264,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999932843582691
+          },
+          "W12/W12": {
+            "token": 264,
+            "fp64_token": 264,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999924639159633
+          },
+          "W12/W8": {
+            "token": 264,
+            "fp64_token": 264,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9997800695415111
+          },
+          "W12/W4": {
+            "token": 2518,
+            "fp64_token": 264,
+            "fp64_rank": 5,
+            "top1": false,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 0.25991997489069973,
+            "logit_cosine": 0.9402134190506549
+          },
+          "W12/W4_rowwise": {
+            "token": 264,
+            "fp64_token": 264,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9939864911217027
+          },
+          "W8/FP64": {
+            "token": 18217,
+            "fp64_token": 264,
+            "fp64_rank": 4,
+            "top1": false,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 0.25710750532224225,
+            "logit_cosine": 0.9982721459455088
+          },
+          "W8/W12": {
+            "token": 18217,
+            "fp64_token": 264,
+            "fp64_rank": 4,
+            "top1": false,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 0.25710750532224225,
+            "logit_cosine": 0.9982716066160616
+          },
+          "W8/W8": {
+            "token": 18217,
+            "fp64_token": 264,
+            "fp64_rank": 4,
+            "top1": false,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 0.25710750532224225,
+            "logit_cosine": 0.9980555436515839
+          },
+          "W8/W4": {
+            "token": 2518,
+            "fp64_token": 264,
+            "fp64_rank": 5,
+            "top1": false,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 0.25991997489069973,
+            "logit_cosine": 0.9382568345490824
+          },
+          "W8/W4_rowwise": {
+            "token": 18217,
+            "fp64_token": 264,
+            "fp64_rank": 4,
+            "top1": false,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 0.25710750532224225,
+            "logit_cosine": 0.9922596080749233
+          },
+          "W4/FP64": {
+            "token": 438,
+            "fp64_token": 264,
+            "fp64_rank": 31,
+            "top1": false,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 3.516129077261203,
+            "logit_cosine": 0.6000627363044434
+          },
+          "W4/W12": {
+            "token": 438,
+            "fp64_token": 264,
+            "fp64_rank": 31,
+            "top1": false,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 3.516129077261203,
+            "logit_cosine": 0.6000199409796797
+          },
+          "W4/W8": {
+            "token": 438,
+            "fp64_token": 264,
+            "fp64_rank": 31,
+            "top1": false,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 3.516129077261203,
+            "logit_cosine": 0.5998587921964311
+          },
+          "W4/W4": {
+            "token": 108658,
+            "fp64_token": 264,
+            "fp64_rank": 9540,
+            "top1": false,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 15.17652291392231,
+            "logit_cosine": 0.5437081869875467
+          },
+          "W4/W4_rowwise": {
+            "token": 438,
+            "fp64_token": 264,
+            "fp64_rank": 31,
+            "top1": false,
+            "reference_margin": 0.14611134831696404,
+            "reference_gap_at_selected": 3.516129077261203,
+            "logit_cosine": 0.5933046596037445
+          }
+        }
+      ]
+    }
+  ],
+  "completed_steps": 2,
+  "summary": {
+    "FP64/FP64": {
+      "top1": 14,
+      "rank_le5": 14,
+      "total": 14,
+      "mean_cosine": 1.0000000000000009
+    },
+    "FP64/W12": {
+      "top1": 14,
+      "rank_le5": 14,
+      "total": 14,
+      "mean_cosine": 0.9999989865441254
+    },
+    "FP64/W8": {
+      "top1": 12,
+      "rank_le5": 14,
+      "total": 14,
+      "mean_cosine": 0.9997382933938727
+    },
+    "FP64/W4": {
+      "top1": 5,
+      "rank_le5": 7,
+      "total": 14,
+      "mean_cosine": 0.9248907799251291
+    },
+    "FP64/W4_rowwise": {
+      "top1": 8,
+      "rank_le5": 14,
+      "total": 14,
+      "mean_cosine": 0.9925077134398981
+    },
+    "W12/FP64": {
+      "top1": 14,
+      "rank_le5": 14,
+      "total": 14,
+      "mean_cosine": 0.9999829008299431
+    },
+    "W12/W12": {
+      "top1": 14,
+      "rank_le5": 14,
+      "total": 14,
+      "mean_cosine": 0.9999818841569267
+    },
+    "W12/W8": {
+      "top1": 12,
+      "rank_le5": 14,
+      "total": 14,
+      "mean_cosine": 0.999721560355291
+    },
+    "W12/W4": {
+      "top1": 5,
+      "rank_le5": 7,
+      "total": 14,
+      "mean_cosine": 0.9249326909937458
+    },
+    "W12/W4_rowwise": {
+      "top1": 9,
+      "rank_le5": 14,
+      "total": 14,
+      "mean_cosine": 0.9924948904877741
+    },
+    "W8/FP64": {
+      "top1": 13,
+      "rank_le5": 14,
+      "total": 14,
+      "mean_cosine": 0.9963115762487302
+    },
+    "W8/W12": {
+      "top1": 13,
+      "rank_le5": 14,
+      "total": 14,
+      "mean_cosine": 0.9963107722622466
+    },
+    "W8/W8": {
+      "top1": 13,
+      "rank_le5": 14,
+      "total": 14,
+      "mean_cosine": 0.9960499167823081
+    },
+    "W8/W4": {
+      "top1": 5,
+      "rank_le5": 6,
+      "total": 14,
+      "mean_cosine": 0.922761954202939
+    },
+    "W8/W4_rowwise": {
+      "top1": 10,
+      "rank_le5": 14,
+      "total": 14,
+      "mean_cosine": 0.9889771784348721
+    },
+    "W4/FP64": {
+      "top1": 0,
+      "rank_le5": 0,
+      "total": 14,
+      "mean_cosine": 0.42561722671576935
+    },
+    "W4/W12": {
+      "top1": 0,
+      "rank_le5": 0,
+      "total": 14,
+      "mean_cosine": 0.42563080367465184
+    },
+    "W4/W8": {
+      "top1": 0,
+      "rank_le5": 1,
+      "total": 14,
+      "mean_cosine": 0.42567947145408336
+    },
+    "W4/W4": {
+      "top1": 0,
+      "rank_le5": 1,
+      "total": 14,
+      "mean_cosine": 0.3815823957332883
+    },
+    "W4/W4_rowwise": {
+      "top1": 0,
+      "rank_le5": 1,
+      "total": 14,
+      "mean_cosine": 0.42205386136664375
+    }
+  }
+}

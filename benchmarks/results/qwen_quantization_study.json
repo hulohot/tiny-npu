@@ -1,0 +1,8410 @@
+{
+  "schema": 1,
+  "scope": "Software-only pinned Qwen2 diagnostic; no RTL or physical results.",
+  "model": "Qwen/Qwen2-0.5B",
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+  "calibration_sha256": "cdca763a072fd15088684f1937e4a1b1383ff3e8bf3fd0444f9a42d76187762d",
+  "policy": "Same global tensor quantization codes and uint8 multiplier/shift for float and int16 projections; original embedding and FP gamma/bias for weight-only mode; frozen integer formats for int16. FP64 greedy continuation is teacher-forced; legacy sky fixture separately uses previously selected int token 279.",
+  "modes": [
+    "FP64",
+    "W12_float",
+    "W12_int16",
+    "W8_float",
+    "W8_int16",
+    "W4_float",
+    "W4_int16"
+  ],
+  "prompts": [
+    {
+      "category": "natural",
+      "prompt": "In winter, the lake becomes",
+      "prompt_tokens": [
+        641,
+        12406,
+        11,
+        279,
+        21800,
+        9044
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 2238,
+            "fp64_token": 2238,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7849349940689692,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999999999999999
+          },
+          "W12_float": {
+            "token": 2238,
+            "fp64_token": 2238,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7849349940689692,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999829413067831
+          },
+          "W12_int16": {
+            "token": 2238,
+            "fp64_token": 2238,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7849349940689692,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9935092581955355,
+            "actual_score": 10502408,
+            "final_norm_sha256": "a6661e435d23c2bb7e28e00a6ce09324804c3d3b8afa4036461fe6510b4c81e8"
+          },
+          "W8_float": {
+            "token": 2238,
+            "fp64_token": 2238,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7849349940689692,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9963590365818673
+          },
+          "W8_int16": {
+            "token": 264,
+            "fp64_token": 2238,
+            "fp64_rank": 3,
+            "top1": false,
+            "reference_margin": 0.7849349940689692,
+            "reference_gap_at_selected": 1.1743434743947336,
+            "logit_cosine": 0.9904536662512008,
+            "actual_score": 611428,
+            "final_norm_sha256": "9c1ed2d2d70d47e562a00b6b81bab5450a478fe99daf8e0a9ac94700c8cbd815"
+          },
+          "W4_float": {
+            "token": 107408,
+            "fp64_token": 2238,
+            "fp64_rank": 40001,
+            "top1": false,
+            "reference_margin": 0.7849349940689692,
+            "reference_gap_at_selected": 17.85222248394786,
+            "logit_cosine": 0.2423504084994305
+          },
+          "W4_int16": {
+            "token": 119301,
+            "fp64_token": 2238,
+            "fp64_rank": 53408,
+            "top1": false,
+            "reference_margin": 0.7849349940689692,
+            "reference_gap_at_selected": 18.70663329337833,
+            "logit_cosine": 0.45747979022827107,
+            "actual_score": 35228,
+            "final_norm_sha256": "d2f0dbcbe7330d912f8931f0536bba885e92bccfddf4d24a4349b1015972f794"
+          }
+        },
+        {
+          "FP64": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086097,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "W12_float": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086097,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999905191423103
+          },
+          "W12_int16": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086097,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.991573370914079,
+            "actual_score": 12020309,
+            "final_norm_sha256": "908c483de144fe3e4f1846d13a89713133a4166af02a655f60ef05188ec83653"
+          },
+          "W8_float": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086097,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9971778724843618
+          },
+          "W8_int16": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086097,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9909294202851276,
+            "actual_score": 706268,
+            "final_norm_sha256": "1cce8c41148002b67347dd8a2c81e34cff4f9d84302d22bfa5b85136ae55ebc7"
+          },
+          "W4_float": {
+            "token": 62060,
+            "fp64_token": 9255,
+            "fp64_rank": 146148,
+            "top1": false,
+            "reference_margin": 1.4607604406086097,
+            "reference_gap_at_selected": 27.297968067305405,
+            "logit_cosine": 0.3395310606688798
+          },
+          "W4_int16": {
+            "token": 73743,
+            "fp64_token": 9255,
+            "fp64_rank": 20086,
+            "top1": false,
+            "reference_margin": 1.4607604406086097,
+            "reference_gap_at_selected": 18.79153459518006,
+            "logit_cosine": 0.349321293768915,
+            "actual_score": 38424,
+            "final_norm_sha256": "1ba4dec67752f527b5a97c7fb9b6097811ca3870db035325d7aecdb432eadc4d"
+          }
+        }
+      ],
+      "integer_diagnostics": {
+        "W12_int16": {
+          "values": 4355312,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              31360,
+              0,
+              0
+            ],
+            "rms1": [
+              150528,
+              0,
+              0
+            ],
+            "Q_proj": [
+              150528,
+              0,
+              0
+            ],
+            "Q_bias": [
+              150528,
+              0,
+              0
+            ],
+            "K_proj": [
+              21504,
+              0,
+              0
+            ],
+            "K_bias": [
+              21504,
+              0,
+              0
+            ],
+            "V_proj": [
+              21504,
+              0,
+              0
+            ],
+            "V_bias": [
+              21504,
+              0,
+              0
+            ],
+            "attn_out": [
+              150528,
+              0,
+              0
+            ],
+            "residual1": [
+              150528,
+              0,
+              0
+            ],
+            "rms2": [
+              150528,
+              0,
+              0
+            ],
+            "gate": [
+              817152,
+              0,
+              0
+            ],
+            "up": [
+              817152,
+              0,
+              0
+            ],
+            "swiglu": [
+              817152,
+              0,
+              0
+            ],
+            "down": [
+              150528,
+              0,
+              0
+            ],
+            "residual2": [
+              150528,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              64512,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              9216,
+              0,
+              0
+            ],
+            "head00_scores": [
+              648,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head01_scores": [
+              648,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head02_scores": [
+              648,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head03_scores": [
+              648,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head04_scores": [
+              648,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head05_scores": [
+              648,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head06_scores": [
+              648,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head07_scores": [
+              648,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head08_scores": [
+              648,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head09_scores": [
+              648,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head10_scores": [
+              648,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head11_scores": [
+              648,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head12_scores": [
+              648,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head13_scores": [
+              648,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        },
+        "W8_int16": {
+          "values": 4355312,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              31360,
+              0,
+              0
+            ],
+            "rms1": [
+              150528,
+              0,
+              0
+            ],
+            "Q_proj": [
+              150528,
+              0,
+              0
+            ],
+            "Q_bias": [
+              150528,
+              0,
+              0
+            ],
+            "K_proj": [
+              21504,
+              0,
+              0
+            ],
+            "K_bias": [
+              21504,
+              0,
+              0
+            ],
+            "V_proj": [
+              21504,
+              0,
+              0
+            ],
+            "V_bias": [
+              21504,
+              0,
+              0
+            ],
+            "attn_out": [
+              150528,
+              0,
+              0
+            ],
+            "residual1": [
+              150528,
+              0,
+              0
+            ],
+            "rms2": [
+              150528,
+              0,
+              0
+            ],
+            "gate": [
+              817152,
+              0,
+              0
+            ],
+            "up": [
+              817152,
+              0,
+              0
+            ],
+            "swiglu": [
+              817152,
+              0,
+              0
+            ],
+            "down": [
+              150528,
+              0,
+              0
+            ],
+            "residual2": [
+              150528,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              64512,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              9216,
+              0,
+              0
+            ],
+            "head00_scores": [
+              648,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head01_scores": [
+              648,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head02_scores": [
+              648,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head03_scores": [
+              648,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head04_scores": [
+              648,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head05_scores": [
+              648,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head06_scores": [
+              648,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head07_scores": [
+              648,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head08_scores": [
+              648,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head09_scores": [
+              648,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head10_scores": [
+              648,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head11_scores": [
+              648,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head12_scores": [
+              648,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head13_scores": [
+              648,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        },
+        "W4_int16": {
+          "values": 4355312,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              31360,
+              0,
+              0
+            ],
+            "rms1": [
+              150528,
+              0,
+              0
+            ],
+            "Q_proj": [
+              150528,
+              0,
+              0
+            ],
+            "Q_bias": [
+              150528,
+              0,
+              0
+            ],
+            "K_proj": [
+              21504,
+              0,
+              0
+            ],
+            "K_bias": [
+              21504,
+              0,
+              0
+            ],
+            "V_proj": [
+              21504,
+              0,
+              0
+            ],
+            "V_bias": [
+              21504,
+              0,
+              0
+            ],
+            "attn_out": [
+              150528,
+              0,
+              0
+            ],
+            "residual1": [
+              150528,
+              0,
+              0
+            ],
+            "rms2": [
+              150528,
+              0,
+              0
+            ],
+            "gate": [
+              817152,
+              0,
+              0
+            ],
+            "up": [
+              817152,
+              0,
+              0
+            ],
+            "swiglu": [
+              817152,
+              0,
+              0
+            ],
+            "down": [
+              150528,
+              0,
+              0
+            ],
+            "residual2": [
+              150528,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              64512,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              9216,
+              0,
+              0
+            ],
+            "head00_scores": [
+              648,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head01_scores": [
+              648,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head02_scores": [
+              648,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head03_scores": [
+              648,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head04_scores": [
+              648,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head05_scores": [
+              648,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head06_scores": [
+              648,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head07_scores": [
+              648,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head08_scores": [
+              648,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head09_scores": [
+              648,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head10_scores": [
+              648,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head11_scores": [
+              648,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head12_scores": [
+              648,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head13_scores": [
+              648,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    {
+      "category": "arithmetic",
+      "prompt": "Seven plus eight equals",
+      "prompt_tokens": [
+        59528,
+        5519,
+        8063,
+        16819
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 198,
+            "fp64_token": 198,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.13420736542425438,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "W12_float": {
+            "token": 198,
+            "fp64_token": 198,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.13420736542425438,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999758712539523
+          },
+          "W12_int16": {
+            "token": 220,
+            "fp64_token": 198,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.13420736542425438,
+            "reference_gap_at_selected": 0.13420736542425438,
+            "logit_cosine": 0.9725714405516012,
+            "actual_score": 10749735,
+            "final_norm_sha256": "91d3764ec4a56da7644f6047436add07f22bf20f65906d27ae18642f4d82d832"
+          },
+          "W8_float": {
+            "token": 198,
+            "fp64_token": 198,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.13420736542425438,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9936639598677656
+          },
+          "W8_int16": {
+            "token": 5267,
+            "fp64_token": 198,
+            "fp64_rank": 3,
+            "top1": false,
+            "reference_margin": 0.13420736542425438,
+            "reference_gap_at_selected": 0.13932213261152704,
+            "logit_cosine": 0.9774913316718106,
+            "actual_score": 623539,
+            "final_norm_sha256": "8db628d8a733513ef7d21c4cc0d86904766bf51f6f7e6214dd1d07fb2c05eb39"
+          },
+          "W4_float": {
+            "token": 220,
+            "fp64_token": 198,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.13420736542425438,
+            "reference_gap_at_selected": 0.13420736542425438,
+            "logit_cosine": 0.5828916099690262
+          },
+          "W4_int16": {
+            "token": 100306,
+            "fp64_token": 198,
+            "fp64_rank": 128107,
+            "top1": false,
+            "reference_margin": 0.13420736542425438,
+            "reference_gap_at_selected": 22.06691418196351,
+            "logit_cosine": 0.5487603308619342,
+            "actual_score": 35134,
+            "final_norm_sha256": "761f366d15fe4159b951795dd583ddb769ebf74110f56a50384a5a73bdcac53f"
+          }
+        },
+        {
+          "FP64": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176107,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "W12_float": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176107,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999377162122158
+          },
+          "W12_int16": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176107,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.96234552593618,
+            "actual_score": 9878440,
+            "final_norm_sha256": "a7ccc632277056472bd4d8baaa508963ba8fdf60d4187c6f4c093bb65934dd93"
+          },
+          "W8_float": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176107,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9849428177865146
+          },
+          "W8_int16": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176107,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9482468081216218,
+            "actual_score": 611588,
+            "final_norm_sha256": "b8e880d20c075e1b0863c4c72e8474efe681b0c5d306d2f7387ec78a70488cb5"
+          },
+          "W4_float": {
+            "token": 107472,
+            "fp64_token": 16141,
+            "fp64_rank": 131261,
+            "top1": false,
+            "reference_margin": 1.8110548096176107,
+            "reference_gap_at_selected": 22.84558692991302,
+            "logit_cosine": 0.39257612949413423
+          },
+          "W4_int16": {
+            "token": 109593,
+            "fp64_token": 16141,
+            "fp64_rank": 122057,
+            "top1": false,
+            "reference_margin": 1.8110548096176107,
+            "reference_gap_at_selected": 22.209923229331316,
+            "logit_cosine": 0.3138645819568967,
+            "actual_score": 37351,
+            "final_norm_sha256": "f9cba09104974cc1f58f1ae60c29c8ddaecb6582de75dc5fa98232c3976f6a8e"
+          }
+        }
+      ],
+      "integer_diagnostics": {
+        "W12_int16": {
+          "values": 3082464,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              22400,
+              0,
+              0
+            ],
+            "rms1": [
+              107520,
+              0,
+              0
+            ],
+            "Q_proj": [
+              107520,
+              0,
+              0
+            ],
+            "Q_bias": [
+              107520,
+              0,
+              0
+            ],
+            "K_proj": [
+              15360,
+              0,
+              0
+            ],
+            "K_bias": [
+              15360,
+              0,
+              0
+            ],
+            "V_proj": [
+              15360,
+              0,
+              0
+            ],
+            "V_bias": [
+              15360,
+              0,
+              0
+            ],
+            "attn_out": [
+              107520,
+              0,
+              0
+            ],
+            "residual1": [
+              107520,
+              0,
+              0
+            ],
+            "rms2": [
+              107520,
+              0,
+              0
+            ],
+            "gate": [
+              583680,
+              0,
+              0
+            ],
+            "up": [
+              583680,
+              0,
+              0
+            ],
+            "swiglu": [
+              583680,
+              0,
+              0
+            ],
+            "down": [
+              107520,
+              0,
+              0
+            ],
+            "residual2": [
+              107520,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              43008,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              43008,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              43008,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              43008,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              43008,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              43008,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              6144,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              6144,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              6144,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              6144,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              6144,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              6144,
+              0,
+              0
+            ],
+            "head00_scores": [
+              336,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head01_scores": [
+              336,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head02_scores": [
+              336,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head03_scores": [
+              336,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head04_scores": [
+              336,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head05_scores": [
+              336,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head06_scores": [
+              336,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head07_scores": [
+              336,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head08_scores": [
+              336,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head09_scores": [
+              336,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head10_scores": [
+              336,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head11_scores": [
+              336,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head12_scores": [
+              336,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head13_scores": [
+              336,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        },
+        "W8_int16": {
+          "values": 3082464,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              22400,
+              0,
+              0
+            ],
+            "rms1": [
+              107520,
+              0,
+              0
+            ],
+            "Q_proj": [
+              107520,
+              0,
+              0
+            ],
+            "Q_bias": [
+              107520,
+              0,
+              0
+            ],
+            "K_proj": [
+              15360,
+              0,
+              0
+            ],
+            "K_bias": [
+              15360,
+              0,
+              0
+            ],
+            "V_proj": [
+              15360,
+              0,
+              0
+            ],
+            "V_bias": [
+              15360,
+              0,
+              0
+            ],
+            "attn_out": [
+              107520,
+              0,
+              0
+            ],
+            "residual1": [
+              107520,
+              0,
+              0
+            ],
+            "rms2": [
+              107520,
+              0,
+              0
+            ],
+            "gate": [
+              583680,
+              0,
+              0
+            ],
+            "up": [
+              583680,
+              0,
+              0
+            ],
+            "swiglu": [
+              583680,
+              0,
+              0
+            ],
+            "down": [
+              107520,
+              0,
+              0
+            ],
+            "residual2": [
+              107520,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              43008,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              43008,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              43008,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              43008,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              43008,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              43008,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              6144,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              6144,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              6144,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              6144,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              6144,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              6144,
+              0,
+              0
+            ],
+            "head00_scores": [
+              336,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head01_scores": [
+              336,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head02_scores": [
+              336,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head03_scores": [
+              336,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head04_scores": [
+              336,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head05_scores": [
+              336,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head06_scores": [
+              336,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head07_scores": [
+              336,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head08_scores": [
+              336,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head09_scores": [
+              336,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head10_scores": [
+              336,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head11_scores": [
+              336,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head12_scores": [
+              336,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head13_scores": [
+              336,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        },
+        "W4_int16": {
+          "values": 3082464,
+          "boundary_hits": 3,
+          "confirmed_projection_clipping": 3,
+          "by_edge": {
+            "residual_input_format": [
+              22400,
+              0,
+              0
+            ],
+            "rms1": [
+              107520,
+              0,
+              0
+            ],
+            "Q_proj": [
+              107520,
+              0,
+              0
+            ],
+            "Q_bias": [
+              107520,
+              0,
+              0
+            ],
+            "K_proj": [
+              15360,
+              0,
+              0
+            ],
+            "K_bias": [
+              15360,
+              0,
+              0
+            ],
+            "V_proj": [
+              15360,
+              0,
+              0
+            ],
+            "V_bias": [
+              15360,
+              0,
+              0
+            ],
+            "attn_out": [
+              107520,
+              3,
+              3
+            ],
+            "residual1": [
+              107520,
+              0,
+              0
+            ],
+            "rms2": [
+              107520,
+              0,
+              0
+            ],
+            "gate": [
+              583680,
+              0,
+              0
+            ],
+            "up": [
+              583680,
+              0,
+              0
+            ],
+            "swiglu": [
+              583680,
+              0,
+              0
+            ],
+            "down": [
+              107520,
+              0,
+              0
+            ],
+            "residual2": [
+              107520,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              43008,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              43008,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              43008,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              43008,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              43008,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              43008,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              6144,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              6144,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              6144,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              6144,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              6144,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              6144,
+              0,
+              0
+            ],
+            "head00_scores": [
+              336,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head01_scores": [
+              336,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head02_scores": [
+              336,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head03_scores": [
+              336,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head04_scores": [
+              336,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head05_scores": [
+              336,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head06_scores": [
+              336,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head07_scores": [
+              336,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head08_scores": [
+              336,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head09_scores": [
+              336,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head10_scores": [
+              336,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head11_scores": [
+              336,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head12_scores": [
+              336,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "head13_scores": [
+              336,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              6144,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    {
+      "category": "code",
+      "prompt": "def square(x):\n    return",
+      "prompt_tokens": [
+        750,
+        9334,
+        2075,
+        982,
+        262,
+        470
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "W12_float": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999813221658855
+          },
+          "W12_int16": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9895825899688698,
+            "actual_score": 12653109,
+            "final_norm_sha256": "57ea15ada39628c5b238f02df85ecb25a9c178bc83b90aa5279a89cfc6318db1"
+          },
+          "W8_float": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.996623344266962
+          },
+          "W8_int16": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9883994492078542,
+            "actual_score": 806374,
+            "final_norm_sha256": "d730a4a41f6358d80c65f4508c92dd18df7d3ae730308c41676eed8ac408e199"
+          },
+          "W4_float": {
+            "token": 107866,
+            "fp64_token": 856,
+            "fp64_rank": 99394,
+            "top1": false,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 23.593768347605522,
+            "logit_cosine": 0.38597700545572905
+          },
+          "W4_int16": {
+            "token": 118240,
+            "fp64_token": 856,
+            "fp64_rank": 54713,
+            "top1": false,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 21.811568051805683,
+            "logit_cosine": 0.35216547029907147,
+            "actual_score": 32739,
+            "final_norm_sha256": "c3dd391e114f27e64441c249c612273b0545069951e58fd040e783b27e6db195"
+          }
+        },
+        {
+          "FP64": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3511255978134109,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999999999999998
+          },
+          "W12_float": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3511255978134109,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999670563041281
+          },
+          "W12_int16": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3511255978134109,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9881809485133869,
+            "actual_score": 14058822,
+            "final_norm_sha256": "26747bdb4b7bcbb870eda3d3df6bbd2c501ccdc596296b6bd32f814fca4c5f0f"
+          },
+          "W8_float": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3511255978134109,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9948817993081854
+          },
+          "W8_int16": {
+            "token": 18481,
+            "fp64_token": 353,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.3511255978134109,
+            "reference_gap_at_selected": 0.3511255978134109,
+            "logit_cosine": 0.984915562457339,
+            "actual_score": 856504,
+            "final_norm_sha256": "0504298de56c1db98451a3a22eb0619d35283a5f9bfaa0e17ee1c2fa252e62f1"
+          },
+          "W4_float": {
+            "token": 100559,
+            "fp64_token": 353,
+            "fp64_rank": 28108,
+            "top1": false,
+            "reference_margin": 0.3511255978134109,
+            "reference_gap_at_selected": 20.889336269264707,
+            "logit_cosine": 0.34764246819322264
+          },
+          "W4_int16": {
+            "token": 1329,
+            "fp64_token": 353,
+            "fp64_rank": 27055,
+            "top1": false,
+            "reference_margin": 0.3511255978134109,
+            "reference_gap_at_selected": 20.82568968795848,
+            "logit_cosine": 0.4337326930950235,
+            "actual_score": 31374,
+            "final_norm_sha256": "03bc5afce6a44a8d2bf8923996511d4ff45d09b408cb2b5414cc801ec6031dee"
+          }
+        }
+      ],
+      "integer_diagnostics": {
+        "W12_int16": {
+          "values": 4355312,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              31360,
+              0,
+              0
+            ],
+            "rms1": [
+              150528,
+              0,
+              0
+            ],
+            "Q_proj": [
+              150528,
+              0,
+              0
+            ],
+            "Q_bias": [
+              150528,
+              0,
+              0
+            ],
+            "K_proj": [
+              21504,
+              0,
+              0
+            ],
+            "K_bias": [
+              21504,
+              0,
+              0
+            ],
+            "V_proj": [
+              21504,
+              0,
+              0
+            ],
+            "V_bias": [
+              21504,
+              0,
+              0
+            ],
+            "attn_out": [
+              150528,
+              0,
+              0
+            ],
+            "residual1": [
+              150528,
+              0,
+              0
+            ],
+            "rms2": [
+              150528,
+              0,
+              0
+            ],
+            "gate": [
+              817152,
+              0,
+              0
+            ],
+            "up": [
+              817152,
+              0,
+              0
+            ],
+            "swiglu": [
+              817152,
+              0,
+              0
+            ],
+            "down": [
+              150528,
+              0,
+              0
+            ],
+            "residual2": [
+              150528,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              64512,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              9216,
+              0,
+              0
+            ],
+            "head00_scores": [
+              648,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head01_scores": [
+              648,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head02_scores": [
+              648,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head03_scores": [
+              648,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head04_scores": [
+              648,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head05_scores": [
+              648,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head06_scores": [
+              648,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head07_scores": [
+              648,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head08_scores": [
+              648,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head09_scores": [
+              648,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head10_scores": [
+              648,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head11_scores": [
+              648,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head12_scores": [
+              648,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head13_scores": [
+              648,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        },
+        "W8_int16": {
+          "values": 4355312,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              31360,
+              0,
+              0
+            ],
+            "rms1": [
+              150528,
+              0,
+              0
+            ],
+            "Q_proj": [
+              150528,
+              0,
+              0
+            ],
+            "Q_bias": [
+              150528,
+              0,
+              0
+            ],
+            "K_proj": [
+              21504,
+              0,
+              0
+            ],
+            "K_bias": [
+              21504,
+              0,
+              0
+            ],
+            "V_proj": [
+              21504,
+              0,
+              0
+            ],
+            "V_bias": [
+              21504,
+              0,
+              0
+            ],
+            "attn_out": [
+              150528,
+              0,
+              0
+            ],
+            "residual1": [
+              150528,
+              0,
+              0
+            ],
+            "rms2": [
+              150528,
+              0,
+              0
+            ],
+            "gate": [
+              817152,
+              0,
+              0
+            ],
+            "up": [
+              817152,
+              0,
+              0
+            ],
+            "swiglu": [
+              817152,
+              0,
+              0
+            ],
+            "down": [
+              150528,
+              0,
+              0
+            ],
+            "residual2": [
+              150528,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              64512,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              9216,
+              0,
+              0
+            ],
+            "head00_scores": [
+              648,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head01_scores": [
+              648,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head02_scores": [
+              648,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head03_scores": [
+              648,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head04_scores": [
+              648,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head05_scores": [
+              648,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head06_scores": [
+              648,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head07_scores": [
+              648,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head08_scores": [
+              648,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head09_scores": [
+              648,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head10_scores": [
+              648,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head11_scores": [
+              648,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head12_scores": [
+              648,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head13_scores": [
+              648,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        },
+        "W4_int16": {
+          "values": 4355312,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              31360,
+              0,
+              0
+            ],
+            "rms1": [
+              150528,
+              0,
+              0
+            ],
+            "Q_proj": [
+              150528,
+              0,
+              0
+            ],
+            "Q_bias": [
+              150528,
+              0,
+              0
+            ],
+            "K_proj": [
+              21504,
+              0,
+              0
+            ],
+            "K_bias": [
+              21504,
+              0,
+              0
+            ],
+            "V_proj": [
+              21504,
+              0,
+              0
+            ],
+            "V_bias": [
+              21504,
+              0,
+              0
+            ],
+            "attn_out": [
+              150528,
+              0,
+              0
+            ],
+            "residual1": [
+              150528,
+              0,
+              0
+            ],
+            "rms2": [
+              150528,
+              0,
+              0
+            ],
+            "gate": [
+              817152,
+              0,
+              0
+            ],
+            "up": [
+              817152,
+              0,
+              0
+            ],
+            "swiglu": [
+              817152,
+              0,
+              0
+            ],
+            "down": [
+              150528,
+              0,
+              0
+            ],
+            "residual2": [
+              150528,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              64512,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              64512,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              9216,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              9216,
+              0,
+              0
+            ],
+            "head00_scores": [
+              648,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head01_scores": [
+              648,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head02_scores": [
+              648,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head03_scores": [
+              648,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head04_scores": [
+              648,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head05_scores": [
+              648,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head06_scores": [
+              648,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head07_scores": [
+              648,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head08_scores": [
+              648,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head09_scores": [
+              648,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head10_scores": [
+              648,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head11_scores": [
+              648,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head12_scores": [
+              648,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "head13_scores": [
+              648,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              9216,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    {
+      "category": "fact",
+      "prompt": "The capital of Italy is",
+      "prompt_tokens": [
+        785,
+        6722,
+        315,
+        15344,
+        374
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3916369445371579,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "W12_float": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3916369445371579,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999893511406891
+          },
+          "W12_int16": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3916369445371579,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9934613889638652,
+            "actual_score": 10425456,
+            "final_norm_sha256": "87afe7211707a9d6fb29e993f825ca7dfefc41690c68f8484b22a5e4dafd066a"
+          },
+          "W8_float": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3916369445371579,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9973652590083689
+          },
+          "W8_int16": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3916369445371579,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9924229324286993,
+            "actual_score": 653483,
+            "final_norm_sha256": "60a586f677d12a777fd70967a6fea3cc444b9418156d376467fde33cb1aa20b9"
+          },
+          "W4_float": {
+            "token": 12,
+            "fp64_token": 32671,
+            "fp64_rank": 180,
+            "top1": false,
+            "reference_margin": 0.3916369445371579,
+            "reference_gap_at_selected": 7.2416652980334515,
+            "logit_cosine": 0.5050981814563221
+          },
+          "W4_int16": {
+            "token": 12278,
+            "fp64_token": 32671,
+            "fp64_rank": 101193,
+            "top1": false,
+            "reference_margin": 0.3916369445371579,
+            "reference_gap_at_selected": 20.521543909052145,
+            "logit_cosine": 0.03475756362320407,
+            "actual_score": 36882,
+            "final_norm_sha256": "b58f182973684dc2e3c3471e6304ae7cb425ffb455b5c368de0bea83115b406b"
+          }
+        },
+        {
+          "FP64": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882317958,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "W12_float": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882317958,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999773820091609
+          },
+          "W12_int16": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882317958,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9873029438736443,
+            "actual_score": 11673804,
+            "final_norm_sha256": "17874e7fb21752fd1d875d8a4b5df1787f94db05e986edac5d193e9c9dd7d394"
+          },
+          "W8_float": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882317958,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9965302836527344
+          },
+          "W8_int16": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882317958,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9877112897980077,
+            "actual_score": 675699,
+            "final_norm_sha256": "66e5202b4b36d5129e8aa1e6e47c3717e0d3222cfcbf4631628c60eeed733984"
+          },
+          "W4_float": {
+            "token": 15632,
+            "fp64_token": 624,
+            "fp64_rank": 9117,
+            "top1": false,
+            "reference_margin": 0.09313093882317958,
+            "reference_gap_at_selected": 14.9750075480308,
+            "logit_cosine": 0.5058959723414013
+          },
+          "W4_int16": {
+            "token": 58390,
+            "fp64_token": 624,
+            "fp64_rank": 128149,
+            "top1": false,
+            "reference_margin": 0.09313093882317958,
+            "reference_gap_at_selected": 22.88978997893971,
+            "logit_cosine": 0.4028870587468398,
+            "actual_score": 38431,
+            "final_norm_sha256": "59632302eb6beb60219bed3850cb2f43e4810b73256464eda4a52edaba5afabd"
+          }
+        }
+      ],
+      "integer_diagnostics": {
+        "W12_int16": {
+          "values": 3718720,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              26880,
+              0,
+              0
+            ],
+            "rms1": [
+              129024,
+              0,
+              0
+            ],
+            "Q_proj": [
+              129024,
+              0,
+              0
+            ],
+            "Q_bias": [
+              129024,
+              0,
+              0
+            ],
+            "K_proj": [
+              18432,
+              0,
+              0
+            ],
+            "K_bias": [
+              18432,
+              0,
+              0
+            ],
+            "V_proj": [
+              18432,
+              0,
+              0
+            ],
+            "V_bias": [
+              18432,
+              0,
+              0
+            ],
+            "attn_out": [
+              129024,
+              0,
+              0
+            ],
+            "residual1": [
+              129024,
+              0,
+              0
+            ],
+            "rms2": [
+              129024,
+              0,
+              0
+            ],
+            "gate": [
+              700416,
+              0,
+              0
+            ],
+            "up": [
+              700416,
+              0,
+              0
+            ],
+            "swiglu": [
+              700416,
+              0,
+              0
+            ],
+            "down": [
+              129024,
+              0,
+              0
+            ],
+            "residual2": [
+              129024,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              53760,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              53760,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              53760,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              53760,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              53760,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              53760,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              7680,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              7680,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              7680,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              7680,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              7680,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              7680,
+              0,
+              0
+            ],
+            "head00_scores": [
+              480,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head01_scores": [
+              480,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head02_scores": [
+              480,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head03_scores": [
+              480,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head04_scores": [
+              480,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head05_scores": [
+              480,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head06_scores": [
+              480,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head07_scores": [
+              480,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head08_scores": [
+              480,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head09_scores": [
+              480,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head10_scores": [
+              480,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head11_scores": [
+              480,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head12_scores": [
+              480,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head13_scores": [
+              480,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        },
+        "W8_int16": {
+          "values": 3718720,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              26880,
+              0,
+              0
+            ],
+            "rms1": [
+              129024,
+              0,
+              0
+            ],
+            "Q_proj": [
+              129024,
+              0,
+              0
+            ],
+            "Q_bias": [
+              129024,
+              0,
+              0
+            ],
+            "K_proj": [
+              18432,
+              0,
+              0
+            ],
+            "K_bias": [
+              18432,
+              0,
+              0
+            ],
+            "V_proj": [
+              18432,
+              0,
+              0
+            ],
+            "V_bias": [
+              18432,
+              0,
+              0
+            ],
+            "attn_out": [
+              129024,
+              0,
+              0
+            ],
+            "residual1": [
+              129024,
+              0,
+              0
+            ],
+            "rms2": [
+              129024,
+              0,
+              0
+            ],
+            "gate": [
+              700416,
+              0,
+              0
+            ],
+            "up": [
+              700416,
+              0,
+              0
+            ],
+            "swiglu": [
+              700416,
+              0,
+              0
+            ],
+            "down": [
+              129024,
+              0,
+              0
+            ],
+            "residual2": [
+              129024,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              53760,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              53760,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              53760,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              53760,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              53760,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              53760,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              7680,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              7680,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              7680,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              7680,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              7680,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              7680,
+              0,
+              0
+            ],
+            "head00_scores": [
+              480,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head01_scores": [
+              480,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head02_scores": [
+              480,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head03_scores": [
+              480,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head04_scores": [
+              480,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head05_scores": [
+              480,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head06_scores": [
+              480,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head07_scores": [
+              480,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head08_scores": [
+              480,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head09_scores": [
+              480,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head10_scores": [
+              480,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head11_scores": [
+              480,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head12_scores": [
+              480,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head13_scores": [
+              480,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        },
+        "W4_int16": {
+          "values": 3718720,
+          "boundary_hits": 6,
+          "confirmed_projection_clipping": 6,
+          "by_edge": {
+            "residual_input_format": [
+              26880,
+              0,
+              0
+            ],
+            "rms1": [
+              129024,
+              0,
+              0
+            ],
+            "Q_proj": [
+              129024,
+              0,
+              0
+            ],
+            "Q_bias": [
+              129024,
+              0,
+              0
+            ],
+            "K_proj": [
+              18432,
+              0,
+              0
+            ],
+            "K_bias": [
+              18432,
+              0,
+              0
+            ],
+            "V_proj": [
+              18432,
+              0,
+              0
+            ],
+            "V_bias": [
+              18432,
+              0,
+              0
+            ],
+            "attn_out": [
+              129024,
+              6,
+              6
+            ],
+            "residual1": [
+              129024,
+              0,
+              0
+            ],
+            "rms2": [
+              129024,
+              0,
+              0
+            ],
+            "gate": [
+              700416,
+              0,
+              0
+            ],
+            "up": [
+              700416,
+              0,
+              0
+            ],
+            "swiglu": [
+              700416,
+              0,
+              0
+            ],
+            "down": [
+              129024,
+              0,
+              0
+            ],
+            "residual2": [
+              129024,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              53760,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              53760,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              53760,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              53760,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              53760,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              53760,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              7680,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              7680,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              7680,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              7680,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              7680,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              7680,
+              0,
+              0
+            ],
+            "head00_scores": [
+              480,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head01_scores": [
+              480,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head02_scores": [
+              480,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head03_scores": [
+              480,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head04_scores": [
+              480,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head05_scores": [
+              480,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head06_scores": [
+              480,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head07_scores": [
+              480,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head08_scores": [
+              480,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head09_scores": [
+              480,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head10_scores": [
+              480,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head11_scores": [
+              480,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head12_scores": [
+              480,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "head13_scores": [
+              480,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              7680,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    {
+      "category": "dialogue",
+      "prompt": "She asked, \"Where are we going",
+      "prompt_tokens": [
+        7941,
+        4588,
+        11,
+        330,
+        9064,
+        525,
+        582,
+        2087
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950393,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "W12_float": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950393,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999900315361532
+          },
+          "W12_int16": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950393,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9846719585126255,
+            "actual_score": 11433417,
+            "final_norm_sha256": "dd81bb5dc9ea3f102ee460fa0f948ba982d7bd8cf5e89ba3e7883248a23c7a8b"
+          },
+          "W8_float": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950393,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9973379380939528
+          },
+          "W8_int16": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950393,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9907682862683669,
+            "actual_score": 711247,
+            "final_norm_sha256": "9bba199dc2c3d5d35dddd77de99b977d3844cd020be59f67641c9044bb9c06e2"
+          },
+          "W4_float": {
+            "token": 48555,
+            "fp64_token": 311,
+            "fp64_rank": 28237,
+            "top1": false,
+            "reference_margin": 0.6122776014950393,
+            "reference_gap_at_selected": 17.481568505003004,
+            "logit_cosine": 0.6342732008481652
+          },
+          "W4_int16": {
+            "token": 98057,
+            "fp64_token": 311,
+            "fp64_rank": 37267,
+            "top1": false,
+            "reference_margin": 0.6122776014950393,
+            "reference_gap_at_selected": 18.158992414316785,
+            "logit_cosine": 0.28956485884161115,
+            "actual_score": 34403,
+            "final_norm_sha256": "f9da5dc5e5be2f7bb3dd7dc95d318f7767204fafdd49c1b0a575a2adbe542b63"
+          }
+        },
+        {
+          "FP64": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753993,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "W12_float": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753993,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999938775125233
+          },
+          "W12_int16": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753993,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9944485151191093,
+            "actual_score": 10555230,
+            "final_norm_sha256": "de563d091d9b6d9ce724fa605201cc2e1adbfa078738726487689f9153c7b249"
+          },
+          "W8_float": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753993,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9983653954301204
+          },
+          "W8_int16": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753993,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9934278573730336,
+            "actual_score": 652814,
+            "final_norm_sha256": "f5791a1966ea2c73133a0d749ecef2b90d0d6bf977968b7a16ff2f4913bf9f02"
+          },
+          "W4_float": {
+            "token": 705,
+            "fp64_token": 728,
+            "fp64_rank": 891,
+            "top1": false,
+            "reference_margin": 0.5490027554753993,
+            "reference_gap_at_selected": 9.018974107933893,
+            "logit_cosine": 0.5458227069797726
+          },
+          "W4_int16": {
+            "token": 2176,
+            "fp64_token": 728,
+            "fp64_rank": 1338,
+            "top1": false,
+            "reference_margin": 0.5490027554753993,
+            "reference_gap_at_selected": 9.667064379295494,
+            "logit_cosine": 0.6863863763711663,
+            "actual_score": 29633,
+            "final_norm_sha256": "ba4fcbd8990dc8b6938e3a76846abae39d7ee053083236803213d26749b29bf7"
+          }
+        }
+      ],
+      "integer_diagnostics": {
+        "W12_int16": {
+          "values": 5629504,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              40320,
+              0,
+              0
+            ],
+            "rms1": [
+              193536,
+              0,
+              0
+            ],
+            "Q_proj": [
+              193536,
+              0,
+              0
+            ],
+            "Q_bias": [
+              193536,
+              0,
+              0
+            ],
+            "K_proj": [
+              27648,
+              0,
+              0
+            ],
+            "K_bias": [
+              27648,
+              0,
+              0
+            ],
+            "V_proj": [
+              27648,
+              0,
+              0
+            ],
+            "V_bias": [
+              27648,
+              0,
+              0
+            ],
+            "attn_out": [
+              193536,
+              0,
+              0
+            ],
+            "residual1": [
+              193536,
+              0,
+              0
+            ],
+            "rms2": [
+              193536,
+              0,
+              0
+            ],
+            "gate": [
+              1050624,
+              0,
+              0
+            ],
+            "up": [
+              1050624,
+              0,
+              0
+            ],
+            "swiglu": [
+              1050624,
+              0,
+              0
+            ],
+            "down": [
+              193536,
+              0,
+              0
+            ],
+            "residual2": [
+              193536,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              86016,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              12288,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              12288,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              12288,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              12288,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              12288,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              12288,
+              0,
+              0
+            ],
+            "head00_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head01_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head02_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head03_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head04_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head05_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head06_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head07_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head08_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head09_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head10_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head11_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head12_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head13_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        },
+        "W8_int16": {
+          "values": 5629504,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              40320,
+              0,
+              0
+            ],
+            "rms1": [
+              193536,
+              0,
+              0
+            ],
+            "Q_proj": [
+              193536,
+              0,
+              0
+            ],
+            "Q_bias": [
+              193536,
+              0,
+              0
+            ],
+            "K_proj": [
+              27648,
+              0,
+              0
+            ],
+            "K_bias": [
+              27648,
+              0,
+              0
+            ],
+            "V_proj": [
+              27648,
+              0,
+              0
+            ],
+            "V_bias": [
+              27648,
+              0,
+              0
+            ],
+            "attn_out": [
+              193536,
+              0,
+              0
+            ],
+            "residual1": [
+              193536,
+              0,
+              0
+            ],
+            "rms2": [
+              193536,
+              0,
+              0
+            ],
+            "gate": [
+              1050624,
+              0,
+              0
+            ],
+            "up": [
+              1050624,
+              0,
+              0
+            ],
+            "swiglu": [
+              1050624,
+              0,
+              0
+            ],
+            "down": [
+              193536,
+              0,
+              0
+            ],
+            "residual2": [
+              193536,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              86016,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              12288,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              12288,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              12288,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              12288,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              12288,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              12288,
+              0,
+              0
+            ],
+            "head00_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head01_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head02_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head03_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head04_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head05_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head06_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head07_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head08_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head09_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head10_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head11_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head12_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head13_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        },
+        "W4_int16": {
+          "values": 5629504,
+          "boundary_hits": 1,
+          "confirmed_projection_clipping": 1,
+          "by_edge": {
+            "residual_input_format": [
+              40320,
+              0,
+              0
+            ],
+            "rms1": [
+              193536,
+              0,
+              0
+            ],
+            "Q_proj": [
+              193536,
+              0,
+              0
+            ],
+            "Q_bias": [
+              193536,
+              0,
+              0
+            ],
+            "K_proj": [
+              27648,
+              0,
+              0
+            ],
+            "K_bias": [
+              27648,
+              0,
+              0
+            ],
+            "V_proj": [
+              27648,
+              0,
+              0
+            ],
+            "V_bias": [
+              27648,
+              0,
+              0
+            ],
+            "attn_out": [
+              193536,
+              1,
+              1
+            ],
+            "residual1": [
+              193536,
+              0,
+              0
+            ],
+            "rms2": [
+              193536,
+              0,
+              0
+            ],
+            "gate": [
+              1050624,
+              0,
+              0
+            ],
+            "up": [
+              1050624,
+              0,
+              0
+            ],
+            "swiglu": [
+              1050624,
+              0,
+              0
+            ],
+            "down": [
+              193536,
+              0,
+              0
+            ],
+            "residual2": [
+              193536,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              86016,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              12288,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              12288,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              12288,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              12288,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              12288,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              12288,
+              0,
+              0
+            ],
+            "head00_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head01_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head02_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head03_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head04_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head05_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head06_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head07_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head08_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head09_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head10_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head11_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head12_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "head13_scores": [
+              1056,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              12288,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    {
+      "category": "science",
+      "prompt": "The planet closest to the Sun is",
+      "prompt_tokens": [
+        785,
+        11580,
+        18093,
+        311,
+        279,
+        8059,
+        374
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 2598,
+            "fp64_token": 2598,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7974760349835535,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "W12_float": {
+            "token": 2598,
+            "fp64_token": 2598,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7974760349835535,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999878923061076
+          },
+          "W12_int16": {
+            "token": 2598,
+            "fp64_token": 2598,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7974760349835535,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9968336634513187,
+            "actual_score": 9201292,
+            "final_norm_sha256": "3ecec97fe66354b705a1c08843a5a2eabcf191327a977bd83bbb802a2a662aa1"
+          },
+          "W8_float": {
+            "token": 2598,
+            "fp64_token": 2598,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7974760349835535,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9979863509022013
+          },
+          "W4_float": {
+            "token": 112476,
+            "fp64_token": 2598,
+            "fp64_rank": 39091,
+            "top1": false,
+            "reference_margin": 0.7974760349835535,
+            "reference_gap_at_selected": 16.788577044667665,
+            "logit_cosine": 0.18872797281102094
+          },
+          "W4_int16": {
+            "token": 120687,
+            "fp64_token": 2598,
+            "fp64_rank": 140223,
+            "top1": false,
+            "reference_margin": 0.7974760349835535,
+            "reference_gap_at_selected": 22.992846254400167,
+            "logit_cosine": -0.06404487191806038,
+            "actual_score": 36665,
+            "final_norm_sha256": "d62c1e6351a3a741d1ce10d3ecdd05004b3963fd7ae7c097afb05ed1872984a5"
+          },
+          "W8_int16": {
+            "error": "position 4, layer 19: operand outside balanced split range"
+          }
+        },
+        {
+          "FP64": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278354,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "W12_float": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278354,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999885165259516
+          },
+          "W12_int16": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278354,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9951584964927372,
+            "actual_score": 9868753,
+            "final_norm_sha256": "7dd0acfe45746bce684ceafac1dad05cd5ea1079dd170109f1108d83eb59667b"
+          },
+          "W8_float": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278354,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9978464604620393
+          },
+          "W4_float": {
+            "token": 7970,
+            "fp64_token": 279,
+            "fp64_rank": 80067,
+            "top1": false,
+            "reference_margin": 1.0621185362278354,
+            "reference_gap_at_selected": 19.759422287355658,
+            "logit_cosine": 0.18086526150707324
+          },
+          "W4_int16": {
+            "token": 47664,
+            "fp64_token": 279,
+            "fp64_rank": 122285,
+            "top1": false,
+            "reference_margin": 1.0621185362278354,
+            "reference_gap_at_selected": 22.295116334682874,
+            "logit_cosine": 0.352626654389282,
+            "actual_score": 33350,
+            "final_norm_sha256": "39cd6e6514573339620e08e9de10ef734b6c800d7710d2db5223e412cc5caaaa"
+          },
+          "W8_int16": {
+            "error": "position 4, layer 19: operand outside balanced split range"
+          }
+        }
+      ],
+      "integer_diagnostics": {
+        "W12_int16": {
+          "values": 4992240,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              35840,
+              0,
+              0
+            ],
+            "rms1": [
+              172032,
+              0,
+              0
+            ],
+            "Q_proj": [
+              172032,
+              0,
+              0
+            ],
+            "Q_bias": [
+              172032,
+              0,
+              0
+            ],
+            "K_proj": [
+              24576,
+              0,
+              0
+            ],
+            "K_bias": [
+              24576,
+              0,
+              0
+            ],
+            "V_proj": [
+              24576,
+              0,
+              0
+            ],
+            "V_bias": [
+              24576,
+              0,
+              0
+            ],
+            "attn_out": [
+              172032,
+              0,
+              0
+            ],
+            "residual1": [
+              172032,
+              0,
+              0
+            ],
+            "rms2": [
+              172032,
+              0,
+              0
+            ],
+            "gate": [
+              933888,
+              0,
+              0
+            ],
+            "up": [
+              933888,
+              0,
+              0
+            ],
+            "swiglu": [
+              933888,
+              0,
+              0
+            ],
+            "down": [
+              172032,
+              0,
+              0
+            ],
+            "residual2": [
+              172032,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              75264,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              75264,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              75264,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              75264,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              75264,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              75264,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              10752,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              10752,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              10752,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              10752,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              10752,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              10752,
+              0,
+              0
+            ],
+            "head00_scores": [
+              840,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head01_scores": [
+              840,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head02_scores": [
+              840,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head03_scores": [
+              840,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head04_scores": [
+              840,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head05_scores": [
+              840,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head06_scores": [
+              840,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head07_scores": [
+              840,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head08_scores": [
+              840,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head09_scores": [
+              840,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head10_scores": [
+              840,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head11_scores": [
+              840,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head12_scores": [
+              840,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head13_scores": [
+              840,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        },
+        "W8_int16": {
+          "values": 3572434,
+          "boundary_hits": 1,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              25088,
+              0,
+              0
+            ],
+            "rms1": [
+              123648,
+              0,
+              0
+            ],
+            "Q_proj": [
+              123648,
+              0,
+              0
+            ],
+            "Q_bias": [
+              123648,
+              0,
+              0
+            ],
+            "K_proj": [
+              17664,
+              0,
+              0
+            ],
+            "K_bias": [
+              17664,
+              0,
+              0
+            ],
+            "V_proj": [
+              17664,
+              0,
+              0
+            ],
+            "V_bias": [
+              17664,
+              0,
+              0
+            ],
+            "attn_out": [
+              123648,
+              0,
+              0
+            ],
+            "residual1": [
+              123648,
+              0,
+              0
+            ],
+            "rms2": [
+              123648,
+              0,
+              0
+            ],
+            "gate": [
+              671232,
+              0,
+              0
+            ],
+            "up": [
+              671232,
+              0,
+              0
+            ],
+            "swiglu": [
+              671232,
+              1,
+              0
+            ],
+            "down": [
+              122752,
+              0,
+              0
+            ],
+            "residual2": [
+              122752,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              52864,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              52864,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              52864,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              52864,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              52864,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              52864,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              7552,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              7552,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              7552,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              7552,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              7552,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              7552,
+              0,
+              0
+            ],
+            "head00_scores": [
+              527,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              7552,
+              0,
+              0
+            ],
+            "head01_scores": [
+              527,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              7552,
+              0,
+              0
+            ],
+            "head02_scores": [
+              527,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              7552,
+              0,
+              0
+            ],
+            "head03_scores": [
+              527,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              7552,
+              0,
+              0
+            ],
+            "head04_scores": [
+              527,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              7552,
+              0,
+              0
+            ],
+            "head05_scores": [
+              527,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              7552,
+              0,
+              0
+            ],
+            "head06_scores": [
+              527,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              7552,
+              0,
+              0
+            ],
+            "head07_scores": [
+              527,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              7552,
+              0,
+              0
+            ],
+            "head08_scores": [
+              527,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              7552,
+              0,
+              0
+            ],
+            "head09_scores": [
+              527,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              7552,
+              0,
+              0
+            ],
+            "head10_scores": [
+              527,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              7552,
+              0,
+              0
+            ],
+            "head11_scores": [
+              527,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              7552,
+              0,
+              0
+            ],
+            "head12_scores": [
+              527,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              7552,
+              0,
+              0
+            ],
+            "head13_scores": [
+              527,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              7552,
+              0,
+              0
+            ]
+          }
+        },
+        "W4_int16": {
+          "values": 4992240,
+          "boundary_hits": 3,
+          "confirmed_projection_clipping": 3,
+          "by_edge": {
+            "residual_input_format": [
+              35840,
+              0,
+              0
+            ],
+            "rms1": [
+              172032,
+              0,
+              0
+            ],
+            "Q_proj": [
+              172032,
+              0,
+              0
+            ],
+            "Q_bias": [
+              172032,
+              0,
+              0
+            ],
+            "K_proj": [
+              24576,
+              0,
+              0
+            ],
+            "K_bias": [
+              24576,
+              0,
+              0
+            ],
+            "V_proj": [
+              24576,
+              0,
+              0
+            ],
+            "V_bias": [
+              24576,
+              0,
+              0
+            ],
+            "attn_out": [
+              172032,
+              3,
+              3
+            ],
+            "residual1": [
+              172032,
+              0,
+              0
+            ],
+            "rms2": [
+              172032,
+              0,
+              0
+            ],
+            "gate": [
+              933888,
+              0,
+              0
+            ],
+            "up": [
+              933888,
+              0,
+              0
+            ],
+            "swiglu": [
+              933888,
+              0,
+              0
+            ],
+            "down": [
+              172032,
+              0,
+              0
+            ],
+            "residual2": [
+              172032,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              75264,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              75264,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              75264,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              75264,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              75264,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              75264,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              10752,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              10752,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              10752,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              10752,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              10752,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              10752,
+              0,
+              0
+            ],
+            "head00_scores": [
+              840,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head01_scores": [
+              840,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head02_scores": [
+              840,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head03_scores": [
+              840,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head04_scores": [
+              840,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head05_scores": [
+              840,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head06_scores": [
+              840,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head07_scores": [
+              840,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head08_scores": [
+              840,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head09_scores": [
+              840,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head10_scores": [
+              840,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head11_scores": [
+              840,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head12_scores": [
+              840,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "head13_scores": [
+              840,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              10752,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    {
+      "category": "long",
+      "prompt": "After the rain stopped, the children went outside to look at the garden. They noticed that the flowers were covered in tiny drops of water and the sky was beginning to",
+      "prompt_tokens": [
+        6025,
+        279,
+        11174,
+        10497,
+        11,
+        279,
+        2841,
+        3937,
+        4889,
+        311,
+        1401,
+        518,
+        279,
+        13551,
+        13,
+        2379,
+        13686,
+        429,
+        279,
+        19281,
+        1033,
+        9761,
+        304,
+        13673,
+        21025,
+        315,
+        3015,
+        323,
+        279,
+        12884,
+        572,
+        7167,
+        311
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.41808937397268764,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0000000000000002
+          },
+          "W12_float": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.41808937397268764,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999914368651845
+          },
+          "W12_int16": {
+            "token": 11174,
+            "fp64_token": 2484,
+            "fp64_rank": 4,
+            "top1": false,
+            "reference_margin": 0.41808937397268764,
+            "reference_gap_at_selected": 0.9899120070304885,
+            "logit_cosine": 0.9938461399255026,
+            "actual_score": 11173736,
+            "final_norm_sha256": "491ad6c2dc66f022d975b686c7c7df1e3b31aa785b0bd807b3e74ac4097b5ced"
+          },
+          "W8_float": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.41808937397268764,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9975627734556712
+          },
+          "W8_int16": {
+            "token": 2797,
+            "fp64_token": 2484,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.41808937397268764,
+            "reference_gap_at_selected": 0.41808937397268764,
+            "logit_cosine": 0.9904502881314996,
+            "actual_score": 712889,
+            "final_norm_sha256": "99c22a9a293979990c5dbdb1fd035286aaf6cf71ead1c0ffc5cbf44641ca4608"
+          },
+          "W4_float": {
+            "token": 98718,
+            "fp64_token": 2484,
+            "fp64_rank": 137261,
+            "top1": false,
+            "reference_margin": 0.41808937397268764,
+            "reference_gap_at_selected": 24.763252529040322,
+            "logit_cosine": -0.05320662494568785
+          },
+          "W4_int16": {
+            "token": 14900,
+            "fp64_token": 2484,
+            "fp64_rank": 2942,
+            "top1": false,
+            "reference_margin": 0.41808937397268764,
+            "reference_gap_at_selected": 12.874257721401625,
+            "logit_cosine": 0.334252275608093,
+            "actual_score": 36874,
+            "final_norm_sha256": "4b4b06ce2d05fd1e49b1728c065df06892b48ea8cea999aa6f90b87a88802a6a"
+          }
+        },
+        {
+          "FP64": {
+            "token": 264,
+            "fp64_token": 264,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.1461113483169676,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "W12_float": {
+            "token": 264,
+            "fp64_token": 264,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.1461113483169676,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.99999246391596
+          },
+          "W12_int16": {
+            "token": 2518,
+            "fp64_token": 264,
+            "fp64_rank": 5,
+            "top1": false,
+            "reference_margin": 0.1461113483169676,
+            "reference_gap_at_selected": 0.25991997489069263,
+            "logit_cosine": 0.9947138741077988,
+            "actual_score": 10786024,
+            "final_norm_sha256": "3a47f2858dc850a9b69958369db13704247e5702a2cefb5954c82d4e060e5c63"
+          },
+          "W8_float": {
+            "token": 18217,
+            "fp64_token": 264,
+            "fp64_rank": 4,
+            "top1": false,
+            "reference_margin": 0.1461113483169676,
+            "reference_gap_at_selected": 0.2571075053222529,
+            "logit_cosine": 0.9980555436515816
+          },
+          "W8_int16": {
+            "token": 6303,
+            "fp64_token": 264,
+            "fp64_rank": 3,
+            "top1": false,
+            "reference_margin": 0.1461113483169676,
+            "reference_gap_at_selected": 0.18341088343177603,
+            "logit_cosine": 0.9935901800153779,
+            "actual_score": 693502,
+            "final_norm_sha256": "5797f38c1da5d32a2f8132a0d24f7b50aef9a4f5bb9a61978235d58fb468072c"
+          },
+          "W4_float": {
+            "token": 108658,
+            "fp64_token": 264,
+            "fp64_rank": 9540,
+            "top1": false,
+            "reference_margin": 0.1461113483169676,
+            "reference_gap_at_selected": 15.176522913922309,
+            "logit_cosine": 0.5437081869875452
+          },
+          "W4_int16": {
+            "token": 105365,
+            "fp64_token": 264,
+            "fp64_rank": 91330,
+            "top1": false,
+            "reference_margin": 0.1461113483169676,
+            "reference_gap_at_selected": 21.61193159285139,
+            "logit_cosine": 0.32203121246135485,
+            "actual_score": 34594,
+            "final_norm_sha256": "87571375b8d060c2c290c57f86cba57399c982b71eedb6e96bad3369af08ee8d"
+          }
+        }
+      ],
+      "integer_diagnostics": {
+        "W12_int16": {
+          "values": 21670304,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              152320,
+              0,
+              0
+            ],
+            "rms1": [
+              731136,
+              0,
+              0
+            ],
+            "Q_proj": [
+              731136,
+              0,
+              0
+            ],
+            "Q_bias": [
+              731136,
+              0,
+              0
+            ],
+            "K_proj": [
+              104448,
+              0,
+              0
+            ],
+            "K_bias": [
+              104448,
+              0,
+              0
+            ],
+            "V_proj": [
+              104448,
+              0,
+              0
+            ],
+            "V_bias": [
+              104448,
+              0,
+              0
+            ],
+            "attn_out": [
+              731136,
+              0,
+              0
+            ],
+            "residual1": [
+              731136,
+              0,
+              0
+            ],
+            "rms2": [
+              731136,
+              0,
+              0
+            ],
+            "gate": [
+              3969024,
+              0,
+              0
+            ],
+            "up": [
+              3969024,
+              0,
+              0
+            ],
+            "swiglu": [
+              3969024,
+              0,
+              0
+            ],
+            "down": [
+              731136,
+              0,
+              0
+            ],
+            "residual2": [
+              731136,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              354816,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              354816,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              354816,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              354816,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              354816,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              354816,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              50688,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              50688,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              50688,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              50688,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              50688,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              50688,
+              0,
+              0
+            ],
+            "head00_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head01_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head02_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head03_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head04_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head05_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head06_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head07_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head08_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head09_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head10_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head11_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head12_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head13_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        },
+        "W8_int16": {
+          "values": 21670304,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              152320,
+              0,
+              0
+            ],
+            "rms1": [
+              731136,
+              0,
+              0
+            ],
+            "Q_proj": [
+              731136,
+              0,
+              0
+            ],
+            "Q_bias": [
+              731136,
+              0,
+              0
+            ],
+            "K_proj": [
+              104448,
+              0,
+              0
+            ],
+            "K_bias": [
+              104448,
+              0,
+              0
+            ],
+            "V_proj": [
+              104448,
+              0,
+              0
+            ],
+            "V_bias": [
+              104448,
+              0,
+              0
+            ],
+            "attn_out": [
+              731136,
+              0,
+              0
+            ],
+            "residual1": [
+              731136,
+              0,
+              0
+            ],
+            "rms2": [
+              731136,
+              0,
+              0
+            ],
+            "gate": [
+              3969024,
+              0,
+              0
+            ],
+            "up": [
+              3969024,
+              0,
+              0
+            ],
+            "swiglu": [
+              3969024,
+              0,
+              0
+            ],
+            "down": [
+              731136,
+              0,
+              0
+            ],
+            "residual2": [
+              731136,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              354816,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              354816,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              354816,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              354816,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              354816,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              354816,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              50688,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              50688,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              50688,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              50688,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              50688,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              50688,
+              0,
+              0
+            ],
+            "head00_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head01_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head02_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head03_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head04_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head05_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head06_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head07_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head08_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head09_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head10_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head11_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head12_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head13_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        },
+        "W4_int16": {
+          "values": 21670304,
+          "boundary_hits": 5,
+          "confirmed_projection_clipping": 5,
+          "by_edge": {
+            "residual_input_format": [
+              152320,
+              0,
+              0
+            ],
+            "rms1": [
+              731136,
+              0,
+              0
+            ],
+            "Q_proj": [
+              731136,
+              0,
+              0
+            ],
+            "Q_bias": [
+              731136,
+              0,
+              0
+            ],
+            "K_proj": [
+              104448,
+              0,
+              0
+            ],
+            "K_bias": [
+              104448,
+              0,
+              0
+            ],
+            "V_proj": [
+              104448,
+              0,
+              0
+            ],
+            "V_bias": [
+              104448,
+              0,
+              0
+            ],
+            "attn_out": [
+              731136,
+              5,
+              5
+            ],
+            "residual1": [
+              731136,
+              0,
+              0
+            ],
+            "rms2": [
+              731136,
+              0,
+              0
+            ],
+            "gate": [
+              3969024,
+              0,
+              0
+            ],
+            "up": [
+              3969024,
+              0,
+              0
+            ],
+            "swiglu": [
+              3969024,
+              0,
+              0
+            ],
+            "down": [
+              731136,
+              0,
+              0
+            ],
+            "residual2": [
+              731136,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              354816,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              354816,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              354816,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              354816,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              354816,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              354816,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              50688,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              50688,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              50688,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              50688,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              50688,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              50688,
+              0,
+              0
+            ],
+            "head00_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head01_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head02_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head03_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head04_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head05_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head06_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head07_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head08_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head09_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head10_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head11_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head12_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "head13_scores": [
+              14256,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              50688,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    {
+      "category": "regression",
+      "prompt": "The sky is",
+      "prompt_tokens": [
+        785,
+        12884,
+        374
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 264,
+            "fp64_token": 264,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3512437102817305,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999999999999999
+          },
+          "W12_float": {
+            "token": 264,
+            "fp64_token": 264,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3512437102817305,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.999980689278849
+          },
+          "W12_int16": {
+            "token": 279,
+            "fp64_token": 264,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.3512437102817305,
+            "reference_gap_at_selected": 0.3512437102817305,
+            "logit_cosine": 0.9912379711226917,
+            "actual_score": 9957938,
+            "final_norm_sha256": "b1b868262bb6a71b874ad3192a868aabdf1e401087fb7ba4857aba6332eaf479"
+          },
+          "W8_float": {
+            "token": 279,
+            "fp64_token": 264,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.3512437102817305,
+            "reference_gap_at_selected": 0.3512437102817305,
+            "logit_cosine": 0.9964545905550453
+          },
+          "W8_int16": {
+            "token": 279,
+            "fp64_token": 264,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.3512437102817305,
+            "reference_gap_at_selected": 0.3512437102817305,
+            "logit_cosine": 0.9731430725843124,
+            "actual_score": 630993,
+            "final_norm_sha256": "cf224b464e779c5518f367bbf51f802d859c801757cd85e120f4a07e493c54e6"
+          },
+          "W4_float": {
+            "token": 55755,
+            "fp64_token": 264,
+            "fp64_rank": 26403,
+            "top1": false,
+            "reference_margin": 0.3512437102817305,
+            "reference_gap_at_selected": 14.916274490813574,
+            "logit_cosine": 0.07287513235043847
+          },
+          "W4_int16": {
+            "token": 114349,
+            "fp64_token": 264,
+            "fp64_rank": 150261,
+            "top1": false,
+            "reference_margin": 0.3512437102817305,
+            "reference_gap_at_selected": 23.94691991782328,
+            "logit_cosine": 0.1595416939405735,
+            "actual_score": 34908,
+            "final_norm_sha256": "dac4117dfb4a704d2035a56dc48e256c44a5dd1e4ca577aaee3709457164a456"
+          }
+        },
+        {
+          "FP64": {
+            "token": 3930,
+            "fp64_token": 3930,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 3.213263792520518,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "W12_float": {
+            "token": 3930,
+            "fp64_token": 3930,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 3.213263792520518,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999779756895584
+          },
+          "W12_int16": {
+            "token": 3930,
+            "fp64_token": 3930,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 3.213263792520518,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.985155866455412,
+            "actual_score": 11162456,
+            "final_norm_sha256": "807f451c02e1b5ee73e3f97b0796bffe98bc7133e82a3ec10d7a76df392a71ad"
+          },
+          "W8_float": {
+            "token": 3930,
+            "fp64_token": 3930,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 3.213263792520518,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9959002101241875
+          },
+          "W8_int16": {
+            "token": 3930,
+            "fp64_token": 3930,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 3.213263792520518,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9776565202598528,
+            "actual_score": 800885,
+            "final_norm_sha256": "6113c2678c32cb9a9b70eddd6f9e9e896146810d6e2787908db4677e4fb1b996"
+          },
+          "W4_float": {
+            "token": 119520,
+            "fp64_token": 3930,
+            "fp64_rank": 13276,
+            "top1": false,
+            "reference_margin": 3.213263792520518,
+            "reference_gap_at_selected": 16.096730516448588,
+            "logit_cosine": 0.125351788805853
+          },
+          "W4_int16": {
+            "token": 84230,
+            "fp64_token": 3930,
+            "fp64_rank": 150507,
+            "top1": false,
+            "reference_margin": 3.213263792520518,
+            "reference_gap_at_selected": 27.702975255710037,
+            "logit_cosine": 0.29434898993093095,
+            "actual_score": 31032,
+            "final_norm_sha256": "d585aaff64329142ac192e936e0baadaf845cdf0397975492bafecd245552557"
+          }
+        }
+      ],
+      "integer_diagnostics": {
+        "W12_int16": {
+          "values": 2446544,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              17920,
+              0,
+              0
+            ],
+            "rms1": [
+              86016,
+              0,
+              0
+            ],
+            "Q_proj": [
+              86016,
+              0,
+              0
+            ],
+            "Q_bias": [
+              86016,
+              0,
+              0
+            ],
+            "K_proj": [
+              12288,
+              0,
+              0
+            ],
+            "K_bias": [
+              12288,
+              0,
+              0
+            ],
+            "V_proj": [
+              12288,
+              0,
+              0
+            ],
+            "V_bias": [
+              12288,
+              0,
+              0
+            ],
+            "attn_out": [
+              86016,
+              0,
+              0
+            ],
+            "residual1": [
+              86016,
+              0,
+              0
+            ],
+            "rms2": [
+              86016,
+              0,
+              0
+            ],
+            "gate": [
+              466944,
+              0,
+              0
+            ],
+            "up": [
+              466944,
+              0,
+              0
+            ],
+            "swiglu": [
+              466944,
+              0,
+              0
+            ],
+            "down": [
+              86016,
+              0,
+              0
+            ],
+            "residual2": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              32256,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              32256,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              32256,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              32256,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              32256,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              32256,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              4608,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              4608,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              4608,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              4608,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              4608,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              4608,
+              0,
+              0
+            ],
+            "head00_scores": [
+              216,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head01_scores": [
+              216,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head02_scores": [
+              216,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head03_scores": [
+              216,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head04_scores": [
+              216,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head05_scores": [
+              216,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head06_scores": [
+              216,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head07_scores": [
+              216,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head08_scores": [
+              216,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head09_scores": [
+              216,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head10_scores": [
+              216,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head11_scores": [
+              216,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head12_scores": [
+              216,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head13_scores": [
+              216,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        },
+        "W8_int16": {
+          "values": 2446544,
+          "boundary_hits": 0,
+          "confirmed_projection_clipping": 0,
+          "by_edge": {
+            "residual_input_format": [
+              17920,
+              0,
+              0
+            ],
+            "rms1": [
+              86016,
+              0,
+              0
+            ],
+            "Q_proj": [
+              86016,
+              0,
+              0
+            ],
+            "Q_bias": [
+              86016,
+              0,
+              0
+            ],
+            "K_proj": [
+              12288,
+              0,
+              0
+            ],
+            "K_bias": [
+              12288,
+              0,
+              0
+            ],
+            "V_proj": [
+              12288,
+              0,
+              0
+            ],
+            "V_bias": [
+              12288,
+              0,
+              0
+            ],
+            "attn_out": [
+              86016,
+              0,
+              0
+            ],
+            "residual1": [
+              86016,
+              0,
+              0
+            ],
+            "rms2": [
+              86016,
+              0,
+              0
+            ],
+            "gate": [
+              466944,
+              0,
+              0
+            ],
+            "up": [
+              466944,
+              0,
+              0
+            ],
+            "swiglu": [
+              466944,
+              0,
+              0
+            ],
+            "down": [
+              86016,
+              0,
+              0
+            ],
+            "residual2": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              32256,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              32256,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              32256,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              32256,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              32256,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              32256,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              4608,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              4608,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              4608,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              4608,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              4608,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              4608,
+              0,
+              0
+            ],
+            "head00_scores": [
+              216,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head01_scores": [
+              216,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head02_scores": [
+              216,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head03_scores": [
+              216,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head04_scores": [
+              216,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head05_scores": [
+              216,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head06_scores": [
+              216,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head07_scores": [
+              216,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head08_scores": [
+              216,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head09_scores": [
+              216,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head10_scores": [
+              216,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head11_scores": [
+              216,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head12_scores": [
+              216,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head13_scores": [
+              216,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        },
+        "W4_int16": {
+          "values": 2446544,
+          "boundary_hits": 1,
+          "confirmed_projection_clipping": 1,
+          "by_edge": {
+            "residual_input_format": [
+              17920,
+              0,
+              0
+            ],
+            "rms1": [
+              86016,
+              0,
+              0
+            ],
+            "Q_proj": [
+              86016,
+              0,
+              0
+            ],
+            "Q_bias": [
+              86016,
+              0,
+              0
+            ],
+            "K_proj": [
+              12288,
+              0,
+              0
+            ],
+            "K_bias": [
+              12288,
+              0,
+              0
+            ],
+            "V_proj": [
+              12288,
+              0,
+              0
+            ],
+            "V_bias": [
+              12288,
+              0,
+              0
+            ],
+            "attn_out": [
+              86016,
+              1,
+              1
+            ],
+            "residual1": [
+              86016,
+              0,
+              0
+            ],
+            "rms2": [
+              86016,
+              0,
+              0
+            ],
+            "gate": [
+              466944,
+              0,
+              0
+            ],
+            "up": [
+              466944,
+              0,
+              0
+            ],
+            "swiglu": [
+              466944,
+              0,
+              0
+            ],
+            "down": [
+              86016,
+              0,
+              0
+            ],
+            "residual2": [
+              86016,
+              0,
+              0
+            ],
+            "Q_rope_lo_cos": [
+              32256,
+              0,
+              0
+            ],
+            "Q_rope_hi_sin": [
+              32256,
+              0,
+              0
+            ],
+            "Q_rope_hi_cos": [
+              32256,
+              0,
+              0
+            ],
+            "Q_rope_lo_sin": [
+              32256,
+              0,
+              0
+            ],
+            "Q_rope_low": [
+              32256,
+              0,
+              0
+            ],
+            "Q_rope_high": [
+              32256,
+              0,
+              0
+            ],
+            "K_rope_lo_cos": [
+              4608,
+              0,
+              0
+            ],
+            "K_rope_hi_sin": [
+              4608,
+              0,
+              0
+            ],
+            "K_rope_hi_cos": [
+              4608,
+              0,
+              0
+            ],
+            "K_rope_lo_sin": [
+              4608,
+              0,
+              0
+            ],
+            "K_rope_low": [
+              4608,
+              0,
+              0
+            ],
+            "K_rope_high": [
+              4608,
+              0,
+              0
+            ],
+            "head00_scores": [
+              216,
+              0,
+              0
+            ],
+            "head00_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head01_scores": [
+              216,
+              0,
+              0
+            ],
+            "head01_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head02_scores": [
+              216,
+              0,
+              0
+            ],
+            "head02_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head03_scores": [
+              216,
+              0,
+              0
+            ],
+            "head03_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head04_scores": [
+              216,
+              0,
+              0
+            ],
+            "head04_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head05_scores": [
+              216,
+              0,
+              0
+            ],
+            "head05_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head06_scores": [
+              216,
+              0,
+              0
+            ],
+            "head06_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head07_scores": [
+              216,
+              0,
+              0
+            ],
+            "head07_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head08_scores": [
+              216,
+              0,
+              0
+            ],
+            "head08_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head09_scores": [
+              216,
+              0,
+              0
+            ],
+            "head09_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head10_scores": [
+              216,
+              0,
+              0
+            ],
+            "head10_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head11_scores": [
+              216,
+              0,
+              0
+            ],
+            "head11_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head12_scores": [
+              216,
+              0,
+              0
+            ],
+            "head12_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "head13_scores": [
+              216,
+              0,
+              0
+            ],
+            "head13_weighted": [
+              4608,
+              0,
+              0
+            ],
+            "final_norm": [
+              1792,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "completed_steps": 2,
+  "summary": {
+    "FP64": {
+      "valid": 14,
+      "total": 14,
+      "top1": 14,
+      "rank_le5": 14,
+      "mean_cosine": 1.0,
+      "first_free_running_divergence": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    "W12_float": {
+      "valid": 14,
+      "total": 14,
+      "top1": 14,
+      "rank_le5": 14,
+      "mean_cosine": 0.9999818841569289,
+      "first_free_running_divergence": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    "W12_int16": {
+      "valid": 14,
+      "total": 14,
+      "top1": 11,
+      "rank_le5": 14,
+      "mean_cosine": 0.9884428653233037,
+      "first_free_running_divergence": [
+        null,
+        1,
+        null,
+        null,
+        null,
+        null,
+        1
+      ]
+    },
+    "W8_float": {
+      "valid": 14,
+      "total": 14,
+      "top1": 13,
+      "rank_le5": 14,
+      "mean_cosine": 0.996049916782309,
+      "first_free_running_divergence": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        2
+      ]
+    },
+    "W8_int16": {
+      "valid": 12,
+      "total": 14,
+      "top1": 7,
+      "rank_le5": 12,
+      "mean_cosine": 0.9857339226674949,
+      "first_free_running_divergence": [
+        1,
+        1,
+        2,
+        null,
+        null,
+        1,
+        1
+      ]
+    },
+    "W4_float": {
+      "valid": 14,
+      "total": 14,
+      "top1": 0,
+      "rank_le5": 1,
+      "mean_cosine": 0.3815823957332883,
+      "first_free_running_divergence": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "W4_int16": {
+      "valid": 14,
+      "total": 14,
+      "top1": 0,
+      "rank_le5": 0,
+      "mean_cosine": 0.3438418063095431,
+      "first_free_running_divergence": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    }
+  }
+}

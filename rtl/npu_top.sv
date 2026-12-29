@@ -169,7 +169,8 @@ module npu_top #(
     logic vec_rd_en_b;
     logic [15:0] vec_wr_addr;
     logic [DATA_WIDTH-1:0] vec_wr_data;
-    logic vec_wr_en;
+    logic vec_wr_en,vec_wr_word_en;
+    logic [WORD_BYTES*8-1:0] vec_wr_word,vec_rd_word_a,vec_rd_word_b;
     
     // DMA
     logic [15:0] dma_rd_addr;
@@ -364,6 +365,8 @@ module npu_top #(
         .vec_wr_addr(vec_wr_addr),
         .vec_wr_data(vec_wr_data),
         .vec_wr_en(vec_wr_en),
+        .vec_wr_word_en(vec_wr_word_en),.vec_wr_word(vec_wr_word),
+        .vec_rd_word_a(vec_rd_word_a),.vec_rd_word_b(vec_rd_word_b),
         .dma_rd_addr(dma_rd_addr),
         .dma_rd_data(dma_rd_data),
         .dma_rd_en(dma_rd_en),
@@ -461,7 +464,7 @@ module npu_top #(
         .sram_rdata(dma_rd_data)
     );
     
-    vec_mem_engine #(.DATA_WIDTH(DATA_WIDTH)) vec (
+    vec_mem_engine #(.DATA_WIDTH(DATA_WIDTH),.WORD_BYTES(WORD_BYTES)) vec (
         .clk(clk), .rst_n(rst_n),
         .start(vec_start), .busy(vec_busy), .done(vec_done),
         .operation(vec_op), .mul_q4(vec_mul_q4), .num_elements(vec_count),
@@ -472,7 +475,8 @@ module npu_top #(
         .src_a_addr(vec_src_a), .src_b_addr(vec_src_b), .dst_addr(vec_dst),
         .rd_addr(vec_rd_addr), .rd_data(vec_rd_data), .rd_en(vec_rd_en),
         .rd_addr_b(vec_rd_addr_b), .rd_data_b(vec_rd_data_b), .rd_en_b(vec_rd_en_b),
-        .wr_addr(vec_wr_addr), .wr_data(vec_wr_data), .wr_en(vec_wr_en)
+        .wr_addr(vec_wr_addr), .wr_data(vec_wr_data), .wr_en(vec_wr_en),
+        .rd_word_a(vec_rd_word_a),.rd_word_b(vec_rd_word_b),.wr_word(vec_wr_word),.wr_word_en(vec_wr_word_en)
     );
 
     gelu_mem_engine #(.DATA_WIDTH(DATA_WIDTH)) gelu (

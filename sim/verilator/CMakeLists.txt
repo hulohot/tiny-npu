@@ -455,3 +455,8 @@ set_tests_properties(NPU_Precision_Softmax_Wide PROPERTIES WORKING_DIRECTORY ${C
 
 add_test(NAME Qwen_General_Host COMMAND ${Python3_EXECUTABLE} -m unittest python.tests.test_qwen_general)
 set_tests_properties(Qwen_General_Host PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+
+add_test(NAME NPU_Packed_W12 COMMAND ${Python3_EXECUTABLE} -m python.tests.test_packed_w12_rtl $<TARGET_FILE:test_npu_packed> --memory-word-bytes 8)
+set_tests_properties(NPU_Packed_W12 PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. RUN_SERIAL TRUE)
+add_test(NAME NPU_Packed_W12_Wide COMMAND ${Python3_EXECUTABLE} -m python.tests.test_packed_w12_rtl $<TARGET_FILE:test_npu_packed_wide> --memory-word-bytes ${NPU_WIDE_BYTES})
+set_tests_properties(NPU_Packed_W12_Wide PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. RUN_SERIAL TRUE)

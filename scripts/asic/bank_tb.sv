@@ -11,7 +11,7 @@ module bank_tb #(parameter WORD_BYTES=8);
  logic [WORD_BYTES-1:0] wstrb_a=0;
  logic re_a=0,re_b=0;
  logic [7:0] rdata_a,rdata_b;
- logic [WORD_BYTES*8-1:0] word_b;
+ logic [WORD_BYTES*8-1:0] word_a,word_b;
  sram_word_bank #(.WORD_BYTES(WORD_BYTES)) dut(.*);
  logic [WORD_BYTES*8-1:0] expected[0:65536/WORD_BYTES-1];
  logic [WORD_BYTES*8-1:0] previous_a,previous_b;
@@ -30,7 +30,7 @@ module bank_tb #(parameter WORD_BYTES=8);
    for(int i=0;i<WORD_BYTES;i++) if(mask[i]) expected[a[15:LANE_BITS]][8*i+:8]=data[8*i+:8];
    @(posedge clk); @(negedge clk); #12;
    if(known_a) begin
-     if(rdata_a!==previous_a[8*lane_a+:8]) $fatal(1,"A mismatch a=%h expected=%h actual=%h",a,previous_a[8*lane_a+:8],rdata_a);
+     if(rdata_a!==previous_a[8*lane_a+:8] || word_a!==previous_a) $fatal(1,"A mismatch a=%h expected=%h actual=%h",a,previous_a[8*lane_a+:8],rdata_a);
      checks++;
    end
    if(known_b) begin
@@ -48,7 +48,7 @@ module bank_tb #(parameter WORD_BYTES=8);
      input logic [WORD_BYTES-1:0] mask,input logic [WORD_BYTES*8-1:0] data);
    @(negedge clk); #12;
    if(known_a) begin
-     if(rdata_a!==previous_a[8*lane_a+:8]) $fatal(1,"stream A mismatch");
+     if(rdata_a!==previous_a[8*lane_a+:8] || word_a!==previous_a) $fatal(1,"stream A mismatch");
      checks++;
    end
    if(known_b) begin

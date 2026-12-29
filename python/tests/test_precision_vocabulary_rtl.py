@@ -7,12 +7,16 @@ from python.tools.compile_precision_vocabulary_chunk import compile_precision_vo
 from python.tools.compile_block import GUARD, UCODE_BASE
 
 
-def run(path,sim,x,w,start,tile,word_bytes,greedy,prefetch=False,ucode_base=UCODE_BASE):
+def run(path,sim,x,w,start,tile,word_bytes,greedy,prefetch=False,ucode_base=UCODE_BASE,packed_w12=False,weight_scale=None):
     n,k=w.shape
-    a=compile_precision_vocabulary_chunk(x.tolist(),w.ravel().tolist(),n,start,tile,word_bytes,ucode_base,prefetch=prefetch) if greedy else compile_precision_projection(x.tolist(),w.ravel().tolist(),n,None,tile,word_bytes,ucode_base,prefetch=prefetch)
+    a=compile_precision_vocabulary_chunk(x.tolist(),w.ravel().tolist(),n,start,tile,word_bytes,ucode_base,prefetch=prefetch,packed_w12=packed_w12) if greedy else compile_precision_projection(x.tolist(),w.ravel().tolist(),n,weight_scale,tile,word_bytes,ucode_base,prefetch=prefetch,packed_w12=packed_w12)
     a.write(path);m=a.manifest
     logits=w@x;local=int(np.argmax(logits))
-    result=struct.pack("<Iq",start+local,int(logits[local])) if greedy else logits.astype("<i8").tobytes()
+    if greedy:result=struct.pack("<Iq",start+local,int(logits[local]))
+    elif weight_scale is None:result=logits.astype("<i8").tobytes()
+    else:
+        mul,shift=weight_scale
+        result=np.clip((logits*mul+(1<<(shift-1) if shift else 0))>>shift,-32768,32767).astype("<i2").tobytes()
     xi=(x+128)//256;xl=x-xi*256;wi=(w+128)//256;wl=w-wi*256
     planes=np.full((4,tile,4),GUARD,dtype=np.uint8)
     for first in range(0,n,tile):
@@ -25,12 +29,12 @@ def run(path,sim,x,w,start,tile,word_bytes,greedy,prefetch=False,ucode_base=UCOD
     expected={"input_hi":xi.astype(np.int8).tobytes(),"input_lo":xl.astype(np.int8).tobytes(),
               "output":result,"partials":planes.tobytes(),"weight_scratch":bytes(scratch)}
     lines=[f'{m["ddr_base"]} {m["output_ddr"]} {m["output_nbytes"]} {m["instruction_count"]} {m["ucode_base"]}']
-    if prefetch:
+    if prefetch or packed_w12:
         high=bytearray([GUARD])*(tile*k)
         for first in range(0,n,tile):
             end=min(first+tile,n);high[:(end-first)*k]=wi[first:end].astype(np.int8).tobytes()
         expected["weight_scratch_hi"]=bytes(high)
-        lines.append("P 1")
+        if prefetch:lines.append("P 1")
     for name,t in m["tensors"].items():lines.append(f'T {name} {t["sram"]} {expected[name].hex()}')
     for addr,count in m["loads"]:lines.append(f'R {addr} {count}')
     lines.append(f'O {result.hex()}')

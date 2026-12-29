@@ -102,3 +102,35 @@ python -m python.tools.qwen_quantization_study qwen2-local benchmarks/results/qw
 python -m python.tools.qwen_head_precision_study qwen2-local head-study.json
 python -m unittest python.tests.test_qwen_quantization_study
 ```
+
+## Offline activation format pilot
+
+A two-bucket format table (position zero versus all subsequent positions)
+was fit from the original 38 calibration tokens, retaining the same one spare
+bit. It does not observe FP64 values on diagnostic or confirmation inputs.
+Merging the buckets reproduces the existing global format exactly. The
+existing W12 global result is independently reproduced on all 14 diagnostic
+choices; four separately predeclared confirmation prompts add eight choices.
+
+| Software W12 INT16 format | Diagnostic top-1 | Confirmation top-1 | Valid choices | Diagnostic / confirmation mean cosine |
+|---|---:|---:|---:|---:|
+| Frozen global | 11/14 | 5/8 | 22/22 | .98844 / .98539 |
+| Frozen position buckets | 12/14 | 7/8 | 20/22 | .99994 / .99984 |
+| Validity-gated global fallback estimate | 14/14 | 7/8 | 22/22 | .99938 / .99984 |
+
+The bucketed science prompt fails the balanced representation guard at
+position 4, layer 19, so both diagnostic generation choices are invalid.
+Mean cosine excludes invalid choices. A deterministic **software estimate**
+uses the global result for that prompt after the representability error,
+without using FP64 rankings to choose a format. In this same-history suite
+it gives 21/22 total top-1 matches versus 16/22 for global calibration.
+Deployment would require actual guard detection and prefix replay or a
+safe dynamic-scale policy, then new RTL and broader held-out validation.
+Do not enable the bucket table by default or claim free-running generation
+accuracy from this pilot.
+
+[Calibration experiment and exact tables](../benchmarks/results/qwen_activation_calibration_study.json)
+
+```sh
+python -m python.tools.qwen_activation_calibration_study qwen2-local benchmarks/results/qwen_calibration_v1.json activation-study.json
+```

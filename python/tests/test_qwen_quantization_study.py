@@ -1,5 +1,7 @@
 """Model-free regression of the precision quality gate."""
 import math
+import json
+from pathlib import Path
 import unittest
 import numpy as np
 
@@ -43,6 +45,48 @@ class QuantizationStudy(unittest.TestCase):
             for fa,fb,fy in list(map(tuple,rng.integers(-16,17,(100,3))))+[(-16,-16,16),(16,16,-16),(0,0,-1)]:
                 expected=[reference(op,int(x),int(y),int(fa),int(fb),int(fy)) for x,y in zip(a,b)]
                 self.assertEqual(exact_vector(op,a,b,int(fa),int(fb),int(fy)).tolist(),expected,(op,fa,fb,fy))
+
+    def test_published_studies(self):
+        data=Path(__file__).resolve().parents[2]/"benchmarks/results"
+        a=json.loads((data/"qwen_quantization_study.json").read_text())
+        h=json.loads((data/"qwen_head_precision_study.json").read_text())
+        self.assertEqual(a["model_sha256"],h["model_sha256"])
+        self.assertEqual((a["completed_steps"],h["completed_steps"]),(2,2))
+        held=[p for p in a["prompts"] if p["category"]!="regression"]
+        self.assertEqual(len(held),7)
+        for p,q in zip(held,h["prompts"],strict=True):
+            self.assertEqual(p["prompt_tokens"],q["prompt_tokens"])
+            for x,y in zip(p["steps"],q["steps"],strict=True):
+                for b in BITS:
+                    left=x[f"W{b}_float"];right=y[f"W{b}/W{b}"]
+                    for k in ("token","fp64_token","fp64_rank","top1"):
+                        self.assertEqual(left[k],right[k])
+                    self.assertAlmostEqual(left["logit_cosine"],right["logit_cosine"],places=9)
+        for mode,s in a["summary"].items():
+            vals=[x[mode] for p in held for x in p["steps"]]
+            valid=[x for x in vals if "error" not in x]
+            self.assertEqual((s["total"],s["valid"],s["top1"],s["rank_le5"]),
+                (len(vals),len(valid),sum(x["top1"] for x in valid),sum(x["fp64_rank"]<=5 for x in valid)))
+        sky=next(p for p in a["prompts"] if p["category"]=="regression")
+        legacy=json.loads((data/"qwen_general_sky_integer.json").read_text())
+        for x,y in zip(sky["steps"],legacy["vocabulary"],strict=True):
+            z=x["W12_int16"]
+            self.assertEqual((z["token"],z["actual_score"],z["final_norm_sha256"]),(y["actual_token"],y["actual_score"],y["final_norm_sha256"]))
+
+    def test_activation_bucket_fallback(self):
+        from python.tools.qwen_activation_calibration_study import fallback_summary
+        data=Path(__file__).resolve().parents[2]/"benchmarks/results"
+        a=json.loads((data/"qwen_activation_calibration_study.json").read_text())
+        self.assertEqual(fallback_summary(a["prompts"]),a["validity_gated_fallback_estimate"])
+        # Confirm the speculative fallback is validity-gated, not selected
+        # based on FP64 correctness, and remains active after an error.
+        yes={"top1":True,"fp64_rank":1,"logit_cosine":1.}
+        no={"top1":False,"fp64_rank":3,"logit_cosine":.9}
+        rows=[dict(split="diagnostic",steps=[dict(global_=yes,bucketed=no),
+                    dict(global_=yes,bucketed={"error":"range"}),dict(global_=no,bucketed=yes)])]
+        for s in rows[0]["steps"]:s["global"]=s.pop("global_")
+        r=fallback_summary(rows)["diagnostic"]
+        self.assertEqual((r["top1"],r["fallbacks"]),(1,2))
 
     def test_ranks_and_margin(self):
         p=np.array([1.,3.,2.,0.])

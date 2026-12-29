@@ -13,7 +13,9 @@ module vec_mem_engine #(
     output logic done,
     input  logic [2:0] operation,
     input logic [2:0] precision_op,
-    input logic [7:0] precision_frac_a,
+    // Match the signed consumer port directly: Yosys 0.52 asserts on
+    // a whole-wire $signed cast in a cell connection after sv2v.
+    input logic signed [7:0] precision_frac_a,
     input logic [2:0] combine_select,
     input logic mul_q4,
     input  logic [15:0] num_elements,
@@ -102,7 +104,7 @@ module vec_mem_engine #(
     assign precision_start=state==IDLE && start && precision_op!=0 && precision_op!=5;
     vec_precision_mem_engine #(.DATA_WIDTH(DATA_WIDTH)) precision (
         .clk(clk),.rst_n(rst_n),.start(precision_start),.operation(precision_op),
-        .frac_a($signed(precision_frac_a)),.frac_b($signed(src_stride[7:0])),.frac_y($signed(dst_stride[7:0])),
+        .frac_a(precision_frac_a),.frac_b($signed(src_stride[7:0])),.frac_y($signed(dst_stride[7:0])),
         .count(num_elements),.src_a(src_a_addr),.src_b(src_b_addr),.dst(dst_addr),.busy(precision_busy),.done(precision_done),
         .rd_addr(precision_rd),.rd_addr_b(precision_rd_b),.rd_en(precision_rd_en),.rd_en_b(precision_rd_en_b),
         .rd_data(rd_data),.rd_data_b(rd_data_b),.wr_addr(precision_wr),.wr_data(precision_data),.wr_en(precision_wr_en)

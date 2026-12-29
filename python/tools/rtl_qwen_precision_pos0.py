@@ -40,7 +40,8 @@ def digest(b):
 
 
 class Execution:
-    def __init__(self, simulator, path, resume=False, compact=False, prefetch=False):
+    def __init__(self, simulator, path, resume=False, compact=False, prefetch=False, packed_w12=False):
+        if prefetch and packed_w12:raise ValueError("Packed W12 and prefetch are separate modes")
         self.sim = Path(simulator).resolve(strict=True)
         self.path = Path(path).resolve()
         with self.sim.open("rb") as f:
@@ -48,6 +49,7 @@ class Execution:
         self.records = []
         self.compact = compact
         self.prefetch = prefetch
+        self.packed_w12 = packed_w12
         if resume:
             if not self.path.is_dir():raise ValueError("Resume requires existing run")
             old=json.loads((self.path/"report.json").read_text())
@@ -91,7 +93,7 @@ class Execution:
         record = dict(name=name,cycles=int(re.search(r"program finished execution in (\d+) cycles",text)[1]),
                       read_bytes=int(traffic[1]),write_bytes=int(traffic[2]),
                       output_sha256=digest(actual),log_sha256=digest(text.encode()),
-                      retained_checks=len(m["tensors"]),output_nbytes=len(actual))
+                      retained_checks=len(m["tensors"]),output_nbytes=len(actual),packed_w12=bool(m.get("packed_w12",False)))
         overlap=re.search(r"PROFILE overlap gemm_dma=(\d+)",text)
         if overlap:record["gemm_dma_overlap"]=int(overlap[1])
         self.records.append(record)
@@ -124,9 +126,9 @@ class Execution:
         """Shared scale, partition output rows only. Full K on chip."""
         wc,pair = weight_quant(w,weight_bits)
         mult,shift = pair
-        return self.projection_codes(name,x,wc,mult,shift+fx-fy)
+        return self.projection_codes(name,x,wc,mult,shift+fx-fy,packed_w12=self.packed_w12 and weight_bits<=12)
 
-    def projection_codes(self,name,x,wc,mult,shift):
+    def projection_codes(self,name,x,wc,mult,shift,*,packed_w12=False):
         """Apply exact four-plane projection to pre-encoded signed operands.
 
         Unlike model-weight projection this also accepts live integer K/V
@@ -161,7 +163,13 @@ class Execution:
             if early:
                 base=0xf000 if k==896 else 0xe800
                 tile=min(32 if k==896 else 5,nn)
-            pack=compile_precision_projection(x.tolist(),ww.ravel().tolist(),nn,(mult,shift),tile,32,base,prefetch=early)
+            packed=packed_w12 and k in (896,4864)
+            if packed:
+                # Two scratch slots and one extra unpack instruction per
+                # tile. Use the validated W12 layouts, not the old single slot.
+                base=0xef00 if k==896 else 0xe800
+                tile=min(32 if k==896 else 5,nn)
+            pack=compile_precision_projection(x.tolist(),ww.ravel().tolist(),nn,(mult,shift),tile,32,base,prefetch=early,packed_w12=packed)
             wh=(ww+128)//256; wl=ww-wh*256
             dots=ww@x
             y=dots*mult
@@ -181,7 +189,7 @@ class Execution:
                 scratch[:(end-row)*k]=wl[row:end].astype(np.int8).tobytes()
             expected=dict(input_hi=xh.astype(np.int8).tobytes(),input_lo=xl.astype(np.int8).tobytes(),
                           output=y.tobytes(),partials=planes.tobytes(),weight_scratch=bytes(scratch))
-            if early:
+            if early or packed:
                 high=bytearray([guard])*(tile*k)
                 for row in range(0,nn,tile):
                     end=min(row+tile,nn)

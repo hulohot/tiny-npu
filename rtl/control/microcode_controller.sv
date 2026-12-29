@@ -143,6 +143,7 @@ module microcode_controller #(
     localparam OPCODE_SWIGLU16 = 8'h11;
     localparam OPCODE_COMBINE_SELECT = 8'h12;
     localparam OPCODE_SOFTMAX16 = 8'h13;
+    localparam OPCODE_UNPACK12 = 8'h14;
     
     localparam OPCODE_BARRIER   = 8'hFE;
     localparam OPCODE_END       = 8'hFF;
@@ -193,7 +194,7 @@ module microcode_controller #(
             OPCODE_SOFTMAX, OPCODE_SOFTMAX16:   target_engine = ENGINE_SOFTMAX;
             OPCODE_LAYERNORM, OPCODE_RMS16: target_engine = ENGINE_LAYERNORM;
             OPCODE_GELU:      target_engine = ENGINE_GELU;
-            OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY, OPCODE_VEC_COPY2D, OPCODE_VEC_COMBINE, OPCODE_ADD16, OPCODE_MUL16, OPCODE_SILU16, OPCODE_SWIGLU16, OPCODE_COMBINE_SELECT:
+            OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY, OPCODE_VEC_COPY2D, OPCODE_VEC_COMBINE, OPCODE_ADD16, OPCODE_MUL16, OPCODE_SILU16, OPCODE_SWIGLU16, OPCODE_COMBINE_SELECT, OPCODE_UNPACK12:
                               target_engine = ENGINE_VEC;
             OPCODE_DMA_LOAD,
             OPCODE_DMA_STORE: target_engine = ENGINE_DMA;
@@ -425,7 +426,7 @@ module microcode_controller #(
                                 end
                             end
                             
-                            OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY, OPCODE_VEC_COPY2D, OPCODE_VEC_COMBINE, OPCODE_ADD16, OPCODE_MUL16, OPCODE_SILU16, OPCODE_SWIGLU16, OPCODE_COMBINE_SELECT: begin
+                            OPCODE_VEC, OPCODE_VEC_ADD, OPCODE_VEC_MUL, OPCODE_VEC_COPY, OPCODE_VEC_COPY2D, OPCODE_VEC_COMBINE, OPCODE_ADD16, OPCODE_MUL16, OPCODE_SILU16, OPCODE_SWIGLU16, OPCODE_COMBINE_SELECT, OPCODE_UNPACK12: begin
                                 if (dispatch_ready) begin
                                     vec_start <= 1'b1;
                                     vec_count <= current_instr.n;
@@ -443,6 +444,7 @@ module microcode_controller #(
                                         OPCODE_MUL16: vec_precision_op <= 3'd2;
                                         OPCODE_SILU16: vec_precision_op <= 3'd3;
                                         OPCODE_SWIGLU16: vec_precision_op <= 3'd4;
+                                        OPCODE_UNPACK12: vec_precision_op <= 3'd5;
                                         default: vec_precision_op <= '0;
                                     endcase
                                     // Map opcode to vec engine op

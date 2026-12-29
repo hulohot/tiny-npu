@@ -8,7 +8,9 @@ module softmax_mem_engine #(
     output logic busy,done,
     input logic [15:0] rows,cols,src_addr,dst_addr,
     input logic causal,precision_mode,
-    input logic [7:0] precision_frac,
+    // Match the signed consumer port directly: Yosys 0.52 asserts on
+    // a whole-wire $signed cast in a cell connection after sv2v.
+    input logic signed [7:0] precision_frac,
     input logic [15:0] visible_prefix,
     output logic [15:0] rd_addr,
     input logic [DATA_WIDTH-1:0] rd_data,
@@ -31,7 +33,7 @@ module softmax_mem_engine #(
     softmax_precision_mem_engine #(.DATA_WIDTH(DATA_WIDTH)) precision (
         .clk(clk),.rst_n(rst_n),.start(pstart),.busy(pbusy),.done(pdone),
         .rows(rows),.cols(cols),.src_addr(src_addr),.dst_addr(dst_addr),
-        .frac($signed(precision_frac)),.visible_prefix(visible_prefix),.causal(causal),
+        .frac(precision_frac),.visible_prefix(visible_prefix),.causal(causal),
         .rd_addr(praddr),.rd_data(rd_data),.rd_en(pren),.wr_addr(pwaddr),.wr_data(pdata),.wr_en(pwen)
     );
     assign wr_data=state==PRECISION ? pdata : legacy_data;

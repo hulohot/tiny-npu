@@ -7,6 +7,7 @@ from python.tools.compile_block import (
 
 OP_COMBINE = 0x0c
 OP_COMBINE_SELECT = 0x12
+OP_UNPACK12 = 0x14
 
 def split_codes(values, count, name):
     if len(values) != count or any(type(v) is not int or not -32768 <= v <= 32639 for v in values):
@@ -16,7 +17,7 @@ def split_codes(values, count, name):
 
 
 def compile_precision_projection(input_codes, weights, outputs, weight_scale=None,
-                                 tile_rows=6, memory_word_bytes=32, ucode_base=UCODE_BASE, *, token_base=None, prefetch=False):
+                                 tile_rows=6, memory_word_bytes=32, ucode_base=UCODE_BASE, *, token_base=None, prefetch=False, packed_w12=False):
     """Result is raw signed INT64 or scaled/saturated signed INT16.
 
     Split values are representation only; each partial dot and the final
@@ -35,6 +36,9 @@ def compile_precision_projection(input_codes, weights, outputs, weight_scale=Non
         raise ValueError("weight_scale must be [positive uint8 multiplier, shift 0..47]")
     hi,lo=split_codes(input_codes,k,"input")
     wh,wl=split_codes(weights,k*outputs,"weights")
+    if packed_w12:
+        if prefetch:raise ValueError("packed W12 and prefetch cannot be combined yet")
+        if any(not -2048<=v<=2047 for v in weights):raise ValueError("packed W12 requires signed 12-bit codes")
     tile_rows=min(outputs,tile_rows)
     outbytes=8 if weight_scale is None else 2
     output_nbytes=12 if token_base is not None else outbytes*outputs
@@ -62,7 +66,7 @@ def compile_precision_projection(input_codes, weights, outputs, weight_scale=Non
     # Keep the old single-slot layout byte-for-byte by default. The
     # opt-in path loads the next plane while the current GEMM reads an
     # independent, word-aligned physical slot.
-    high_slot=reserve("weight_scratch_hi",tile_rows*k) if prefetch else None
+    high_slot=reserve("weight_scratch_hi",tile_rows*k) if prefetch or packed_w12 else None
     slot=reserve("weight_scratch",tile_rows*k)
     if high_slot is None:high_slot=slot
     if prefetch:load(high_slot,wh[:min(tile_rows,outputs)*k])
@@ -70,10 +74,18 @@ def compile_precision_projection(input_codes, weights, outputs, weight_scale=Non
         n=min(tile_rows,outputs-start)
         # Plane stride stays tile_rows*4, even for a short output tile.
         stride=tile_rows*4
-        if not prefetch:load(high_slot,wh[start*k:(start+n)*k])
+        if packed_w12:
+            # Raw signed high nibble and signed low byte. RTL adds low-byte
+            # sign carry to reproduce the balanced high byte exactly.
+            codes=weights[start*k:(start+n)*k]
+            rawhi=[(v>>8)&15 for v in codes]
+            packed=bytes(rawhi[i]|((rawhi[i+1] if i+1<len(rawhi) else 0)<<4) for i in range(0,len(rawhi),2))
+            load(slot,wl[start*k:(start+n)*k]);load(high_slot,packed)
+            instructions.append(Instruction(OP_UNPACK12,dst=high_slot,src0=high_slot,src1=slot,n=n*k))
+        elif not prefetch:load(high_slot,wh[start*k:(start+n)*k])
         instructions.append(Instruction(OP_GEMM,1,dst=partial,src0=xh,src1=high_slot,m=1,n=n,k=k))
         instructions.append(Instruction(OP_GEMM,0x41 if prefetch else 1,dst=partial+2*stride,src0=xl,src1=high_slot,m=1,n=n,k=k))
-        load(slot,wl[start*k:(start+n)*k],early=prefetch)
+        if not packed_w12:load(slot,wl[start*k:(start+n)*k],early=prefetch)
         instructions.append(Instruction(OP_GEMM,1,dst=partial+stride,src0=xh,src1=slot,m=1,n=n,k=k))
         more=start+n<outputs
         instructions.append(Instruction(OP_GEMM,0x41 if prefetch and more else 1,dst=partial+3*stride,src0=xl,src1=slot,m=1,n=n,k=k))
@@ -102,6 +114,6 @@ def compile_precision_projection(input_codes, weights, outputs, weight_scale=Non
         "tile_rows":tile_rows,"weight_scale":weight_scale,"memory_word_bytes":memory_word_bytes,
         "ucode_base":ucode_base,"instruction_count":len(instructions),"workspace_peak_end":cursor,
         "ddr_base":DDR_BASE,"output_ddr":external,"output_sram":y,"output_nbytes":output_nbytes,
-        "prefetch":prefetch,"token_base":token_base,"output_encoding":"uint32_token_int64_score_le" if token_base is not None else "int64_le" if weight_scale is None else "int16_le",
+        "prefetch":prefetch,"packed_w12":packed_w12,"token_base":token_base,"output_encoding":"uint32_token_int64_score_le" if token_base is not None else "int64_le" if weight_scale is None else "int16_le",
         "loads":loads,"tensors":tensors,
     })

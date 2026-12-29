@@ -6,7 +6,7 @@ from python.tools.compile_precision_projection import compile_precision_projecti
 
 
 def compile_precision_vocabulary_chunk(input_codes,weight_codes,outputs,token_base=0,
-                                       tile_rows=6,memory_word_bytes=32,ucode_base=UCODE_BASE, *, prefetch=False):
+                                       tile_rows=6,memory_word_bytes=32,ucode_base=UCODE_BASE, *, prefetch=False, packed_w12=False):
     """Same retained tensors and layout as precision projection, output <Iq>.
 
     Weights must be globally quantized (same scale for every chunk) and
@@ -14,7 +14,7 @@ def compile_precision_vocabulary_chunk(input_codes,weight_codes,outputs,token_ba
     Token bases are full uint32; each chunk is one packed program.
     """
     return compile_precision_projection(input_codes,weight_codes,outputs,None,tile_rows,
-                                        memory_word_bytes,ucode_base,token_base=token_base,prefetch=prefetch)
+                                        memory_word_bytes,ucode_base,token_base=token_base,prefetch=prefetch,packed_w12=packed_w12)
 
 
 def reduce_precision_chunk_winners(chunks):

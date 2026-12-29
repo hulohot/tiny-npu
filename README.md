@@ -21,7 +21,7 @@ Benchmark: pinned TinyStories GPT-2 3M, 15-position cached decode, 256-bit memor
 
 The trained [Llama-style experiment](docs/LLAMA.md) generated six verified tokens from "Once upon"; its cached context-8 replay used 304,039 continuous-read RTL cycles. No Llama physical clock or silicon rate is established.
 
-**Qwen2-0.5B: 17.3% fewer cached decode cycles** (202.97M → 167.84M, 20.9% equal-clock throughput gain). Actual three-token text prompt plus two greedy outputs: all 96 residual/K/V pairs and both full-vocabulary winners match the independent integer reference with and without prefetch. AXI payload is unchanged (992 MB at the cached decode position). FP64 ranks are 2 and 1; quality, longer context and physical throughput remain open. [Benchmark](docs/QWEN_PREFETCH.md#full-checkpoint-prefetch-validation). The [precision study](docs/QWEN_QUANTIZATION.md) isolates weight and activation error: W12 weights alone match 14/14 FP64 choices, whereas the frozen INT16 path matches 11/14; global W4 is not viable on this diagnostic suite.
+**Qwen2-0.5B: 17.3% fewer cached decode cycles** (202.97M → 167.84M, 20.9% equal-clock throughput gain). Actual three-token text prompt plus two greedy outputs: all 96 residual/K/V pairs and both full-vocabulary winners match the independent integer reference with and without prefetch. AXI payload is unchanged (992 MB at the cached decode position). FP64 ranks are 2 and 1; quality, longer context and physical throughput remain open. [Benchmark](docs/QWEN_PREFETCH.md#full-checkpoint-prefetch-validation). The [precision study](docs/QWEN_QUANTIZATION.md) isolates weight and activation error: W12 weights alone match 14/14 FP64 choices, whereas the frozen INT16 path matches 11/14; global W4 is not viable on this diagnostic suite. [Optional lossless W12 packing](docs/PACKED_W12.md) cuts isolated real-weight DDR payload by 25% with exact results, at a measured unpack-cycle penalty.
 
 ## Architecture
 
@@ -39,7 +39,7 @@ AXI4 ── DMA ── 64 KiB SRAM ── 16 × 16 INT8 MAC array / GEMV
 - 256 MACs; up to 32 signed GEMV lanes. 32 physical SRAM macros in the SKY130 implementation.
 - Fixed-point causal attention, quantized projections, residual updates and on-chip greedy selection.
 - Host-managed incremental K/V cache; GPT-2/Llama prefill up to 8 and context up to 16; Qwen2 harness supports up to 64 visible positions (4 verified end to end).
-- 46 regression tests cover numerical arithmetic, packed programs, DMA, cache and wide-memory behavior.
+- 48 regression tests cover numerical arithmetic, packed programs, DMA, cache and wide-memory behavior.
 
 The end-to-end GPT-2/Llama compiler supports hidden dimensions up to 64; tiled Qwen2 primitives support hidden width 896 and FFN width 4864. The trained model uses external weights; the full parameter set does not fit in on-chip SRAM. See [architecture specification](docs/ARCHITECTURE.md).
 

@@ -68,11 +68,10 @@ module sram_word_bank #(
     input logic [WORD_BYTES-1:0] wstrb_a,
     input logic re_a, re_b,
     output logic [7:0] rdata_a, rdata_b,
-    output logic [WORD_BYTES*8-1:0] word_b
+    output logic [WORD_BYTES*8-1:0] word_a,word_b
 );
     localparam int LANE_BITS=$clog2(WORD_BYTES);
     logic [WORD_BYTES*8-1:0] mem [0:65536/WORD_BYTES-1] /* verilator public_flat_rd */;
-    logic [WORD_BYTES*8-1:0] word_a;
     logic [LANE_BITS-1:0] lane_a, lane_b;
     initial if (INIT_FILE != "") $readmemh(INIT_FILE, mem);
 
@@ -151,6 +150,9 @@ module sram_top #(
     input  logic [15:0]               vec_wr_addr,
     input  logic [DATA_WIDTH-1:0]     vec_wr_data,
     input  logic                      vec_wr_en,
+    input logic vec_wr_word_en,
+    input logic [WORD_BYTES*8-1:0] vec_wr_word,
+    output logic [WORD_BYTES*8-1:0] vec_rd_word_a,vec_rd_word_b,
     
     // DMA engine
     input  logic [15:0]               dma_rd_addr,
@@ -186,9 +188,9 @@ module sram_top #(
     logic [WORD_BYTES*8-1:0] sram0_word_wdata;
     logic [WORD_BYTES-1:0] sram0_wstrb;
     assign sram0_word_wdata = dma_wr_en ? dma_wr_data :
-                             {WORD_BYTES{sram0_wdata_a}}; // Only the selected byte strobe writes.
+                             vec_wr_word_en ? vec_wr_word : {WORD_BYTES{sram0_wdata_a}}; // Only the selected byte strobe writes.
     assign sram0_wstrb = dma_wr_en ? dma_wr_strb :
-                         (sram0_we_a ? (WORD_BYTES'(1) << sram0_addr_a[LANE_BITS-1:0]) : '0);
+                         vec_wr_word_en ? {WORD_BYTES{1'b1}} : (sram0_we_a ? (WORD_BYTES'(1) << sram0_addr_a[LANE_BITS-1:0]) : '0);
     
     // Port B assembles an instruction from the accepted physical SRAM words.
     // A 256-bit word can contain two aligned 128-bit instructions.
@@ -277,6 +279,7 @@ module sram_top #(
     
     logic [DATA_WIDTH-1:0] sram0_rdata_b;
     assign vec_rd_data_b = sram0_rdata_b;
+    assign vec_rd_word_b=gemm_rd_word;
     logic [DATA_WIDTH-1:0] sram1_rdata_a_unused;
     logic [DATA_WIDTH-1:0] sram1_rdata_b_unused;
 
@@ -288,7 +291,7 @@ module sram_top #(
         .addr_a(sram0_addr_a),
         .wdata_a(sram0_word_wdata),
         .rdata_a(sram0_rdata_a),
-        .word_b(gemm_rd_word),
+        .word_a(vec_rd_word_a),.word_b(gemm_rd_word),
         .wstrb_a(sram0_wstrb),
         .re_a(sram0_re_a),
         

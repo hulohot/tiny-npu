@@ -3,7 +3,8 @@
 `timescale 1ns/1ps
 
 module vec_mem_engine #(
-    parameter DATA_WIDTH = 8
+    parameter DATA_WIDTH = 8,
+    parameter WORD_BYTES = 8
 )(
     input  logic clk,
     input  logic rst_n,
@@ -12,7 +13,9 @@ module vec_mem_engine #(
     output logic done,
     input  logic [2:0] operation,
     input logic [2:0] precision_op,
-    input logic [7:0] precision_frac_a,
+    // Match the signed consumer port directly: Yosys 0.52 asserts on
+    // a whole-wire $signed cast in a cell connection after sv2v.
+    input logic signed [7:0] precision_frac_a,
     input logic [2:0] combine_select,
     input logic mul_q4,
     input  logic [15:0] num_elements,
@@ -29,10 +32,13 @@ module vec_mem_engine #(
     output logic rd_en_b,
     output logic [15:0] wr_addr,
     output logic [DATA_WIDTH-1:0] wr_data,
-    output logic wr_en
+    output logic wr_en,
+    input logic [WORD_BYTES*8-1:0] rd_word_a,rd_word_b,
+    output logic [WORD_BYTES*8-1:0] wr_word,
+    output logic wr_word_en
 );
     typedef enum logic [4:0] {
-        IDLE, START_ALU, READ_SRAM, FEED_ALU, WRITE_SRAM, WAIT_ALU, COMPLETE, COPY2D_CAPTURE, COPY2D_WRITE, CAPTURE_ALU, COMB_READ, COMB_CAPTURE, COMB_ACCUM, COMB_SCALE, COMB_FORMAT, COMB_WRITE, PRECISION, COMB_WINNER_WRITE
+        IDLE, START_ALU, READ_SRAM, FEED_ALU, WRITE_SRAM, WAIT_ALU, COMPLETE, COPY2D_CAPTURE, COPY2D_WRITE, CAPTURE_ALU, COMB_READ, COMB_CAPTURE, COMB_ACCUM, COMB_SCALE, COMB_FORMAT, COMB_WRITE, PRECISION, COMB_WINNER_WRITE, UNPACK_READ, UNPACK_CAPTURE, UNPACK_WRITE
     } state_t;
     state_t state;
     logic [15:0] a_base, b_base, dst_base, count, index;
@@ -74,13 +80,31 @@ module vec_mem_engine #(
     logic alu_busy, alu_done, alu_out_valid;
     logic binary_op;
     logic precision_start,precision_busy,precision_done;
+    logic [7:0] unpack_value;
+    logic [3:0] unpack_nibble;
+    logic unpack_read,unpack_write,unpack_word;
+    localparam int LANE_BITS=$clog2(WORD_BYTES);
+    logic [15:0] unpack_start,unpack_packed_addr;
+    logic [LANE_BITS-1:0] unpack_lane;
+    logic [WORD_BYTES*8-1:0] unpack_word_value;
+    logic [WORD_BYTES*4-1:0] unpack_half;
+    assign unpack_half=unpack_lane[LANE_BITS-1] ? rd_word_a[WORD_BYTES*4+:WORD_BYTES*4] : rd_word_a[0+:WORD_BYTES*4];
+    assign unpack_word=(a_base[LANE_BITS-1:0]==0 && b_base[LANE_BITS-1:0]==0 &&
+        index>=16'(WORD_BYTES-1) && index[LANE_BITS-1:0]==LANE_BITS'(WORD_BYTES-1));
+    assign unpack_start=unpack_word ? index-16'(WORD_BYTES-1) : index;
+    assign unpack_packed_addr=a_base+(unpack_start>>1);
+    assign unpack_lane=unpack_packed_addr[LANE_BITS-1:0];
+    assign wr_word=unpack_word_value;
+    assign wr_word_en=unpack_write&&unpack_word;
+    assign unpack_read=state==UNPACK_READ;assign unpack_write=state==UNPACK_WRITE;
+    assign unpack_nibble=index[0] ? rd_data[7:4] : rd_data[3:0];
     logic [15:0] precision_rd,precision_rd_b,precision_wr;
     logic precision_rd_en,precision_rd_en_b,precision_wr_en;
     logic [DATA_WIDTH-1:0] precision_data;
-    assign precision_start=state==IDLE && start && precision_op!=0;
+    assign precision_start=state==IDLE && start && precision_op!=0 && precision_op!=5;
     vec_precision_mem_engine #(.DATA_WIDTH(DATA_WIDTH)) precision (
         .clk(clk),.rst_n(rst_n),.start(precision_start),.operation(precision_op),
-        .frac_a($signed(precision_frac_a)),.frac_b($signed(src_stride[7:0])),.frac_y($signed(dst_stride[7:0])),
+        .frac_a(precision_frac_a),.frac_b($signed(src_stride[7:0])),.frac_y($signed(dst_stride[7:0])),
         .count(num_elements),.src_a(src_a_addr),.src_b(src_b_addr),.dst(dst_addr),.busy(precision_busy),.done(precision_done),
         .rd_addr(precision_rd),.rd_addr_b(precision_rd_b),.rd_en(precision_rd_en),.rd_en_b(precision_rd_en_b),
         .rd_data(rd_data),.rd_data_b(rd_data_b),.wr_addr(precision_wr),.wr_data(precision_data),.wr_en(precision_wr_en)
@@ -90,13 +114,13 @@ module vec_mem_engine #(
     assign done = (state == COMPLETE);
     assign binary_op = (op == 3'b001 || op == 3'b010 ||
                         op == 3'b011 || op == 3'b101);
-    assign rd_addr = state==PRECISION ? precision_rd : combine ? a_base + (16'(comb_plane) * a_stride) + (index << 2) + 16'(comb_byte) : a_base + index;
-    assign rd_addr_b = state==PRECISION ? precision_rd_b : b_base + index;
-    assign wr_addr = state==PRECISION ? precision_wr : state==COMB_WINNER_WRITE ? dst_base+16'(comb_outbyte) : combine ? dst_base + (index << (q4_hold ? 1 : 3)) + 16'(comb_outbyte) : dst_base + index;
-    assign rd_en = state==PRECISION ? precision_rd_en : (state == READ_SRAM || state == COMB_READ);
-    assign rd_en_b = state==PRECISION ? precision_rd_en_b : rd_en && binary_op;
-    assign wr_data = state==PRECISION ? precision_data : state==COMB_WINNER_WRITE ? comb_winner[8*comb_outbyte +: 8] : combine ? comb_result[8*comb_outbyte[2:0] +: 8] : (copy_direct ? copy_byte : alu_out);
-    assign wr_en = state==PRECISION ? precision_wr_en : ((state == WRITE_SRAM) && alu_out_valid) || state == COPY2D_WRITE || state == COMB_WRITE || state == COMB_WINNER_WRITE;
+    assign rd_addr = unpack_read ? unpack_packed_addr : state==PRECISION ? precision_rd : combine ? a_base + (16'(comb_plane) * a_stride) + (index << 2) + 16'(comb_byte) : a_base + index;
+    assign rd_addr_b = unpack_read ? b_base+unpack_start : state==PRECISION ? precision_rd_b : b_base + index;
+    assign wr_addr = unpack_write ? dst_base+unpack_start : state==PRECISION ? precision_wr : state==COMB_WINNER_WRITE ? dst_base+16'(comb_outbyte) : combine ? dst_base + (index << (q4_hold ? 1 : 3)) + 16'(comb_outbyte) : dst_base + index;
+    assign rd_en = unpack_read || (state==PRECISION ? precision_rd_en : (state == READ_SRAM || state == COMB_READ));
+    assign rd_en_b = unpack_read || (state==PRECISION ? precision_rd_en_b : rd_en && binary_op);
+    assign wr_data = unpack_write ? unpack_value : state==PRECISION ? precision_data : state==COMB_WINNER_WRITE ? comb_winner[8*comb_outbyte +: 8] : combine ? comb_result[8*comb_outbyte[2:0] +: 8] : (copy_direct ? copy_byte : alu_out);
+    assign wr_en = unpack_write || (state==PRECISION ? precision_wr_en : ((state == WRITE_SRAM) && alu_out_valid) || state == COPY2D_WRITE || state == COMB_WRITE || state == COMB_WINNER_WRITE);
 
     // Use the entire 16-bit instruction count; 4096 must not truncate to zero.
     vec_engine #(.DATA_WIDTH(DATA_WIDTH), .MAX_ELEMENTS(65536)) alu (
@@ -124,7 +148,7 @@ module vec_mem_engine #(
             comb_plane <= '0; comb_byte <= '0; comb_outbyte <= '0;
             comb_part <= '0; comb_sum <= '0; comb_product <= '0; comb_result <= '0; comb_scale_shift <= '0;
             comb_select_hold<=1'b0;comb_last_hold<=1'b0;comb_best_valid<=1'b0;
-            comb_token_base<='0;comb_best_token<='0;comb_best_score<='0;
+            comb_token_base<='0;comb_best_token<='0;comb_best_score<='0;unpack_value<='0;unpack_word_value<='0;
         end else begin
             case (state)
                 IDLE: if (start) begin
@@ -143,7 +167,16 @@ module vec_mem_engine #(
                     comb_token_base<={num_rows,dst_stride};
                     if(combine_select[2] && combine_select[0]) comb_best_valid<=1'b0;
                     comb_plane <= '0; comb_byte <= '0; comb_outbyte <= '0; comb_sum <= '0;
-                    if (precision_start) state <= PRECISION;
+                    if (precision_op==5) begin
+                        // Expand backward in the same high-plane slot; low
+                        // plane remains disjoint and contributes the carry.
+                        index<=num_elements-1'b1;
+                        state<=num_elements!=0 && src_a_addr==dst_addr &&
+                            32'(dst_addr)+32'(num_elements)<=65536 &&
+                            32'(src_b_addr)+32'(num_elements)<=65536 &&
+                            ((32'(dst_addr)+32'(num_elements)<=32'(src_b_addr)) ||
+                             (32'(src_b_addr)+32'(num_elements)<=32'(dst_addr))) ? UNPACK_READ : COMPLETE;
+                    end else if (precision_start) state <= PRECISION;
                     else if (num_elements == 0 || (operation == 3'b111 && num_rows == 0))
                         state <= COMPLETE;
                     else if (operation == 3'b100) state <= COMB_READ;
@@ -248,6 +281,22 @@ module vec_mem_engine #(
                 COMB_WINNER_WRITE: begin
                     if(comb_outbyte==4'd11) state<=COMPLETE;
                     else comb_outbyte<=comb_outbyte+4'd1;
+                end
+                UNPACK_READ: state<=UNPACK_CAPTURE;
+                UNPACK_CAPTURE: begin
+                    unpack_value<={{4{unpack_nibble[3]}},unpack_nibble}+8'(rd_data_b[7]);
+                    if(unpack_word) begin
+                        for(int lane=0;lane<WORD_BYTES;lane++) begin
+                            unpack_word_value[8*lane+:8] <=
+                                {{4{unpack_half[4*lane+3]}},
+                                 unpack_half[4*lane+:4]} + 8'(rd_word_b[8*lane+7]);
+                        end
+                    end
+                    state<=UNPACK_WRITE;
+                end
+                UNPACK_WRITE: begin
+                    if(unpack_start==0) state<=COMPLETE;
+                    else begin index<=unpack_start-1'b1;state<=UNPACK_READ;end
                 end
                 PRECISION: if(precision_busy && precision_done) state<=COMPLETE;
                 COMPLETE: state <= IDLE;

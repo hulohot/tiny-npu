@@ -1,0 +1,111 @@
+name: Qwen2 held-out prompt packed W12 numerical RTL
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen-general-packed-w12.yml'
+permissions:
+  contents: read
+concurrency:
+  group: qwen-general-packed-w12-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  actual-packed-w12-prompt:
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'qwen-packed-w12' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install numerical RTL tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake verilator python3-pip
+          pip3 install numpy tokenizers==0.21.4
+      - name: Build wide simulator
+        run: |
+          cmake -S sim/verilator -B sim/verilator/build
+          cmake --build sim/verilator/build -j4 --target test_npu_packed_wide
+          git rev-parse HEAD HEAD^{tree} > actual-source.txt
+          sha256sum sim/verilator/build/test_npu_packed_wide >> actual-source.txt
+      - name: Fetch and verify pinned public model
+        run: |
+          set -euo pipefail
+          mkdir qwen2-local
+          base=https://huggingface.co/Qwen/Qwen2-0.5B/resolve/91d2aff3f957f99e4c74c962f2f408dcc88a18d8
+          for file in config.json tokenizer.json model.safetensors; do
+            curl -fL --retry 3 "$base/$file" -o "qwen2-local/$file"
+          done
+          echo '9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad  qwen2-local/model.safetensors' | sha256sum -c -
+          echo 'b2388df676bbbe4f6aae6b617bdfa6e7c471c7a5b23862baae3dfbf85a5fe9ef  qwen2-local/config.json' | sha256sum -c -
+          echo 'f7c9b2dba4a296b1aa76c16a34b8225c0c118978400d4bb66bff0902d702f5b8  qwen2-local/tokenizer.json' | sha256sum -c -
+      - name: Check frozen offline calibration and held-out integer oracle
+        run: |
+          set -euo pipefail
+          python -m python.tools.qwen_general calibrate qwen2-local reproduced-calibration.json
+          cmp benchmarks/results/qwen_calibration_v1.json reproduced-calibration.json
+          python -m python.tools.qwen_general generate qwen2-local reproduced-calibration.json qwen-oracle --prompt 'The sky is' --new-tokens 2 > qwen-oracle.log
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          a=json.loads(Path("qwen-oracle/report.json").read_text())
+          b=json.loads(Path("benchmarks/results/qwen_general_sky_integer.json").read_text())
+          for k in ("model_sha256","calibration_sha256","prompt_tokens","tokens","generated_tokens"):assert a[k]==b[k],k
+          assert len(a["completed_layers"])==len(b["completed_layers"])==96
+          for x,y in zip(a["completed_layers"],b["completed_layers"],strict=True):
+              for k in ("position","layer","predecessor_sha256","output_sha256","cache"):assert x[k]==y[k],k
+          assert len(a["vocabulary"])==len(b["vocabulary"])==2
+          for x,y in zip(a["vocabulary"],b["vocabulary"],strict=True):
+              for k in ("actual_token","actual_score","final_norm_sha256","count"):assert x[k]==y[k],k
+          print("Frozen calibration and all independent integer hashes reproduced.")
+          PY
+      - name: Actual RTL prompt prefill and two generated tokens
+        run: |
+          set -euo pipefail
+          python -m python.tools.qwen_general generate qwen2-local reproduced-calibration.json qwen-actual --prompt 'The sky is' --new-tokens 2 --simulator sim/verilator/build/test_npu_packed_wide --packed-w12 2>&1 | tee qwen-actual.log
+      - name: Check all actual residuals, caches and full vocabulary selections
+        run: |
+          python -m python.tools.qwen_general compare qwen-actual/report.json qwen-oracle/report.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path("qwen-actual/report.json").read_text())
+          for pos in range(4):
+              rows=[x for x in r["completed_layers"] if x["position"]==pos]
+              vocab=next((x for x in r["vocabulary"] if x["position"]==pos),{})
+              print(json.dumps(dict(position=pos,token=r["tokens"][pos],cycles=sum(x["cycles"] for x in rows)+vocab.get("cycles",0),
+                   launches=sum(x["launches"] for x in rows)+vocab.get("verified_chunk_launches",0),
+                   read_bytes=sum(x["read_bytes"] for x in rows)+vocab.get("read_bytes",0),
+                   write_bytes=sum(x["write_bytes"] for x in rows)+vocab.get("write_bytes",0),gemm_dma_overlap=sum(x["gemm_dma_overlap"] for x in rows)+vocab.get("gemm_dma_overlap",0),packed_launches=sum(x["packed_launches"] for x in rows),vocabulary=vocab)))
+          PY
+      - name: Preserve actual outputs and logs, never packed weights
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen-general-packed-w12-verified
+          path: |
+            actual-source.txt
+            reproduced-calibration.json
+            qwen-oracle/report.json
+            qwen-oracle.log
+            qwen-actual.log
+            qwen-actual/report.json
+            qwen-actual/progress.json
+            qwen-actual/pos*/K.bin
+            qwen-actual/pos*/V.bin
+            qwen-actual/pos*/cache.json
+            qwen-actual/pos*/actual_output.bin
+            qwen-actual/pos*/rtl.log
+            qwen-actual/vocab*/report.json
+            qwen-actual/vocab*/progress.json
+            qwen-actual/vocab*/winner_progress.json
+            qwen-actual/vocab*/*/actual_output.bin
+            qwen-actual/vocab*/*/rtl.log
+          retention-days: 14
+          if-no-files-found: warn

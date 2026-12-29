@@ -33,7 +33,7 @@ elements use the original byte-wise backward unpack. No additional
 SRAM bank or K-sized register cache. The physical SKY130 wrapper
 exposes the existing port-A word while retaining its local byte
 selection; both word-width behavioral macro tests pass. Physical
-area, frequency and power are not measured for this modified design.
+extracted timing and power are not established for this modified design.
 
 ## Representative synthetic transport measurements
 
@@ -131,8 +131,7 @@ python -m python.tools.qwen_general generate qwen2-local benchmarks/results/qwen
 
 The opt-in [full packed replay workflow](../.github/workflows/qwen-general-packed-w12.yml)
 compares all 96 layer/cache hashes and both actual full-vocabulary winners
-against the frozen integer oracle. Until it finishes, only isolated kernel and
-two-position single-layer integration evidence is established.
+against the frozen integer oracle. The full held-out run is now verified.
 
 ## Shared-core synthesis compatibility
 
@@ -146,3 +145,54 @@ The numerical legacy and precision softmax/vector tests and packed-wide
 regression (six tests) pass on the fix. Coarse target-independent synthesis
 and physical macro-substituted hierarchy checks pass, retaining 32 SRAM
 macro cells. A full mapped layout and timing result is a separate gate.
+
+
+## Full-checkpoint packed W12 validation
+
+**24.9% fewer AXI read bytes, bit-exact Qwen2 inference.** The same pinned
+0.5B checkpoint, frozen calibration, three-token prompt and two greedy outputs
+were replayed in actual 256-bit stalled-AXI RTL. All 96 layer residual/K/V
+pairs match the earlier serial and prefetched runs (including hashes, binary
+points and predecessor hashes), with identical full-vocabulary winners and
+signed scores across 151,936 candidates. The generated tokens are 279 and
+3930 (" the limit"); FP64 ranks remain 2 and 1. This is a lossless transport
+change, not an improvement in FP64 model accuracy.
+
+| Position | Serial cycles | Prefetch cycles | Packed cycles | Serial/prefetch read bytes | Packed read bytes |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 146,128,211 | 120,760,115 | 164,618,483 | 718,878,208 | 539,964,928 |
+| 1 | 149,757,635 | 124,389,539 | 168,247,907 | 719,390,848 | 540,477,568 |
+| 2 | 202,896,425 | 167,767,697 | 227,823,797 | 992,018,112 | 745,037,504 |
+| 3 | 202,969,001 | 167,840,273 | 227,896,373 | 992,105,472 | 745,124,864 |
+| Total | 701,751,272 | 580,757,624 | 788,586,560 | 3,422,392,640 | 2,570,604,864 |
+
+Writes remain 4,902,712 bytes across the four positions. Cached decode
+(position 3) reads 24.89% fewer bytes and takes 12.28% more cycles than
+serial (+35.78% vs prefetch). Both vocabulary selections read 204,472,576
+bytes instead of 272,539,904; signed scores remain 9,957,938 and 11,162,456.
+Packed mode stays opt-in; inline unpack with overlap is the next optimization.
+
+Evidence: [machine-readable full replay](../benchmarks/results/qwen_packed_w12_full.json),
+[hosted job](https://github.com/hulohot/tiny-npu/actions/runs/52578423245/job/162688648476)
+on source 46cec70427e7dbb08f9b203661602dabfc70aafa,
+tree ed09e02f476b9a3dc1719e3b31fd95b3c3307100. The workflow artifact and
+simulator digests are recorded in the JSON.
+
+## Expanded core physical feasibility
+
+The same source passed all 48 numerical regression tests and real SRAM macro
+checks, mapped synthesis, placement, CTS and global routing in
+[SKY130 run 52578423028](https://github.com/hulohot/tiny-npu/actions/runs/52578423028).
+At global route, OpenROAD reported 13.881 mm² design area, 40% utilization,
+and +0.605 ns estimated clock slack at a 27.5 ns constraint. The historical
+7.2 × 5.0 mm die had 838,018 scanned instances during detailed routing.
+The detailed router reduced the initial 608,166 violations to 20,304 after
+the 11th complete optimization iteration; 18,960 remained at 90% of iteration
+12 when the hosted job was cancelled at its time limit. No completed
+routed database, GDS, extracted timing or signoff result is established.
+
+The next physical experiment explicitly uses 8.4 × 6.2 mm, 0.38 placement
+density and wider macro channels, keeping the previous `compact` and
+`roomy` configurations available for reproduction. A larger die is not
+a density improvement; it tests whether routing congestion is limiting
+closure. The physical flow must be rerun before drawing conclusions.

@@ -1,0 +1,91 @@
+name: Qwen2 pinned software quantization study
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen-quantization-study.yml'
+permissions:
+  contents: read
+concurrency:
+  group: qwen-quantization-study-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  quality-gate:
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'qwen-quantization-results' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install software numerical tools
+        run: pip3 install numpy tokenizers==0.21.4
+      - name: Fetch and verify pinned checkpoint
+        run: |
+          set -euo pipefail
+          mkdir qwen2-local
+          base=https://huggingface.co/Qwen/Qwen2-0.5B/resolve/91d2aff3f957f99e4c74c962f2f408dcc88a18d8
+          for file in config.json tokenizer.json model.safetensors; do
+            curl -fL --retry 3 "$base/$file" -o "qwen2-local/$file"
+          done
+          echo '9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad  qwen2-local/model.safetensors' | sha256sum -c -
+          echo 'b2388df676bbbe4f6aae6b617bdfa6e7c471c7a5b23862baae3dfbf85a5fe9ef  qwen2-local/config.json' | sha256sum -c -
+          echo 'f7c9b2dba4a296b1aa76c16a34b8225c0c118978400d4bb66bff0902d702f5b8  qwen2-local/tokenizer.json' | sha256sum -c -
+          git rev-parse HEAD HEAD^{tree} > source.txt
+      - name: Reproduce joint weight and activation study
+        run: |
+          set -euo pipefail
+          python -m python.tools.qwen_quantization_study qwen2-local benchmarks/results/qwen_calibration_v1.json quality.json 2>&1 | tee quality.log
+      - name: Reproduce independent decoder and head study
+        run: |
+          set -euo pipefail
+          python -m python.tools.qwen_head_precision_study qwen2-local head.json 2>&1 | tee head.log
+      - name: Reproduce offline activation-bucket pilot
+        run: |
+          set -euo pipefail
+          python -m python.tools.qwen_activation_calibration_study qwen2-local benchmarks/results/qwen_calibration_v1.json activation.json 2>&1 | tee activation.log
+      - name: Compare published choices, ranks and integer scores
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for actual,expected in [
+              ("quality.json","qwen_quantization_study.json"),
+              ("head.json","qwen_head_precision_study.json"),
+              ("activation.json","qwen_activation_calibration_study.json"),
+          ]:
+              a=json.loads(Path(actual).read_text());b=json.loads((Path("benchmarks/results")/expected).read_text())
+              assert a["model_sha256"]==b["model_sha256"]
+              assert a.get("completed_steps",2)==b.get("completed_steps",2)==2
+              if "bucketed_formats" in a:assert a["bucketed_formats"]==b["bucketed_formats"]
+              for x,y in zip(a["prompts"],b["prompts"],strict=True):
+                  assert x["prompt_tokens"]==y["prompt_tokens"]
+                  for xs,ys in zip(x["steps"],y["steps"],strict=True):
+                      assert set(xs)==set(ys)
+                      for mode,r in xs.items():
+                          ref=ys[mode]
+                          for k in ("token","fp64_token","fp64_rank","top1","error","actual_score","final_norm_sha256"):
+                              assert r.get(k)==ref.get(k),(actual,x["prompt"],mode,k,r.get(k),ref.get(k))
+                          if "logit_cosine" in r:assert abs(r["logit_cosine"]-ref["logit_cosine"])<1e-8,(actual,mode)
+              print("Reproduced all selections, ranks and applicable exact integer scores:",actual)
+          PY
+      - name: Preserve only source and numerical reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen-quantization-software-evidence
+          path: |
+            source.txt
+            quality.json
+            quality.log
+            head.json
+            head.log
+            activation.json
+            activation.log
+          retention-days: 14
+          if-no-files-found: warn

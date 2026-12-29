@@ -455,3 +455,6 @@ set_tests_properties(NPU_Precision_Softmax_Wide PROPERTIES WORKING_DIRECTORY ${C
 
 add_test(NAME Qwen_General_Host COMMAND ${Python3_EXECUTABLE} -m unittest python.tests.test_qwen_general)
 set_tests_properties(Qwen_General_Host PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+
+add_test(NAME Qwen_Quantization_Study COMMAND ${Python3_EXECUTABLE} -m unittest python.tests.test_qwen_quantization_study)
+set_tests_properties(Qwen_Quantization_Study PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../..")

@@ -1,0 +1,1863 @@
+{
+  "scope": "Software-only W12 integer activation format experiment; diagnostic and independent confirmation prompts; no new RTL execution.",
+  "model": "Qwen/Qwen2-0.5B",
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+  "calibration_sha256": "cdca763a072fd15088684f1937e4a1b1383ff3e8bf3fd0444f9a42d76187762d",
+  "policy": "Two position buckets, position zero and position >=1, fitted from original calibration sequences with same one spare bit.",
+  "prompts": [
+    {
+      "split": "diagnostic",
+      "category": "natural",
+      "prompt": "In winter, the lake becomes",
+      "prompt_tokens": [
+        641,
+        12406,
+        11,
+        279,
+        21800,
+        9044
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 2238,
+            "fp64_token": 2238,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7849349940689692,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999999999999999
+          },
+          "global": {
+            "token": 2238,
+            "fp64_token": 2238,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7849349940689692,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9935092581955355
+          },
+          "bucketed": {
+            "token": 2238,
+            "fp64_token": 2238,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7849349940689692,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999504819209385
+          }
+        },
+        {
+          "FP64": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086097,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "global": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086097,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.991573370914079
+          },
+          "bucketed": {
+            "token": 9255,
+            "fp64_token": 9255,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.4607604406086097,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999747021693826
+          }
+        }
+      ]
+    },
+    {
+      "split": "diagnostic",
+      "category": "arithmetic",
+      "prompt": "Seven plus eight equals",
+      "prompt_tokens": [
+        59528,
+        5519,
+        8063,
+        16819
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 198,
+            "fp64_token": 198,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.13420736542425438,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "global": {
+            "token": 220,
+            "fp64_token": 198,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.13420736542425438,
+            "reference_gap_at_selected": 0.13420736542425438,
+            "logit_cosine": 0.9725714405516012
+          },
+          "bucketed": {
+            "token": 198,
+            "fp64_token": 198,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.13420736542425438,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999367870613765
+          }
+        },
+        {
+          "FP64": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176107,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "global": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176107,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.96234552593618
+          },
+          "bucketed": {
+            "token": 16141,
+            "fp64_token": 16141,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8110548096176107,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9997415249467634
+          }
+        }
+      ]
+    },
+    {
+      "split": "diagnostic",
+      "category": "code",
+      "prompt": "def square(x):\n    return",
+      "prompt_tokens": [
+        750,
+        9334,
+        2075,
+        982,
+        262,
+        470
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "global": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9895825899688698
+          },
+          "bucketed": {
+            "token": 856,
+            "fp64_token": 856,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 4.035860291510048,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999285890960192
+          }
+        },
+        {
+          "FP64": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3511255978134109,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999999999999998
+          },
+          "global": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3511255978134109,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9881809485133869
+          },
+          "bucketed": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3511255978134109,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999121091371918
+          }
+        }
+      ]
+    },
+    {
+      "split": "diagnostic",
+      "category": "fact",
+      "prompt": "The capital of Italy is",
+      "prompt_tokens": [
+        785,
+        6722,
+        315,
+        15344,
+        374
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3916369445371579,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "global": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3916369445371579,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9934613889638652
+          },
+          "bucketed": {
+            "token": 32671,
+            "fp64_token": 32671,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.3916369445371579,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999604629714963
+          }
+        },
+        {
+          "FP64": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882317958,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "global": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882317958,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9873029438736443
+          },
+          "bucketed": {
+            "token": 624,
+            "fp64_token": 624,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.09313093882317958,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999347959168208
+          }
+        }
+      ]
+    },
+    {
+      "split": "diagnostic",
+      "category": "dialogue",
+      "prompt": "She asked, \"Where are we going",
+      "prompt_tokens": [
+        7941,
+        4588,
+        11,
+        330,
+        9064,
+        525,
+        582,
+        2087
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950393,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "global": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950393,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9846719585126255
+          },
+          "bucketed": {
+            "token": 311,
+            "fp64_token": 311,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.6122776014950393,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999718768943933
+          }
+        },
+        {
+          "FP64": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753993,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "global": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753993,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9944485151191093
+          },
+          "bucketed": {
+            "token": 728,
+            "fp64_token": 728,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5490027554753993,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999794774558431
+          }
+        }
+      ]
+    },
+    {
+      "split": "diagnostic",
+      "category": "science",
+      "prompt": "The planet closest to the Sun is",
+      "prompt_tokens": [
+        785,
+        11580,
+        18093,
+        311,
+        279,
+        8059,
+        374
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 2598,
+            "fp64_token": 2598,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7974760349835535,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "global": {
+            "token": 2598,
+            "fp64_token": 2598,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.7974760349835535,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9968336634513187
+          },
+          "bucketed": {
+            "error": "pos4 layer19: operand outside balanced split range"
+          }
+        },
+        {
+          "FP64": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278354,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "global": {
+            "token": 279,
+            "fp64_token": 279,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.0621185362278354,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9951584964927372
+          },
+          "bucketed": {
+            "error": "pos4 layer19: operand outside balanced split range"
+          }
+        }
+      ]
+    },
+    {
+      "split": "diagnostic",
+      "category": "long",
+      "prompt": "After the rain stopped, the children went outside to look at the garden. They noticed that the flowers were covered in tiny drops of water and the sky was beginning to",
+      "prompt_tokens": [
+        6025,
+        279,
+        11174,
+        10497,
+        11,
+        279,
+        2841,
+        3937,
+        4889,
+        311,
+        1401,
+        518,
+        279,
+        13551,
+        13,
+        2379,
+        13686,
+        429,
+        279,
+        19281,
+        1033,
+        9761,
+        304,
+        13673,
+        21025,
+        315,
+        3015,
+        323,
+        279,
+        12884,
+        572,
+        7167,
+        311
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.41808937397268764,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0000000000000002
+          },
+          "global": {
+            "token": 11174,
+            "fp64_token": 2484,
+            "fp64_rank": 4,
+            "top1": false,
+            "reference_margin": 0.41808937397268764,
+            "reference_gap_at_selected": 0.9899120070304885,
+            "logit_cosine": 0.9938461399255026
+          },
+          "bucketed": {
+            "token": 2484,
+            "fp64_token": 2484,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.41808937397268764,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999874026682074
+          }
+        },
+        {
+          "FP64": {
+            "token": 264,
+            "fp64_token": 264,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.1461113483169676,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "global": {
+            "token": 2518,
+            "fp64_token": 264,
+            "fp64_rank": 5,
+            "top1": false,
+            "reference_margin": 0.1461113483169676,
+            "reference_gap_at_selected": 0.25991997489069263,
+            "logit_cosine": 0.9947138741077988
+          },
+          "bucketed": {
+            "token": 264,
+            "fp64_token": 264,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.1461113483169676,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999875737034986
+          }
+        }
+      ]
+    },
+    {
+      "split": "confirmation",
+      "category": "natural",
+      "prompt": "The young musician opened her",
+      "prompt_tokens": [
+        785,
+        3908,
+        38744,
+        8930,
+        1059
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 501,
+            "fp64_token": 501,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.2951025584052527,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0000000000000002
+          },
+          "global": {
+            "token": 501,
+            "fp64_token": 501,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.2951025584052527,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9964835110306837
+          },
+          "bucketed": {
+            "token": 501,
+            "fp64_token": 501,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.2951025584052527,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999812506009819
+          }
+        },
+        {
+          "FP64": {
+            "token": 8017,
+            "fp64_token": 8017,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8773437422865484,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "global": {
+            "token": 8017,
+            "fp64_token": 8017,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8773437422865484,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9964059523819682
+          },
+          "bucketed": {
+            "token": 8017,
+            "fp64_token": 8017,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.8773437422865484,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.999984535885865
+          }
+        }
+      ]
+    },
+    {
+      "split": "confirmation",
+      "category": "arithmetic",
+      "prompt": "Nine times nine is",
+      "prompt_tokens": [
+        83329,
+        3039,
+        11627,
+        374
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 271,
+            "fp64_token": 271,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.08569955183869027,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "global": {
+            "token": 220,
+            "fp64_token": 271,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.08569955183869027,
+            "reference_gap_at_selected": 0.08569955183869027,
+            "logit_cosine": 0.9756119333128498
+          },
+          "bucketed": {
+            "token": 271,
+            "fp64_token": 271,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.08569955183869027,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9994459145472614
+          }
+        },
+        {
+          "FP64": {
+            "token": 73594,
+            "fp64_token": 73594,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.001870107329626336,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "global": {
+            "token": 32,
+            "fp64_token": 73594,
+            "fp64_rank": 18,
+            "top1": false,
+            "reference_margin": 0.001870107329626336,
+            "reference_gap_at_selected": 1.7180906225402346,
+            "logit_cosine": 0.9508276945204784
+          },
+          "bucketed": {
+            "token": 3,
+            "fp64_token": 73594,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.001870107329626336,
+            "reference_gap_at_selected": 0.001870107329626336,
+            "logit_cosine": 0.9995840905832677
+          }
+        }
+      ]
+    },
+    {
+      "split": "confirmation",
+      "category": "code",
+      "prompt": "def triple(value):\n    return",
+      "prompt_tokens": [
+        750,
+        23725,
+        3679,
+        982,
+        262,
+        470
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 897,
+            "fp64_token": 897,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.506873757388977,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0000000000000002
+          },
+          "global": {
+            "token": 897,
+            "fp64_token": 897,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.506873757388977,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9891776274408218
+          },
+          "bucketed": {
+            "token": 897,
+            "fp64_token": 897,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.506873757388977,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999373732693223
+          }
+        },
+        {
+          "FP64": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.7809126808426292,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 1.0
+          },
+          "global": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.7809126808426292,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9880763647858172
+          },
+          "bucketed": {
+            "token": 353,
+            "fp64_token": 353,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 1.7809126808426292,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9998876680759977
+          }
+        }
+      ]
+    },
+    {
+      "split": "confirmation",
+      "category": "science",
+      "prompt": "Plants use sunlight to produce",
+      "prompt_tokens": [
+        2120,
+        1783,
+        990,
+        39020,
+        311,
+        8193
+      ],
+      "steps": [
+        {
+          "FP64": {
+            "token": 3607,
+            "fp64_token": 3607,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.9101567117547145,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999999999999999
+          },
+          "global": {
+            "token": 3607,
+            "fp64_token": 3607,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.9101567117547145,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9960480368215373
+          },
+          "bucketed": {
+            "token": 3607,
+            "fp64_token": 3607,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.9101567117547145,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999829127027149
+          }
+        },
+        {
+          "FP64": {
+            "token": 13,
+            "fp64_token": 13,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5641670365225444,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999999999999998
+          },
+          "global": {
+            "token": 323,
+            "fp64_token": 13,
+            "fp64_rank": 2,
+            "top1": false,
+            "reference_margin": 0.5641670365225444,
+            "reference_gap_at_selected": 0.5641670365225444,
+            "logit_cosine": 0.9905147021536433
+          },
+          "bucketed": {
+            "token": 13,
+            "fp64_token": 13,
+            "fp64_rank": 1,
+            "top1": true,
+            "reference_margin": 0.5641670365225444,
+            "reference_gap_at_selected": 0.0,
+            "logit_cosine": 0.9999562438381558
+          }
+        }
+      ]
+    }
+  ],
+  "bucketed_formats": {
+    "layers": [
+      [
+        {
+          "rms1": 13,
+          "Q": 6,
+          "K": 6,
+          "V": 15,
+          "Qrot": 6,
+          "Krot": 6,
+          "context": 15,
+          "attention_logits": 3,
+          "attention_output": 15,
+          "rms2": 10,
+          "gate": 12,
+          "up": 12,
+          "gated": 11,
+          "down": 12,
+          "residual": 12,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 15
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 6,
+          "V": 12,
+          "Qrot": 9,
+          "Krot": 6,
+          "context": 12,
+          "attention_logits": 6,
+          "attention_output": 13,
+          "rms2": 8,
+          "gate": 10,
+          "up": 10,
+          "gated": 7,
+          "down": 8,
+          "residual": 8,
+          "Q_proj": 10,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 9,
+          "Q": 10,
+          "K": 8,
+          "V": 13,
+          "Qrot": 10,
+          "Krot": 8,
+          "context": 13,
+          "attention_logits": 9,
+          "attention_output": 14,
+          "rms2": 7,
+          "gate": 8,
+          "up": 8,
+          "gated": 3,
+          "down": 4,
+          "residual": 4,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 13
+        },
+        {
+          "rms1": 8,
+          "Q": 9,
+          "K": 8,
+          "V": 14,
+          "Qrot": 9,
+          "Krot": 8,
+          "context": 14,
+          "attention_logits": 9,
+          "attention_output": 15,
+          "rms2": 7,
+          "gate": 10,
+          "up": 10,
+          "gated": 7,
+          "down": 9,
+          "residual": 4,
+          "Q_proj": 12,
+          "K_proj": 10,
+          "V_proj": 13
+        },
+        {
+          "rms1": 8,
+          "Q": 9,
+          "K": 8,
+          "V": 14,
+          "Qrot": 9,
+          "Krot": 8,
+          "context": 14,
+          "attention_logits": 8,
+          "attention_output": 14,
+          "rms2": 6,
+          "gate": 9,
+          "up": 9,
+          "gated": 5,
+          "down": 5,
+          "residual": 3,
+          "Q_proj": 11,
+          "K_proj": 10,
+          "V_proj": 13
+        },
+        {
+          "rms1": 8,
+          "Q": 9,
+          "K": 14,
+          "V": 13,
+          "Qrot": 9,
+          "Krot": 14,
+          "context": 13,
+          "attention_logits": 13,
+          "attention_output": 15,
+          "rms2": 7,
+          "gate": 11,
+          "up": 11,
+          "gated": 11,
+          "down": 9,
+          "residual": 3,
+          "Q_proj": 12,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 7,
+          "Q": 9,
+          "K": 9,
+          "V": 14,
+          "Qrot": 9,
+          "Krot": 9,
+          "context": 14,
+          "attention_logits": 9,
+          "attention_output": 14,
+          "rms2": 7,
+          "gate": 11,
+          "up": 10,
+          "gated": 10,
+          "down": 9,
+          "residual": 3,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 13
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 13,
+          "V": 13,
+          "Qrot": 9,
+          "Krot": 13,
+          "context": 13,
+          "attention_logits": 12,
+          "attention_output": 12,
+          "rms2": 7,
+          "gate": 11,
+          "up": 10,
+          "gated": 12,
+          "down": 10,
+          "residual": 3,
+          "Q_proj": 12,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 7,
+          "Q": 9,
+          "K": 10,
+          "V": 13,
+          "Qrot": 9,
+          "Krot": 10,
+          "context": 13,
+          "attention_logits": 9,
+          "attention_output": 13,
+          "rms2": 7,
+          "gate": 11,
+          "up": 10,
+          "gated": 12,
+          "down": 9,
+          "residual": 3,
+          "Q_proj": 12,
+          "K_proj": 11,
+          "V_proj": 13
+        },
+        {
+          "rms1": 11,
+          "Q": 9,
+          "K": 11,
+          "V": 12,
+          "Qrot": 9,
+          "Krot": 11,
+          "context": 12,
+          "attention_logits": 10,
+          "attention_output": 13,
+          "rms2": 7,
+          "gate": 11,
+          "up": 12,
+          "gated": 12,
+          "down": 9,
+          "residual": 3,
+          "Q_proj": 12,
+          "K_proj": 12,
+          "V_proj": 13
+        },
+        {
+          "rms1": 8,
+          "Q": 8,
+          "K": 8,
+          "V": 13,
+          "Qrot": 8,
+          "Krot": 8,
+          "context": 13,
+          "attention_logits": 6,
+          "attention_output": 13,
+          "rms2": 8,
+          "gate": 11,
+          "up": 12,
+          "gated": 12,
+          "down": 10,
+          "residual": 3,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 13
+        },
+        {
+          "rms1": 8,
+          "Q": 10,
+          "K": 11,
+          "V": 13,
+          "Qrot": 10,
+          "Krot": 11,
+          "context": 13,
+          "attention_logits": 10,
+          "attention_output": 13,
+          "rms2": 8,
+          "gate": 11,
+          "up": 11,
+          "gated": 12,
+          "down": 11,
+          "residual": 3,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 13
+        },
+        {
+          "rms1": 8,
+          "Q": 9,
+          "K": 11,
+          "V": 14,
+          "Qrot": 9,
+          "Krot": 11,
+          "context": 14,
+          "attention_logits": 10,
+          "attention_output": 13,
+          "rms2": 8,
+          "gate": 12,
+          "up": 11,
+          "gated": 12,
+          "down": 11,
+          "residual": 3,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 13
+        },
+        {
+          "rms1": 8,
+          "Q": 9,
+          "K": 13,
+          "V": 13,
+          "Qrot": 9,
+          "Krot": 13,
+          "context": 13,
+          "attention_logits": 12,
+          "attention_output": 13,
+          "rms2": 8,
+          "gate": 12,
+          "up": 12,
+          "gated": 14,
+          "down": 11,
+          "residual": 3,
+          "Q_proj": 12,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 8,
+          "Q": 9,
+          "K": 12,
+          "V": 13,
+          "Qrot": 9,
+          "Krot": 12,
+          "context": 13,
+          "attention_logits": 11,
+          "attention_output": 13,
+          "rms2": 8,
+          "gate": 12,
+          "up": 11,
+          "gated": 13,
+          "down": 12,
+          "residual": 3,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 7,
+          "Q": 9,
+          "K": 13,
+          "V": 13,
+          "Qrot": 9,
+          "Krot": 13,
+          "context": 13,
+          "attention_logits": 12,
+          "attention_output": 13,
+          "rms2": 8,
+          "gate": 12,
+          "up": 11,
+          "gated": 14,
+          "down": 12,
+          "residual": 3,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 13
+        },
+        {
+          "rms1": 7,
+          "Q": 9,
+          "K": 12,
+          "V": 14,
+          "Qrot": 9,
+          "Krot": 12,
+          "context": 14,
+          "attention_logits": 11,
+          "attention_output": 14,
+          "rms2": 9,
+          "gate": 12,
+          "up": 12,
+          "gated": 13,
+          "down": 14,
+          "residual": 3,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 13
+        },
+        {
+          "rms1": 8,
+          "Q": 9,
+          "K": 12,
+          "V": 12,
+          "Qrot": 9,
+          "Krot": 12,
+          "context": 12,
+          "attention_logits": 11,
+          "attention_output": 14,
+          "rms2": 8,
+          "gate": 12,
+          "up": 12,
+          "gated": 14,
+          "down": 15,
+          "residual": 3,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 13
+        },
+        {
+          "rms1": 8,
+          "Q": 9,
+          "K": 13,
+          "V": 14,
+          "Qrot": 9,
+          "Krot": 13,
+          "context": 14,
+          "attention_logits": 12,
+          "attention_output": 13,
+          "rms2": 8,
+          "gate": 12,
+          "up": 12,
+          "gated": 14,
+          "down": 14,
+          "residual": 3,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 13
+        },
+        {
+          "rms1": 8,
+          "Q": 9,
+          "K": 12,
+          "V": 13,
+          "Qrot": 9,
+          "Krot": 12,
+          "context": 13,
+          "attention_logits": 12,
+          "attention_output": 14,
+          "rms2": 8,
+          "gate": 12,
+          "up": 11,
+          "gated": 13,
+          "down": 13,
+          "residual": 3,
+          "Q_proj": 12,
+          "K_proj": 11,
+          "V_proj": 13
+        },
+        {
+          "rms1": 8,
+          "Q": 10,
+          "K": 13,
+          "V": 11,
+          "Qrot": 10,
+          "Krot": 13,
+          "context": 11,
+          "attention_logits": 12,
+          "attention_output": 13,
+          "rms2": 8,
+          "gate": 9,
+          "up": 11,
+          "gated": 10,
+          "down": 10,
+          "residual": 3,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 8,
+          "Q": 10,
+          "K": 12,
+          "V": 15,
+          "Qrot": 10,
+          "Krot": 12,
+          "context": 15,
+          "attention_logits": 12,
+          "attention_output": 14,
+          "rms2": 7,
+          "gate": 8,
+          "up": 10,
+          "gated": 9,
+          "down": 9,
+          "residual": 3,
+          "Q_proj": 10,
+          "K_proj": 11,
+          "V_proj": 14
+        },
+        {
+          "rms1": 8,
+          "Q": 10,
+          "K": 12,
+          "V": 11,
+          "Qrot": 10,
+          "Krot": 12,
+          "context": 11,
+          "attention_logits": 11,
+          "attention_output": 12,
+          "rms2": 6,
+          "gate": 8,
+          "up": 8,
+          "gated": 2,
+          "down": 3,
+          "residual": 3,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 8,
+          "Q": 7,
+          "K": 7,
+          "V": 11,
+          "Qrot": 7,
+          "Krot": 7,
+          "context": 11,
+          "attention_logits": 4,
+          "attention_output": 9,
+          "rms2": 9,
+          "gate": 9,
+          "up": 9,
+          "gated": 7,
+          "down": 6,
+          "residual": 7,
+          "Q_proj": 10,
+          "K_proj": 10,
+          "V_proj": 11
+        }
+      ],
+      [
+        {
+          "rms1": 12,
+          "Q": 6,
+          "K": 6,
+          "V": 15,
+          "Qrot": 6,
+          "Krot": 6,
+          "context": 15,
+          "attention_logits": 3,
+          "attention_output": 15,
+          "rms2": 10,
+          "gate": 10,
+          "up": 12,
+          "gated": 10,
+          "down": 11,
+          "residual": 11,
+          "Q_proj": 10,
+          "K_proj": 10,
+          "V_proj": 15
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 6,
+          "V": 12,
+          "Qrot": 9,
+          "Krot": 6,
+          "context": 12,
+          "attention_logits": 6,
+          "attention_output": 12,
+          "rms2": 10,
+          "gate": 10,
+          "up": 11,
+          "gated": 11,
+          "down": 12,
+          "residual": 11,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 9,
+          "Q": 10,
+          "K": 8,
+          "V": 13,
+          "Qrot": 10,
+          "Krot": 8,
+          "context": 13,
+          "attention_logits": 9,
+          "attention_output": 13,
+          "rms2": 10,
+          "gate": 9,
+          "up": 10,
+          "gated": 10,
+          "down": 13,
+          "residual": 11,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 13
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 8,
+          "V": 12,
+          "Qrot": 9,
+          "Krot": 8,
+          "context": 12,
+          "attention_logits": 8,
+          "attention_output": 13,
+          "rms2": 9,
+          "gate": 11,
+          "up": 11,
+          "gated": 10,
+          "down": 12,
+          "residual": 11,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 9,
+          "V": 12,
+          "Qrot": 9,
+          "Krot": 9,
+          "context": 13,
+          "attention_logits": 8,
+          "attention_output": 13,
+          "rms2": 10,
+          "gate": 11,
+          "up": 12,
+          "gated": 10,
+          "down": 13,
+          "residual": 11,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 10,
+          "V": 11,
+          "Qrot": 9,
+          "Krot": 10,
+          "context": 12,
+          "attention_logits": 9,
+          "attention_output": 14,
+          "rms2": 10,
+          "gate": 11,
+          "up": 11,
+          "gated": 10,
+          "down": 13,
+          "residual": 11,
+          "Q_proj": 10,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 9,
+          "V": 12,
+          "Qrot": 9,
+          "Krot": 9,
+          "context": 12,
+          "attention_logits": 8,
+          "attention_output": 13,
+          "rms2": 9,
+          "gate": 11,
+          "up": 11,
+          "gated": 10,
+          "down": 12,
+          "residual": 10,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 10,
+          "V": 12,
+          "Qrot": 9,
+          "Krot": 10,
+          "context": 13,
+          "attention_logits": 10,
+          "attention_output": 12,
+          "rms2": 9,
+          "gate": 10,
+          "up": 11,
+          "gated": 10,
+          "down": 12,
+          "residual": 10,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 10,
+          "V": 12,
+          "Qrot": 9,
+          "Krot": 10,
+          "context": 12,
+          "attention_logits": 8,
+          "attention_output": 12,
+          "rms2": 10,
+          "gate": 11,
+          "up": 12,
+          "gated": 10,
+          "down": 11,
+          "residual": 10,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 10,
+          "V": 11,
+          "Qrot": 9,
+          "Krot": 10,
+          "context": 12,
+          "attention_logits": 9,
+          "attention_output": 13,
+          "rms2": 9,
+          "gate": 11,
+          "up": 11,
+          "gated": 11,
+          "down": 12,
+          "residual": 10,
+          "Q_proj": 10,
+          "K_proj": 10,
+          "V_proj": 11
+        },
+        {
+          "rms1": 9,
+          "Q": 8,
+          "K": 8,
+          "V": 12,
+          "Qrot": 8,
+          "Krot": 8,
+          "context": 12,
+          "attention_logits": 5,
+          "attention_output": 12,
+          "rms2": 10,
+          "gate": 10,
+          "up": 12,
+          "gated": 11,
+          "down": 12,
+          "residual": 10,
+          "Q_proj": 10,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 10,
+          "V": 12,
+          "Qrot": 9,
+          "Krot": 10,
+          "context": 12,
+          "attention_logits": 9,
+          "attention_output": 12,
+          "rms2": 9,
+          "gate": 11,
+          "up": 11,
+          "gated": 11,
+          "down": 11,
+          "residual": 10,
+          "Q_proj": 10,
+          "K_proj": 10,
+          "V_proj": 12
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 10,
+          "V": 12,
+          "Qrot": 9,
+          "Krot": 10,
+          "context": 12,
+          "attention_logits": 10,
+          "attention_output": 12,
+          "rms2": 9,
+          "gate": 11,
+          "up": 11,
+          "gated": 10,
+          "down": 12,
+          "residual": 10,
+          "Q_proj": 10,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 10,
+          "V": 12,
+          "Qrot": 9,
+          "Krot": 10,
+          "context": 12,
+          "attention_logits": 11,
+          "attention_output": 13,
+          "rms2": 9,
+          "gate": 11,
+          "up": 11,
+          "gated": 11,
+          "down": 11,
+          "residual": 10,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 10,
+          "V": 12,
+          "Qrot": 9,
+          "Krot": 10,
+          "context": 12,
+          "attention_logits": 10,
+          "attention_output": 12,
+          "rms2": 9,
+          "gate": 11,
+          "up": 11,
+          "gated": 10,
+          "down": 12,
+          "residual": 10,
+          "Q_proj": 11,
+          "K_proj": 10,
+          "V_proj": 12
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 10,
+          "V": 12,
+          "Qrot": 9,
+          "Krot": 10,
+          "context": 12,
+          "attention_logits": 9,
+          "attention_output": 13,
+          "rms2": 9,
+          "gate": 11,
+          "up": 11,
+          "gated": 11,
+          "down": 11,
+          "residual": 10,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 10,
+          "V": 11,
+          "Qrot": 9,
+          "Krot": 10,
+          "context": 12,
+          "attention_logits": 10,
+          "attention_output": 12,
+          "rms2": 9,
+          "gate": 10,
+          "up": 11,
+          "gated": 9,
+          "down": 10,
+          "residual": 9,
+          "Q_proj": 11,
+          "K_proj": 10,
+          "V_proj": 11
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 10,
+          "V": 11,
+          "Qrot": 9,
+          "Krot": 10,
+          "context": 11,
+          "attention_logits": 10,
+          "attention_output": 11,
+          "rms2": 8,
+          "gate": 10,
+          "up": 11,
+          "gated": 9,
+          "down": 11,
+          "residual": 9,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 10,
+          "V": 11,
+          "Qrot": 9,
+          "Krot": 10,
+          "context": 12,
+          "attention_logits": 10,
+          "attention_output": 13,
+          "rms2": 9,
+          "gate": 11,
+          "up": 11,
+          "gated": 10,
+          "down": 11,
+          "residual": 9,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 11
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 10,
+          "V": 12,
+          "Qrot": 9,
+          "Krot": 10,
+          "context": 12,
+          "attention_logits": 10,
+          "attention_output": 13,
+          "rms2": 8,
+          "gate": 10,
+          "up": 11,
+          "gated": 10,
+          "down": 10,
+          "residual": 8,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 12
+        },
+        {
+          "rms1": 9,
+          "Q": 9,
+          "K": 10,
+          "V": 10,
+          "Qrot": 9,
+          "Krot": 10,
+          "context": 10,
+          "attention_logits": 10,
+          "attention_output": 12,
+          "rms2": 8,
+          "gate": 10,
+          "up": 11,
+          "gated": 9,
+          "down": 10,
+          "residual": 8,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 11
+        },
+        {
+          "rms1": 9,
+          "Q": 10,
+          "K": 10,
+          "V": 10,
+          "Qrot": 10,
+          "Krot": 10,
+          "context": 12,
+          "attention_logits": 10,
+          "attention_output": 12,
+          "rms2": 8,
+          "gate": 10,
+          "up": 10,
+          "gated": 9,
+          "down": 10,
+          "residual": 8,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 10
+        },
+        {
+          "rms1": 9,
+          "Q": 10,
+          "K": 10,
+          "V": 10,
+          "Qrot": 10,
+          "Krot": 10,
+          "context": 10,
+          "attention_logits": 10,
+          "attention_output": 10,
+          "rms2": 8,
+          "gate": 8,
+          "up": 9,
+          "gated": 9,
+          "down": 9,
+          "residual": 7,
+          "Q_proj": 11,
+          "K_proj": 11,
+          "V_proj": 11
+        },
+        {
+          "rms1": 7,
+          "Q": 8,
+          "K": 7,
+          "V": 11,
+          "Qrot": 8,
+          "Krot": 7,
+          "context": 11,
+          "attention_logits": 4,
+          "attention_output": 10,
+          "rms2": 8,
+          "gate": 9,
+          "up": 9,
+          "gated": 8,
+          "down": 8,
+          "residual": 7,
+          "Q_proj": 9,
+          "K_proj": 10,
+          "V_proj": 11
+        }
+      ]
+    ],
+    "final_frac": [
+      6,
+      6
+    ]
+  },
+  "summary": {
+    "diagnostic": {
+      "FP64": {
+        "top1": 14,
+        "rank_le5": 14,
+        "valid": 14,
+        "total": 14,
+        "mean_cosine": 1.0
+      },
+      "global": {
+        "top1": 11,
+        "rank_le5": 14,
+        "valid": 14,
+        "total": 14,
+        "mean_cosine": 0.9884428653233037
+      },
+      "bucketed": {
+        "top1": 12,
+        "rank_le5": 12,
+        "valid": 12,
+        "total": 14,
+        "mean_cosine": 0.9999388153284943
+      }
+    },
+    "confirmation": {
+      "FP64": {
+        "top1": 8,
+        "rank_le5": 8,
+        "valid": 8,
+        "total": 8,
+        "mean_cosine": 1.0
+      },
+      "global": {
+        "top1": 5,
+        "rank_le5": 7,
+        "valid": 8,
+        "total": 8,
+        "mean_cosine": 0.9853932278059749
+      },
+      "bucketed": {
+        "top1": 7,
+        "rank_le5": 8,
+        "valid": 8,
+        "total": 8,
+        "mean_cosine": 0.9998449986879459
+      }
+    }
+  },
+  "validity_gated_fallback_estimate": {
+    "diagnostic": {
+      "total": 14,
+      "valid": 14,
+      "top1": 14,
+      "rank_le5": 14,
+      "fallbacks": 2,
+      "mean_cosine": 0.9993755674204277
+    },
+    "confirmation": {
+      "total": 8,
+      "valid": 8,
+      "top1": 7,
+      "rank_le5": 8,
+      "fallbacks": 0,
+      "mean_cosine": 0.9998449986879459
+    }
+  }
+}

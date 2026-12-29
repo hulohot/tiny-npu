@@ -94,3 +94,42 @@ See `benchmarks/results/qwen_packed_w12_transport.json` for exact
 checkpoint, simulator and output hashes and overlap measurements.
 The optimized mode is useful when DDR bandwidth/energy is limiting;
 no energy measurement or physical timing is claimed.
+
+## Optional real-prompt runtime path
+
+The host compiler exposes `--packed-w12` for Qwen2 model-weight projections
+and the vocabulary head. Only signed 12-bit model weight matrices are packed;
+live integer K/V scores and values remain full precision. The validated
+two-slot SRAM layouts reserve enough microcode (896-wide tile 32 at 0xef00,
+4864-wide tile 5 at 0xe800); packing and prefetch are mutually exclusive.
+The previous serial and prefetched modes remain unchanged.
+
+A real layer-zero diagnostic using the first two tokens of the known Sky
+prompt retained actual K/V from position zero and executed the two-visible-key
+attention at position one. All actual residuals and cache hashes matched the
+committed independent integer oracle and prior actual serial/prefetch records.
+
+| Causal position | Serial cycles | Prefetch cycles | Packed W12 cycles | Old AXI reads | Packed AXI reads |
+|---|---:|---:|---:|---:|---:|
+| 0 | 6,096,528 | 5,039,524 | 6,866,956 | 29,956,096 | 22,501,376 |
+| 1 | 6,247,754 | 5,190,750 | 7,018,182 | 29,977,456 | 22,522,736 |
+
+Each layer packs 31 model projection launches; all K/V arithmetic and the
+46,336 / 54,384 write bytes are unchanged. A partial real 1,024-row vocabulary
+selection from the actual position-one residual also matched both signed
+winner records (token 33295, score 6,721,156), normalization SHA and output
+exactly. Including final normalization, serial 469,746 cycles/1,840,384
+read bytes versus packed 513,130 cycles/1,381,632 bytes. This diagnostic is
+not full-model generation.
+
+[Actual runtime layer and partial vocabulary evidence](../benchmarks/results/qwen_packed_w12_runtime_layer.json)
+
+```sh
+python -m python.tools.verify_qwen_packed_runtime_layer qwen2-local sim/verilator/build/test_npu_packed_wide benchmarks/results/qwen_calibration_v1.json benchmarks/results/qwen_general_sky_integer.json packed-layer
+python -m python.tools.qwen_general generate qwen2-local benchmarks/results/qwen_calibration_v1.json packed-run --prompt 'The sky is' --new-tokens 2 --simulator sim/verilator/build/test_npu_packed_wide --packed-w12
+```
+
+The opt-in [full packed replay workflow](../.github/workflows/qwen-general-packed-w12.yml)
+compares all 96 layer/cache hashes and both actual full-vocabulary winners
+against the frozen integer oracle. Until it finishes, only isolated kernel and
+two-position single-layer integration evidence is established.

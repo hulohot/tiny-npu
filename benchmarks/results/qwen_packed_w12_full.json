@@ -2740,5 +2740,18 @@
       "gemm_dma_overlap": 0,
       "packed_launches": 31
     }
-  ]
+  ],
+  "repeat_verification": {
+    "source_head": "e72302e608ddea7fceed2fbf4bf7129a619979cc",
+    "source_tree": "b77be28de142ed54aaeb788c6105dab1204f1ef5",
+    "workflow_run": 52641438313,
+    "job": 162903973241,
+    "artifact": 18211264018,
+    "artifact_sha256": "5544650621144857fe4f0cb10df2d22e032dea23ce1e258e7c0bd507e44d9601",
+    "simulator_sha256": "8d14aac9f3f1d4b4bff873beb1e55f02cb0976145d229d4fd99f0bf235f16dbf",
+    "verified_layer_cache_pairs": 96,
+    "verified_position_totals": 4,
+    "verified_full_vocab_selections": 2,
+    "all_records_exact": true
+  }
 }

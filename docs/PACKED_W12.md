@@ -176,7 +176,11 @@ Evidence: [machine-readable full replay](../benchmarks/results/qwen_packed_w12_f
 [hosted job](https://github.com/hulohot/tiny-npu/actions/runs/52578423245/job/162688648476)
 on source 46cec70427e7dbb08f9b203661602dabfc70aafa,
 tree ed09e02f476b9a3dc1719e3b31fd95b3c3307100. The workflow artifact and
-simulator digests are recorded in the JSON.
+simulator digests are recorded in the JSON. The exact final PR head was
+[replayed independently](https://github.com/hulohot/tiny-npu/actions/runs/52641438313/job/162903973241):
+all 100 records (96 layers and four position totals), both vocabulary
+winners/scores, bytes and cycles matched, with the identical simulator digest.
+All 48 regression tests also passed on that head.
 
 ## Expanded core physical feasibility
 
@@ -188,11 +192,36 @@ and +0.605 ns estimated clock slack at a 27.5 ns constraint. The historical
 7.2 × 5.0 mm die had 838,018 scanned instances during detailed routing.
 The detailed router reduced the initial 608,166 violations to 20,304 after
 the 11th complete optimization iteration; 18,960 remained at 90% of iteration
-12 when the hosted job was cancelled at its time limit. No completed
-routed database, GDS, extracted timing or signoff result is established.
+12 when the hosted job was cancelled at its time limit. That run did not produce a completed routed database or GDS.
 
-The next physical experiment explicitly uses 8.4 × 6.2 mm, 0.38 placement
-density and wider macro channels, keeping the previous `compact` and
-`roomy` configurations available for reproduction. A larger die is not
-a density improvement; it tests whether routing congestion is limiting
-closure. The physical flow must be rerun before drawing conclusions.
+The `expanded` experiment (8.4 × 6.2 mm, placement density 0.38,
+wider macro channels) completed detailed routing, GDS export and extracted
+SPEF/STA in [run 52641438359](https://github.com/hulohot/tiny-npu/actions/runs/52641438359/job/162903972832).
+The `compact` and `roomy` profiles remain reproducible. The larger die
+is a routability tradeoff, not a density improvement.
+
+| Metric | Expanded feasibility run |
+|---|---:|
+| Die area | 52.08 mm² |
+| OpenROAD design area / utilization | 14.184 mm² / 28% |
+| Detailed router markers | 421,856 → 0 |
+| Extracted STA constraint | 27.5 ns |
+| Setup WNS / TNS / violations | −0.4975 ns / −16.2598 ns / 50 |
+| Hold WNS / TNS / violations | +0.2299 ns / 0 ns / 0 |
+
+The actual routed GDS has matching LEF/GDS cell definitions. The last
+global-route antenna repair iteration reported 25 violations, not a
+final antenna check; post-detailed-route antenna repair was disabled.
+Foundry DRC/LVS, timing closure, multicorner STA and power/IR remain open.
+No silicon frequency or new tokens/s projection is claimed.
+
+Source commit `e72302e608ddea7fceed2fbf4bf7129a619979cc`,
+tree `b77be28de142ed54aaeb788c6105dab1204f1ef5`.
+The artifact archive SHA-256 checksums are:
+
+| Artifact (hosted, retention limited) | SHA-256 |
+|---|---|
+| [Routed checkpoint](https://github.com/hulohot/tiny-npu/actions/runs/52641438359/artifacts/18206486336) | `5951dfb7cb65876625d90aabd28d7bee7de444fd0beefa75367e46a28522b5bb` |
+| [GDS](https://github.com/hulohot/tiny-npu/actions/runs/52641438359/artifacts/18206771390) | `7974558b995fc94fb77f51008192caf78e384815855c7b22901790b5eaefe025` |
+| [Native render](https://github.com/hulohot/tiny-npu/actions/runs/52641438359/artifacts/18207410217) | `dd3a6a04ea179329cde46c3e3cf8d8a2e75f472730eff400408e05bdeed7c9a1` |
+| [Extracted SPEF/STA](https://github.com/hulohot/tiny-npu/actions/runs/52641438359/artifacts/18207110895) | `cd012b1d97f2ec69348400385d591d094794c071dba16c82f80fc5e1b441819d` |

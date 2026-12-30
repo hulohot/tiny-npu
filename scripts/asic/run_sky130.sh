@@ -110,6 +110,11 @@ TCL
         roomy)
             full_die="7200 5000"; full_core="7150 4950"
             full_density=0.42; full_halo=30; full_repair=0; full_tns=25 ;;
+        expanded)
+            # Experimental floorplan for the expanded precision/vector core.
+            # Preserve compact/roomy as reproducible historical configurations.
+            full_die="8400 6200"; full_core="8350 6150"
+            full_density=0.38; full_halo=45; full_repair=0; full_tns=25 ;;
         *) echo "Unknown ASIC_FULL_FLOORPLAN: $full_floorplan" >&2; exit 2 ;;
     esac
     printf 'set npu_layout %s\n' "$full_floorplan" > macro_place.tcl

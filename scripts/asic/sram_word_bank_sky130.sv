@@ -13,7 +13,7 @@ module sram_word_bank #(parameter INIT_FILE="", parameter WORD_BYTES=8) (
   input logic [WORD_BYTES-1:0] wstrb_a,
   input logic re_a,re_b,
   output logic [7:0] rdata_a,rdata_b,
-  output logic [WORD_BYTES*8-1:0] word_b
+  output logic [WORD_BYTES*8-1:0] word_a,word_b
 );
   localparam int LANE_BITS=$clog2(WORD_BYTES);
   localparam int BANK_SHIFT=9+LANE_BITS;
@@ -25,27 +25,29 @@ module sram_word_bank #(parameter INIT_FILE="", parameter WORD_BYTES=8) (
   logic [LANE_BITS-1:0] lane_a,lane_b;
   logic pending_a,pending_b;
   logic [7:0] held_a,live_a;
-  logic [WORD_BYTES*8-1:0] held_b,live_b;
-  // Port A consumers only need one byte. Select its lane locally at each
+  logic [WORD_BYTES*8-1:0] held_b,live_b,held_word_a,live_word_a;
+  // Legacy Port A consumers need one byte. Select its lane locally at each
   // bank before the global bank reduction, instead of distributing all
   // macro data bits to a shared wide mux. Decode bank select on request,
   // so the macro output path uses a parallel one-hot reduction.
   always_comb begin
     live_a='0;
-    live_b='0;
+    live_b='0;live_word_a='0;
     for(int b=0;b<BANKS;b++) begin
       live_a |= q_a[b][8*lane_a+:8] & {8{select_a[b]}};
+      live_word_a |= q_a[b] & {WORD_BYTES*8{select_a[b]}};
       live_b |= q_b[b] & {WORD_BYTES*8{select_b[b]}};
     end
   end
   assign rdata_a=pending_a?live_a:held_a;
+  assign word_a=pending_a?live_word_a:held_word_a;
   assign word_b=pending_b?live_b:held_b;
   assign rdata_b=word_b[8*lane_b+:8];
   always_ff @(posedge clk) begin
     // A read accepted at edge E becomes valid after the macro falling edge,
     // for consuming flops at E+1. Preserve it before the next macro access
     // invalidates the raw output. No extra consumer-visible cycle.
-    if (pending_a) held_a<=live_a;
+    if (pending_a) begin held_a<=live_a;held_word_a<=live_word_a;end
     if (pending_b) held_b<=live_b;
     pending_a<=re_a&&!write_a;
     pending_b<=re_b;

@@ -3,9 +3,11 @@ import copy
 import json
 import tempfile
 import unittest
+import numpy as np
 from pathlib import Path
 
-from python.tools.qwen_general import validate_calibration, merge_formats, compare, L, V
+from python.tools.qwen_general import validate_calibration, merge_formats, compare, generate, L, V
+from python.tools.rtl_qwen_precision_pos0 import Execution
 
 
 DATA=Path(__file__).resolve().parents[2]/"benchmarks/results"
@@ -23,6 +25,29 @@ class TestGeneralQwen(unittest.TestCase):
             with self.assertRaises(ValueError):validate_calibration(c)
         f={"a":8};merge_formats(f,{"a":5,"b":7});self.assertEqual(f,{"a":5,"b":7})
         merge_formats(f,{"a":9});self.assertEqual(f["a"],5)
+
+    def test_packed_runtime_opt_in_and_live_codes(self):
+        class Inspect(Execution):
+            def __init__(self,packed):
+                self.prefetch=False;self.packed_w12=packed;self.manifests=[]
+            def launch(self,name,packed,expected,output):
+                self.manifests.append(packed.manifest)
+                self.assert_tensors=set(expected)==set(packed.manifest["tensors"])
+                return np.frombuffer(output,dtype="<i2").astype(np.int64)
+        x=np.arange(896,dtype=np.int64)-448
+        w=np.ones((2,896),dtype=float)*.25
+        serial,packed=Inspect(False),Inspect(True)
+        self.assertTrue(np.array_equal(serial.projection("w",x,8,w,8),packed.projection("w",x,8,w,8)))
+        self.assertFalse(serial.manifests[0]["packed_w12"])
+        self.assertTrue(packed.manifests[0]["packed_w12"])
+        self.assertTrue(packed.assert_tensors)
+        # A live integer attention matrix may have values outside W12;
+        # it is not a model weight and must retain the old representation.
+        live=np.full((2,896),12000,dtype=np.int64)
+        packed.projection_codes("live",x,live,1,16)
+        self.assertFalse(packed.manifests[1]["packed_w12"])
+        with self.assertRaises(ValueError):generate(None,None,"x",1,None,prefetch=True,packed_w12=True)
+        with self.assertRaises(ValueError):generate(None,None,"x",1,None,packed_w12=True)
 
     def test_evidence_gate(self):
         # Synthetic verification reports; these do not purport to be RTL.

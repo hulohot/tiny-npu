@@ -14,6 +14,7 @@ if {![info exists npu_layout]} {set npu_layout compact}
 switch -- $npu_layout {
     compact {set ys {150 650 3040 3540}; set x0 130; set pitch 760}
     roomy {set ys {150 850 3650 4350}; set x0 150; set pitch 880}
+    expanded {set ys {150 1050 4450 5350}; set x0 180; set pitch 1010}
     default {error "Unknown SRAM macro floorplan: $npu_layout"}
 }
 for {set i 0} {$i<32} {incr i} {

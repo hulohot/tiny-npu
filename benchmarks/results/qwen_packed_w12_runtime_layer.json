@@ -1,0 +1,121 @@
+{
+  "scope": "Actual layer zero, two supplied prompt tokens and live prior K/V; no full model generation",
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "calibration_sha256": "cdca763a072fd15088684f1937e4a1b1383ff3e8bf3fd0444f9a42d76187762d",
+  "simulator_sha256": "3ea2b2c4070cfe515a376f57b65e850a6f44b42b268d3926a19076355ca31970",
+  "tokens": [
+    785,
+    12884
+  ],
+  "completed_layers": [
+    {
+      "position": 0,
+      "layer": 0,
+      "token_id": 785,
+      "predecessor_sha256": "99a0fbc9b2ba642d599c37a3a71e51717dd37bf4ba8358eca9fd0f9baf9618d8",
+      "output_sha256": "e35b6e3348204f251332492e53f428be950897048f54fadaaf946370577a7f78",
+      "cache": {
+        "position": 0,
+        "layer": 0,
+        "key_frac": 6,
+        "value_frac": 15,
+        "key_sha256": "9c08545dfb3cfe3d667e6748d36e7b06bd77a0f1190b2db26526ddadcbd56310",
+        "value_sha256": "3c943ce15a9a2b464b2b5800c22ce65378c071728eb5aa0cba8c9df2bb3a869d",
+        "visible_keys": 1
+      },
+      "residual_frac": 11,
+      "exact_integer": true,
+      "cycles": 6866956,
+      "read_bytes": 22501376,
+      "write_bytes": 46336,
+      "packed_launches": 31,
+      "total_launches": 40
+    },
+    {
+      "position": 1,
+      "layer": 0,
+      "token_id": 12884,
+      "predecessor_sha256": "26f57b7bbb2b953c3da99ea1dd13e439159576f541713b1d74cde369beb40fdb",
+      "output_sha256": "c0222cb06a181034df3c365f59b761ed0ffcd5fdd14876638e0443cdc2ee756e",
+      "cache": {
+        "position": 1,
+        "layer": 0,
+        "key_frac": 6,
+        "value_frac": 15,
+        "key_sha256": "f27a97257d8367a8f556c5a343bf35fef9d81eeb3cfb24e835bcef881b9bc2a3",
+        "value_sha256": "a73fa984d276dc006eee73b1795b0263a44927e471bc7a391be2dd143ea03ef1",
+        "visible_keys": 2
+      },
+      "residual_frac": 11,
+      "exact_integer": true,
+      "cycles": 7018182,
+      "read_bytes": 22522736,
+      "write_bytes": 54384,
+      "packed_launches": 31,
+      "total_launches": 94
+    }
+  ],
+  "packed_w12": true,
+  "partial_head": {
+    "serial": {
+      "model": "Qwen/Qwen2-0.5B",
+      "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+      "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+      "token_id": 12884,
+      "scope": "Partial isolated vocabulary diagnostic",
+      "position": 1,
+      "layers": 1,
+      "weight_scale": [
+        201,
+        21
+      ],
+      "residual_sha256": "c0222cb06a181034df3c365f59b761ed0ffcd5fdd14876638e0443cdc2ee756e",
+      "final_norm_sha256": "cca8f511ecc0aea10d8762699662c3bb8c97dd520e1f348a25e3876ffbb79199",
+      "activation_frac": 6,
+      "start": 32768,
+      "count": 1024,
+      "actual_token": 33295,
+      "actual_score": 6721156,
+      "fp64_token": 33295,
+      "fp64_rank": 1,
+      "logit_cosine": 0.9998342140604501,
+      "cycles": 469746,
+      "read_bytes": 1840384,
+      "write_bytes": 1804,
+      "simulator_sha256": "3ea2b2c4070cfe515a376f57b65e850a6f44b42b268d3926a19076355ca31970",
+      "prefetch": false,
+      "packed_w12": false,
+      "gemm_dma_overlap": 0
+    },
+    "packed": {
+      "model": "Qwen/Qwen2-0.5B",
+      "revision": "91d2aff3f957f99e4c74c962f2f408dcc88a18d8",
+      "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+      "token_id": 12884,
+      "scope": "Partial isolated vocabulary diagnostic",
+      "position": 1,
+      "layers": 1,
+      "weight_scale": [
+        201,
+        21
+      ],
+      "residual_sha256": "c0222cb06a181034df3c365f59b761ed0ffcd5fdd14876638e0443cdc2ee756e",
+      "final_norm_sha256": "cca8f511ecc0aea10d8762699662c3bb8c97dd520e1f348a25e3876ffbb79199",
+      "activation_frac": 6,
+      "start": 32768,
+      "count": 1024,
+      "actual_token": 33295,
+      "actual_score": 6721156,
+      "fp64_token": 33295,
+      "fp64_rank": 1,
+      "logit_cosine": 0.9998342140604501,
+      "cycles": 513130,
+      "read_bytes": 1381632,
+      "write_bytes": 1804,
+      "simulator_sha256": "3ea2b2c4070cfe515a376f57b65e850a6f44b42b268d3926a19076355ca31970",
+      "prefetch": false,
+      "packed_w12": true,
+      "gemm_dma_overlap": 0
+    }
+  }
+}

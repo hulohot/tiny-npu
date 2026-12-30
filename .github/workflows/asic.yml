@@ -32,6 +32,9 @@ jobs:
       ASIC_THREADS: '4'
       ASIC_WORD_BYTES: '32'
       ASIC_CLOCK_NS: '27.5'
+      # Expanded precision core: lower density experiment. Historical recovery
+      # restores its original config from the verified artifact instead.
+      ASIC_FULL_FLOORPLAN: 'expanded'
       ASIC_RECOVER: ${{ ((github.head_ref || github.ref_name) == 'sky130-route-checkpoint' || (github.head_ref || github.ref_name) == 'sky130-finalize-checkpoint') && '1' || '0' }}
       ASIC_FINALIZE: ${{ (github.head_ref || github.ref_name) == 'sky130-finalize-checkpoint' && '1' || '0' }}
     steps:

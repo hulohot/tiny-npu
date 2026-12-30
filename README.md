@@ -21,7 +21,7 @@ Benchmark: pinned TinyStories GPT-2 3M, 15-position cached decode, 256-bit memor
 
 The trained [Llama-style experiment](docs/LLAMA.md) generated six verified tokens from "Once upon"; its cached context-8 replay used 304,039 continuous-read RTL cycles. No Llama physical clock or silicon rate is established.
 
-**Qwen2-0.5B: 17.3% fewer cached decode cycles** (202.97M → 167.84M, 20.9% equal-clock throughput gain). Actual three-token text prompt plus two greedy outputs: all 96 residual/K/V pairs and both full-vocabulary winners match the independent integer reference with and without prefetch. AXI payload is unchanged (992 MB at the cached decode position). FP64 ranks are 2 and 1; quality, longer context and physical throughput remain open. [Benchmark](docs/QWEN_PREFETCH.md#full-checkpoint-prefetch-validation). The [precision study](docs/QWEN_QUANTIZATION.md) isolates weight and activation error: W12 weights alone match 14/14 FP64 choices, whereas the frozen INT16 path matches 11/14; global W4 is not viable on this diagnostic suite.
+**Qwen2-0.5B: 17.3% fewer cached decode cycles** (202.97M → 167.84M, 20.9% equal-clock throughput gain). Actual three-token text prompt plus two greedy outputs: all 96 residual/K/V pairs and both full-vocabulary winners match the independent integer reference with and without prefetch. AXI payload is unchanged (992 MB at the cached decode position). FP64 ranks are 2 and 1; quality, longer context and physical throughput remain open. [Benchmark](docs/QWEN_PREFETCH.md#full-checkpoint-prefetch-validation). The [precision study](docs/QWEN_QUANTIZATION.md) isolates weight and activation error: W12 weights alone match 14/14 FP64 choices, whereas the frozen INT16 path matches 11/14; global W4 is not viable on this diagnostic suite. [Optional lossless W12 packing](docs/PACKED_W12.md) achieves **24.9% fewer AXI read bytes** (992 → 745 MB/cached token), with all 96 layer/cache pairs and both full-vocabulary winners exact. Serialized unpacking adds 12.3% cycles versus serial and 35.8% versus prefetched execution. The full updated core passed mapping, placement, CTS and global route; detailed routing timed out on the historical die. Physical closure and throughput for this revision remain open.
 
 ## Architecture
 
@@ -39,7 +39,7 @@ AXI4 ── DMA ── 64 KiB SRAM ── 16 × 16 INT8 MAC array / GEMV
 - 256 MACs; up to 32 signed GEMV lanes. 32 physical SRAM macros in the SKY130 implementation.
 - Fixed-point causal attention, quantized projections, residual updates and on-chip greedy selection.
 - Host-managed incremental K/V cache; GPT-2/Llama prefill up to 8 and context up to 16; Qwen2 harness supports up to 64 visible positions (4 verified end to end).
-- 46 regression tests cover numerical arithmetic, packed programs, DMA, cache and wide-memory behavior.
+- 48 regression tests cover numerical arithmetic, packed programs, DMA, cache and wide-memory behavior.
 
 The end-to-end GPT-2/Llama compiler supports hidden dimensions up to 64; tiled Qwen2 primitives support hidden width 896 and FFN width 4864. The trained model uses external weights; the full parameter set does not fit in on-chip SRAM. See [architecture specification](docs/ARCHITECTURE.md).
 
@@ -54,7 +54,8 @@ The end-to-end GPT-2/Llama compiler supports hidden dimensions up to 64; tiled Q
 | Qwen2 two-position cached decode | Higher-precision RoPE, causal attention, actual K/V reuse, two RTL-selected tokens matching FP64 | Complete |
 | Qwen2 text-prompt inference | Frozen calibration, 3-token prefill and two greedy outputs; exact RTL cache/residual comparisons | Complete for held-out fixture |
 | Qwen2 weight prefetch | Exact full-checkpoint comparison and measured cycle reduction | Complete: 17.3% fewer decode cycles |
-| Qwen2 deployment | Longer context, representative quality suite, packed weights and bandwidth architecture | Planned |
+| Qwen2 lossless W12 packing | Full held-out replay with exact outputs and measured traffic | Complete: 24.9% fewer read bytes |
+| Qwen2 deployment | Longer context, representative quality suite, inline unpack/prefetch and bandwidth architecture | Planned |
 | Hardware signoff | Antenna/DRC/LVS, multicorner STA, power integrity and DDR integration | Planned |
 
 Each milestone requires reproducible tests and measured cycles before any performance claim. See the [engineering plan](docs/ROADMAP.md) for dependencies and acceptance gates.

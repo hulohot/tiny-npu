@@ -22,10 +22,11 @@ from python.tools.verify_qwen_block import actual_layer,fp_reference
 from python.tools.verify_qwen_projection import Checkpoint,MODEL_ID,MODEL_SHA,REVISION,TOKEN,D,V,L
 
 
-def verify(directory,simulator,layerdir,outdir,start=0,count=V,partial=False,chunk_rows=1024,position=None,calibrated_frac=None,prefetch=False):
+def verify(directory,simulator,layerdir,outdir,start=0,count=V,partial=False,chunk_rows=1024,position=None,calibrated_frac=None,prefetch=False,packed_w12=False):
     from python.tools.compile_precision_vocabulary_chunk import compile_precision_vocabulary_chunk
     from python.tools.compile_block import GUARD
-    if prefetch and not 1<=chunk_rows<=1024:
+    if prefetch and packed_w12:raise ValueError("Packed W12 and prefetch are separate modes")
+    if (prefetch or packed_w12) and not 1<=chunk_rows<=1024:
         raise ValueError("Prefetched vocabulary supports up to 1024 rows per chunk")
     layerdir=Path(layerdir)
     result=json.loads((layerdir/"report.json").read_text())
@@ -83,7 +84,7 @@ def verify(directory,simulator,layerdir,outdir,start=0,count=V,partial=False,chu
             w=embedding_rows(ckpt,a,end)
             wc=np.clip(np.rint(w/scale),-2047,2047).astype(np.int64)
             n,k=wc.shape;tile=min(32,n);stride=tile*4
-            packed=compile_precision_vocabulary_chunk(act.tolist(),wc.ravel().tolist(),n,a,tile,32,0xf000 if prefetch else 0xc000,prefetch=prefetch)
+            packed=compile_precision_vocabulary_chunk(act.tolist(),wc.ravel().tolist(),n,a,tile,32,0xef00 if packed_w12 else (0xf000 if prefetch else 0xc000),prefetch=prefetch,packed_w12=packed_w12)
             wh=(wc+128)//256;wl=wc-wh*256
             dots=wc@act;i=int(np.argmax(dots))+a
             winner=struct.pack("<Iq",i,int(dots[i-a]))
@@ -97,7 +98,7 @@ def verify(directory,simulator,layerdir,outdir,start=0,count=V,partial=False,chu
                 scratch[:(stop-row)*k]=wl[row:stop].astype(np.int8).tobytes()
             expected=dict(input_hi=xh.astype(np.int8).tobytes(),input_lo=xl.astype(np.int8).tobytes(),
                           output=winner,partials=planes.tobytes(),weight_scratch=bytes(scratch))
-            if prefetch:
+            if prefetch or packed_w12:
                 high=bytearray([GUARD])*(tile*k)
                 for row in range(0,n,tile):
                     stop=min(row+tile,n)
@@ -125,7 +126,7 @@ def verify(directory,simulator,layerdir,outdir,start=0,count=V,partial=False,chu
                     cycles=sum(r["cycles"] for r in run.records),chunk_winners=ch,
                     read_bytes=sum(r["read_bytes"] for r in run.records),
                     write_bytes=sum(r["write_bytes"] for r in run.records),
-                    simulator_sha256=run.sim_sha,prefetch=prefetch,
+                    simulator_sha256=run.sim_sha,prefetch=prefetch,packed_w12=packed_w12,
                     gemm_dma_overlap=sum(r.get("gemm_dma_overlap",0) for r in run.records))
         (run.path/"report.json").write_text(json.dumps(report,indent=2)+"\n")
         print(json.dumps({k:v for k,v in report.items() if k!="chunk_winners"},indent=2),flush=True)
@@ -139,6 +140,6 @@ if __name__=="__main__":
     ap.add_argument("--start",type=int,default=0);ap.add_argument("--count",type=int,default=V)
     ap.add_argument("--partial",action="store_true");ap.add_argument("--chunk-rows",type=int,default=1024)
     ap.add_argument("--position",type=int,default=None,help="Use cached-fixture report at this position")
-    ap.add_argument("--prefetch",action="store_true")
+    ap.add_argument("--prefetch",action="store_true");ap.add_argument("--packed-w12",action="store_true")
     a=ap.parse_args()
-    verify(a.checkpoint_dir,a.simulator,a.layerdir,a.outdir,a.start,a.count,a.partial,a.chunk_rows,a.position,prefetch=a.prefetch)
+    verify(a.checkpoint_dir,a.simulator,a.layerdir,a.outdir,a.start,a.count,a.partial,a.chunk_rows,a.position,prefetch=a.prefetch,packed_w12=a.packed_w12)

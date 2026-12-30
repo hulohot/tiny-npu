@@ -1,0 +1,67 @@
+{
+  "model_sha256": "9cd8fc8c85a197b8c551d6b931b5709fe2611889d6b44945876472fecdf77cad",
+  "token_id": 785,
+  "layer": 0,
+  "scope": "Isolated real checkpoint projections; FP64 prepared input, actual RTL transport/GEMM/combine",
+  "simulator_sha256": "364302d6e289be659a5f591a2fc5a4df0b878de11ede4050f79382db47507d00",
+  "results": [
+    {
+      "name": "tied_vocab",
+      "k": 896,
+      "n": 1024,
+      "tile": 32,
+      "comparison": {
+        "serial": {
+          "cycles": 356723,
+          "read_bytes": 1836800,
+          "write_bytes": 12,
+          "overlap": 0,
+          "output_sha256": "b53e55c1dd0946952adabc1e7b53ac94ff63d69d10017802720438f31c278a86"
+        },
+        "prefetch": {
+          "cycles": 290935,
+          "read_bytes": 1836800,
+          "write_bytes": 12,
+          "overlap": 69489,
+          "output_sha256": "b53e55c1dd0946952adabc1e7b53ac94ff63d69d10017802720438f31c278a86"
+        },
+        "packed_w12": {
+          "cycles": 400107,
+          "read_bytes": 1378048,
+          "write_bytes": 12,
+          "overlap": 0,
+          "output_sha256": "b53e55c1dd0946952adabc1e7b53ac94ff63d69d10017802720438f31c278a86"
+        }
+      }
+    },
+    {
+      "name": "down_projection",
+      "k": 4864,
+      "n": 192,
+      "tile": 5,
+      "comparison": {
+        "serial": {
+          "cycles": 355511,
+          "read_bytes": 1877504,
+          "write_bytes": 384,
+          "overlap": 0,
+          "output_sha256": "13d5d6fd4b6550204b5c9c849cdd91395a5bf2acf93f5c690ded7abd4c571d25"
+        },
+        "prefetch": {
+          "cycles": 273855,
+          "read_bytes": 1877504,
+          "write_bytes": 384,
+          "overlap": 82223,
+          "output_sha256": "13d5d6fd4b6550204b5c9c849cdd91395a5bf2acf93f5c690ded7abd4c571d25"
+        },
+        "packed_w12": {
+          "cycles": 399751,
+          "read_bytes": 1410560,
+          "write_bytes": 384,
+          "overlap": 0,
+          "output_sha256": "13d5d6fd4b6550204b5c9c849cdd91395a5bf2acf93f5c690ded7abd4c571d25"
+        }
+      }
+    }
+  ]
+}
